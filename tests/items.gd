@@ -3,10 +3,10 @@ extends SceneTree
 const Items = preload("res://core/items.gd")
 const STATE := {
 	"hero": {
-		"max_hp": 115, "hp": 115, "damage_type": "Blunt", "damage_min": 12, "damage_max": 16,
+		"kind": "Warrior", "max_hp": 115, "hp": 115, "damage_type": "Blunt", "damage_min": 12, "damage_max": 16,
 		"soak": 3, "stun": 0.25, "modifiers": {"Blunt": 0.7, "Magical": 1.3},
 	},
-	"equipment": {}, "inventory": [], "loot": [], "score": 0,
+	"equipment": {}, "inventory": [], "loot": [], "score": 0, "loadout_version": 1,
 }
 
 
@@ -26,6 +26,7 @@ func _initialize() -> void:
 		else:
 			assert(data.slot in Items.slots_for(id))
 			for slot in Items.slots_for(id):
+				test.hero.kind = "Sorcerer" if slot == "Artifact3" else "Warrior"
 				assert(Items.equip(test, 0, slot))
 				assert(test.equipment[slot] == id and test.inventory.is_empty())
 				assert(Items.is_valid(test))
@@ -33,6 +34,11 @@ func _initialize() -> void:
 				assert(test.inventory == [id] and test.equipment.is_empty())
 
 	var starters: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/StartingArtifactsConfig.json"))
+	for kind in ["Warrior", "Rogue", "Sorcerer", "Alchemist", "Archer", "Necromancer"]:
+		var slots := Items.class_slots(kind)
+		assert(slots.size() == 6 and ["MainWeapon", "Armor", "Apparel", "Artifact1", "Artifact2"].all(func(slot): return slot in slots))
+		assert(("SideWeapon" in slots) == (kind in ["Warrior", "Rogue"]))
+		assert(("Artifact3" in slots) == (kind not in ["Warrior", "Rogue"]))
 	for kind in ["Rogue", "Sorcerer", "Warrior"]:
 		for artifact in starters:
 			var gear := Items.starting_equipment(kind, artifact)
@@ -62,7 +68,31 @@ func _initialize() -> void:
 	assert(Items.unequip(state, "SideWeapon") and Items.equip(state, 2, "MainWeapon"))
 	assert(state.inventory == ["AncientCoin", "AncientCoin", "CrackedClub"])
 	assert(Items.stats(state).damage_type == "Cut")
+	var inventory: Array = state.inventory.duplicate()
+	assert(not Items.swap(state, "MainWeapon", "Armor"))
+	assert(not Items.swap(state, "SideWeapon", "MainWeapon"))
+	assert(Items.swap(state, "MainWeapon", "SideWeapon"))
+	assert(not state.equipment.has("MainWeapon") and state.equipment.SideWeapon == "RustyDagger")
+	assert(state.inventory == inventory)
+	assert(Items.swap(state, "SideWeapon", "MainWeapon"))
+	state.inventory.append("CrackedClub")
+	assert(Items.equip(state, state.inventory.size() - 1, "SideWeapon"))
+	assert(Items.swap(state, "MainWeapon", "SideWeapon"))
+	assert(state.equipment.MainWeapon == "CrackedClub" and state.equipment.SideWeapon == "RustyDagger")
+	assert(Items.stats(state).damage_type == "Blunt")
 	assert(Items.is_valid(JSON.parse_string(JSON.stringify(state))))
+	var mage := STATE.duplicate(true)
+	mage.hero.kind = "Sorcerer"
+	mage.inventory = ["RustyDagger", "RingOfVigor", "CharmOfFocus", "Heartstone"]
+	assert(not Items.equip(mage, 0, "SideWeapon"))
+	assert(Items.equip(mage, 1, "Artifact1"))
+	assert(Items.equip(mage, 1, "Artifact2"))
+	assert(Items.equip(mage, 1, "Artifact3"))
+	assert(Items.stats(mage).max_hp == 155 and Items.is_valid(mage))
+	assert(Items.swap(mage, "Artifact1", "Artifact3"))
+	assert(mage.equipment.Artifact1 == "Heartstone" and Items.stats(mage).max_hp == 155)
+	mage.equipment.SideWeapon = "RustyDagger"
+	assert(not Items.is_valid(mage))
 	state.equipment.Apparel = "RustyDagger"
 	assert(not Items.is_valid(state))
 	state.equipment.erase("Apparel")

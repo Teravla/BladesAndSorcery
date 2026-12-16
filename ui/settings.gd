@@ -2,6 +2,7 @@ extends Control
 
 ## Les réglages restent dans un brouillon jusqu'au clic sur Enregistrer.
 ## Les actions sur les sauvegardes sont indépendantes de ce brouillon.
+signal preview(options: Dictionary)
 signal applied
 signal closed
 
@@ -10,25 +11,32 @@ const Actors = preload("res://core/actors.gd")
 const Kit = preload("res://ui/kit.gd")
 const GOLD := Kit.GOLD
 const TABS := {
-	"access": "Interface", "gameplay": "Donjon", "hero": "Héros",
-	"enemy": "Ennemis", "sprites": "Bestiaire", "data": "Profils",
+	"access": "Interface", "graphics": "Graphismes", "gameplay": "Donjon", "hero": "Héros",
+	"enemy": "Ennemis", "sprites": "Bestiaire", "data": "Profil",
 }
+const CREATIVE_TABS := ["gameplay", "hero", "enemy", "sprites"]
 
 var _store: Store
 var _kit := Kit.new()
 var _rules: Dictionary
 var _access: Dictionary
+var _creative: bool
 var _tab: String
 var _nav := {}
 var _scroll: ScrollContainer
 var _content: VBoxContainer
 var _notice: Label
 var _reset: Button
-var _expanded := ""
+var _title: Label
+var _name: String
+var _fullscreen: CheckButton
+var _creative_toggle: CheckButton
 
 
-func setup(store: Store, admin: bool, initial_tab: String = "") -> void:
+func setup(store: Store, initial_tab: String = "") -> void:
 	_store = store
+	_name = store.player_name
+	_creative = store.creative_mode
 	_access = store.access.duplicate(true)
 	_rules = store.settings.duplicate(true)
 	_kit.configure(_access)
@@ -36,7 +44,7 @@ func setup(store: Store, admin: bool, initial_tab: String = "") -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
 	add_child(panel)
-	var inset := Vector2(0.075, 0.045) if admin else Vector2(0.105, 0.12)
+	var inset := Vector2(0.075, 0.045)
 	panel.set_anchor_and_offset(SIDE_RIGHT, 1.0 - inset.x, 0)
 	panel.set_anchor_and_offset(SIDE_BOTTOM, 1.0 - inset.y, 0)
 	panel.set_anchor_and_offset(SIDE_LEFT, inset.x, 0)
@@ -53,14 +61,14 @@ func setup(store: Store, admin: bool, initial_tab: String = "") -> void:
 	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	heading.add_child(crest)
-	var title := _label(heading, "Administration" if admin else "Son et accessibilité", 34, GOLD)
-	title.add_theme_font_override("font", _kit.heading)
-	if admin:
-		var bar := _row(layout, 10)
-		for key in TABS:
-			var btn := _button(bar, TABS[key], _page.bind(key))
-			btn.size_flags_horizontal = SIZE_EXPAND_FILL
-			_nav[key] = btn
+	_title = _label(heading, "Options", 34, GOLD)
+	_title.add_theme_font_override("font", _kit.heading)
+	var bar := _row(layout, 10)
+	for key in TABS:
+		var btn := _button(bar, TABS[key], _page.bind(key))
+		btn.size_flags_horizontal = SIZE_EXPAND_FILL
+		_nav[key] = btn
+	_update_navigation()
 	layout.add_child(HSeparator.new())
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = SIZE_EXPAND_FILL
@@ -80,7 +88,7 @@ func setup(store: Store, admin: bool, initial_tab: String = "") -> void:
 	_reset = _button(footer, "", _restore_defaults)
 	_reset.custom_minimum_size.x = 240
 	_button(footer, "Enregistrer", _apply, "primary").custom_minimum_size.x = 170
-	_page(initial_tab if initial_tab in _nav else ("gameplay" if admin else "access"))
+	_page(initial_tab if initial_tab in _nav else "access")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -90,6 +98,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _page(key: String) -> void:
+	if key in CREATIVE_TABS and not _creative:
+		key = "access"
 	_tab = key
 	for child in _content.get_children():
 		_content.remove_child(child)
@@ -98,11 +108,13 @@ func _page(key: String) -> void:
 	for tab in _nav:
 		_kit.style_button(_nav[tab], "selected" if tab == key else "ghost")
 	_reset.visible = key != "data"
-	_reset.text = "Interface par défaut" if key == "access" else "Jeu par défaut"
+	_reset.text = "Graphismes par défaut" if key == "graphics" else ("Interface par défaut" if key == "access" else "Jeu par défaut")
 	_notice.text = ""
 	match key:
 		"access":
 			_access_page()
+		"graphics":
+			_graphics_page()
 		"gameplay":
 			_game_page()
 		"hero", "enemy":
@@ -110,12 +122,18 @@ func _page(key: String) -> void:
 		"sprites":
 			_sprite_page()
 		"data":
-			_profiles_page()
+			_profile_page()
 
 
 func _restore_defaults() -> void:
-	if _tab == "access":
+	if _tab == "graphics":
+		for key in ["Resolution", "TextureFilter", "VisualEffects", "Fullscreen"]:
+			_access[key] = Store.ACCESS[key]
+		preview.emit(_access)
+	elif _tab == "access":
 		_access = Store.ACCESS.duplicate(true)
+		_refresh_interface()
+		preview.emit(_access)
 	else:
 		_rules = Store.GAMEPLAY.duplicate(true)
 	_page(_tab)
@@ -123,13 +141,23 @@ func _restore_defaults() -> void:
 
 
 func _apply() -> void:
+	if _name.strip_edges().is_empty():
+		_page("data")
+		_notice.text = "Entrez un nom pour le profil."
+		return
+	var old_name := _store.player_name
+	_store.player_name = _name.strip_edges()
 	var old_access := _store.access
 	var old_rules := _store.settings
+	var old_creative := _store.creative_mode
 	_store.access = _access
 	_store.settings = _rules
+	_store.creative_mode = _creative
 	if not _store.save_settings():
+		_store.player_name = old_name
 		_store.access = old_access
 		_store.settings = old_rules
+		_store.creative_mode = old_creative
 		_notice.text = "Échec de l’enregistrement des réglages. Vérifiez l’espace disque."
 		return
 	applied.emit()
@@ -156,6 +184,7 @@ func _label(parent: Node, caption: String, font_size := 0, color := Color.WHITE)
 	label.text = caption
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if font_size > 0:
+		label.set_meta("base_font_size", font_size)
 		label.add_theme_font_size_override("font_size", _kit.font_size(font_size))
 	if color != Color.WHITE:
 		label.add_theme_color_override("font_color", color)
@@ -186,7 +215,11 @@ func _toggle(parent: Node, key: String, caption: String) -> CheckButton:
 	box.text = caption
 	box.custom_minimum_size.y = 40
 	box.button_pressed = options[key]
-	box.toggled.connect(func(active): options[key] = active)
+	box.toggled.connect(func(active):
+		options[key] = active
+		if key in ["HighContrast", "DisableTransparency", "LargeUi"]:
+			_refresh_interface()
+	)
 	parent.add_child(box)
 	return box
 
@@ -199,8 +232,24 @@ func _select(parent: Node, key: String, caption: String, choices: Dictionary) ->
 		menu.add_item(choices[choice])
 	menu.select(choices.keys().find(_access[key]))
 	menu.custom_minimum_size = Vector2(240, 40)
-	menu.item_selected.connect(func(index): _access[key] = choices.keys()[index])
+	menu.item_selected.connect(func(index):
+		_access[key] = choices.keys()[index]
+		_refresh_interface()
+		if key in ["Resolution", "TextureFilter"]:
+			preview.emit(_access)
+	)
 	line.add_child(menu)
+
+
+func _refresh_interface() -> void:
+	_kit.configure(_access)
+	theme = _kit.theme
+	_title.add_theme_font_override("font", _kit.heading)
+	for label in find_children("*", "Label", true, false):
+		if label.has_meta("base_font_size"):
+			label.add_theme_font_size_override("font_size", _kit.font_size(label.get_meta("base_font_size")))
+	for key in _nav:
+		_kit.style_button(_nav[key], "selected" if key == _tab else "ghost")
 
 
 func _slider(parent: Node, key: String, caption: String) -> void:
@@ -225,6 +274,8 @@ func _slider(parent: Node, key: String, caption: String) -> void:
 		else:
 			options[key] = value
 		value_label.text = _display(key, value)
+		if key.ends_with("Volume"):
+			preview.emit(_access)
 	)
 	group.add_child(slider)
 
@@ -242,6 +293,13 @@ func _display(key: String, number: float) -> String:
 func _access_page() -> void:
 	var columns := _row(_content, 64)
 	var left := _column(columns, 16)
+	_section(left, "Mode de jeu")
+	_creative_toggle = CheckButton.new()
+	_creative_toggle.text = "Mode Créatif (OP)"
+	_creative_toggle.button_pressed = _creative
+	_creative_toggle.tooltip_text = "Autorise les réglages de jeu. Les parties créatives ne comptent pas dans les statistiques."
+	_creative_toggle.toggled.connect(_set_creative)
+	left.add_child(_creative_toggle)
 	_section(left, "Volume")
 	_slider(left, "MasterVolume", "Général")
 	_slider(left, "MusicVolume", "Musique")
@@ -250,13 +308,40 @@ func _access_page() -> void:
 	_select(left, "FontSize", "Taille", Store.FONT_SIZES)
 	_select(left, "FontFamily", "Police", Store.FONTS)
 	var right := _column(columns, 16)
-	_section(right, "Lisibilité")
+	_section(right, "Affichage")
+	_fullscreen = _toggle(right, "Fullscreen", "Plein écran (F11)")
+	_fullscreen.toggled.connect(func(_value): preview.emit(_access))
 	_toggle(right, "HighContrast", "Contraste élevé")
 	_toggle(right, "DisableTransparency", "Fonds opaques")
 	_toggle(right, "LargeUi", "Agrandir l’interface")
 	_section(right, "Interactions")
 	_toggle(right, "EasyDragDrop", "Faciliter le glisser-déposer")
 	_toggle(right, "DisableAnimations", "Désactiver les animations")
+
+
+func _graphics_page() -> void:
+	_section(_content, "Fenêtre")
+	_fullscreen = _toggle(_content, "Fullscreen", "Plein écran (F11)")
+	_fullscreen.toggled.connect(func(_value): preview.emit(_access))
+	_select(_content, "Resolution", "Résolution en mode fenêtré", Store.RESOLUTIONS)
+	var note := _label(_content, "En plein écran, la résolution du bureau est utilisée.", 17)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_section(_content, "Rendu")
+	_select(_content, "TextureFilter", "Qualité des textures (filtrage)", Store.TEXTURE_FILTERS)
+	_toggle(_content, "VisualEffects", "Effets visuels des impacts")
+
+
+func _set_creative(active: bool) -> void:
+	_creative = active
+	_update_navigation()
+	_notice.text = "Les parties créatives ne comptent pas dans les statistiques." if active else ""
+
+
+func _update_navigation() -> void:
+	for key in CREATIVE_TABS:
+		if _nav.has(key):
+			_nav[key].disabled = not _creative
+			_nav[key].tooltip_text = "" if _creative else "Activez le mode Créatif pour modifier ces règles."
 
 
 func _game_page() -> void:
@@ -354,75 +439,38 @@ func _set_scale(width: float, height: float) -> void:
 	_page("sprites")
 
 
-func _profiles_page() -> void:
-	var stats := _store.statistics()
-	var count := 0
-	var active := 0
-	var total := 0
-	var leader := ""
-	for profile in stats:
-		count += stats[profile].games.size()
-		total += int(stats[profile].score)
-		active += int(stats[profile].active)
-		if not stats[profile].games.is_empty() and (leader.is_empty() or stats[profile].score > stats[leader].score):
-			leader = profile
-	var summary := _row(_content)
-	_metric(summary, "Profils actifs", "%d / %d" % [active, stats.size()])
-	_metric(summary, "Aventures", str(count))
-	_metric(summary, "Score moyen", ("%.1f" % (float(total) / stats.size())).replace(".", ","))
-	_metric(summary, "Meilleur profil", Store.PROFILES[leader] if count > 0 else "—")
-	_content.add_child(HSeparator.new())
-	for profile in stats:
-		_profile_row(profile, stats[profile])
-	_content.add_child(HSeparator.new())
-	var actions := _row(_content)
-	_button(actions, "Exporter en CSV", _export_profiles)
-	var clear := _button(actions, "Effacer toutes les aventures", _clear.bind(""), "danger")
-	clear.disabled = count == 0
-	_notice.text = "Les actions sur les profils s’appliquent immédiatement."
+func toggle_fullscreen() -> void:
+	_access.Fullscreen = not _access.Fullscreen
+	if is_instance_valid(_fullscreen) and _fullscreen.is_inside_tree() and _tab in ["access", "graphics"]:
+		_fullscreen.set_pressed_no_signal(_access.Fullscreen)
+	preview.emit(_access)
 
 
-func _metric(parent: Node, title: String, value: String) -> void:
-	var column := _column(parent, 4)
-	_label(column, title, 18)
-	_label(column, value, 23, GOLD)
-
-
-func _profile_row(profile: String, stats: Dictionary) -> void:
+func _profile_page() -> void:
 	var row := _row(_content)
-	var title: String = Store.PROFILES[profile]
-	var count: int = stats.games.size()
-	_label(row, title, 22, GOLD).custom_minimum_size.x = 180
-	var points := "%d point%s" % [stats.score, "s" if stats.score > 1 else ""]
-	var games := "%d aventure%s" % [count, "s" if count > 1 else ""]
-	var label := _label(row, points + "   ·   " + games)
-	label.size_flags_horizontal = SIZE_EXPAND_FILL
-	_button(row, "Masquer" if _expanded == profile else "Voir", _expand.bind(profile))
-	if profile != "admin":
-		_button(row, "Désactiver" if stats.active else "Réactiver",
-			_switch_profile.bind(profile, not stats.active))
-	_button(row, "Vider", _clear.bind(profile), "danger").disabled = count == 0
-	if _expanded != profile:
-		return
-	_personalities(profile)
-	_section(_content, "Aventures")
-	if count == 0:
-		_label(_content, "Aucune aventure sur ce profil.")
-	for game in stats.games:
-		var details := _row(_content)
-		var text := "%s    ·    Salle %d    ·    %d pts    ·    %s" % [
-			game.hero.name, game.room, game.score, game.updated_at]
-		var name_label := _label(details, text)
-		name_label.size_flags_horizontal = SIZE_EXPAND_FILL
-		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		name_label.tooltip_text = "Création le %s\nDernière partie le %s\n%s" % [
-			game.created_at, game.updated_at, game.dungeon]
-		_button(details, "Supprimer", _ask.bind(
-			"Supprimer l’aventure de %s sur le profil « %s » ?" % [game.hero.name, title],
-			_store.erase.bind(profile, game.id)), "danger")
+	_label(row, "Nom du profil", 22, GOLD)
+	var field := LineEdit.new()
+	field.size_flags_horizontal = SIZE_EXPAND_FILL
+	field.max_length = 20
+	field.text = _name
+	field.text_changed.connect(func(value): _name = value)
+	field.text_submitted.connect(func(_value): _apply())
+	row.add_child(field)
+	field.grab_focus()
+	field.select_all()
+	var games := _store.saves()
+	var actions := _row(_content)
+	_label(actions, "%d aventure(s)" % games.size()).size_flags_horizontal = SIZE_EXPAND_FILL
+	_button(actions, "Exporter en CSV", _export_profiles)
+	_button(actions, "Effacer les aventures", _clear, "danger").disabled = games.is_empty()
+	if _creative:
+		_personalities()
+		_notice.text = "Enregistrez pour valider le nom. Les changements de personnalités sont immédiats."
+	else:
+		_notice.text = "Enregistrez pour valider le nom. Les personnalités se règlent en mode Créatif."
 
 
-func _personalities(profile: String) -> void:
+func _personalities() -> void:
 	_section(_content, "Personnalités autorisées pour les nouveaux héros")
 	var grid := GridContainer.new()
 	grid.columns = Actors.personalities.size() + 1
@@ -438,42 +486,30 @@ func _personalities(profile: String) -> void:
 		for trait_name in Actors.personalities:
 			var check := CheckBox.new()
 			check.size_flags_horizontal = SIZE_SHRINK_CENTER
-			check.button_pressed = _store.unlocked(profile, kind, trait_name)
+			check.button_pressed = _store.creative_unlocked(kind, trait_name)
 			check.disabled = trait_name == "Standard"
 			check.tooltip_text = "%s · %s" % [Kit.CLASS_NAMES[kind], Kit.TRAITS[trait_name]]
-			check.toggled.connect(_set_trait.bind(profile, kind, trait_name, check))
+			check.toggled.connect(_set_trait.bind(kind, trait_name, check))
 			grid.add_child(check)
 
 
-func _set_trait(allowed: bool, profile: String, kind: String, trait_name: String, check: CheckBox) -> void:
-	if not _store.set_unlocked(profile, kind, trait_name, allowed):
+func _set_trait(allowed: bool, kind: String, trait_name: String, check: CheckBox) -> void:
+	if not _creative:
+		check.set_pressed_no_signal(not allowed)
+		return
+	if not _store.set_unlocked(kind, trait_name, allowed):
 		check.set_pressed_no_signal(not allowed)
 		_notice.text = "Impossible d’enregistrer cette personnalité."
 
 
-func _expand(profile: String) -> void:
-	_expanded = "" if _expanded == profile else profile
-	_page("data")
+func _clear() -> void:
+	_ask("Effacer définitivement toutes les aventures et leurs copies de secours ?", _erase_all)
 
 
-func _switch_profile(profile: String, active: bool) -> void:
-	var ok := _store.set_enabled(profile, active)
-	_page("data")
-	if not ok:
-		_notice.text = "Impossible de modifier l’état du profil."
-
-
-func _clear(profile: String) -> void:
-	var target: String = "tous les profils" if profile == "" else Store.PROFILES[profile]
-	_ask("Effacer définitivement toutes les aventures de %s ?" % target, _erase_all.bind(profile))
-
-
-func _erase_all(profile: String) -> bool:
-	var targets := Store.PROFILES.keys() if profile.is_empty() else [profile]
-	for target in targets:
-		for game in _store.saves(target):
-			if not _store.erase(target, game.id):
-				return false
+func _erase_all() -> bool:
+	for game in _store.saves():
+		if not _store.erase(game):
+			return false
 	return true
 
 

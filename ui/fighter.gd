@@ -32,9 +32,10 @@ func setup(kit: Kit, actor: Dictionary, index: int, options: Dictionary, count: 
 		shadow.draw_set_transform(Vector2(middle, 350), 0.0, Vector2(1, 0.18))
 		shadow.draw_circle(Vector2.ZERO, art_size * 0.37, Color("00000091"), true, -1.0, true)
 	)
-	sprite = u.picture(self, "res://assets/characters/%s.png" % actor.kind,
+	sprite = u.picture(self, "res://assets/characters/%s.png" % Actors.portrait(actor.kind),
 		Rect2(middle - art_size * 0.5, 358 - art_size, art_size, art_size))
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.add_to_group("pixel_art")
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if u.access.get("TextureFilter", "original") == "original" else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 	sprite.pivot_offset = Vector2(art_size * 0.5, art_size)
 	sprite.scale = Vector2(options[key + "SpriteScaleWidth"], options[key + "SpriteScaleHeight"])
 	var span := minf(270.0, width - 18.0)
@@ -58,8 +59,10 @@ func setup(kit: Kit, actor: Dictionary, index: int, options: Dictionary, count: 
 	target.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	target.tooltip_text = _describe(actor)
 	target.pressed.connect(chosen.emit)
-	for state in ["normal", "pressed", "hover", "disabled"]:
+	for state in ["normal", "pressed", "hover", "hover_pressed", "disabled"]:
 		target.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	if not is_hero:
+		target.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	target.mouse_entered.connect(_highlight.bind(true))
 	target.mouse_exited.connect(_highlight.bind(false))
 	target.focus_entered.connect(_highlight.bind(true))

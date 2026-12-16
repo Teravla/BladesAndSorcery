@@ -11,6 +11,7 @@ var u: Kit
 var game: Adventure
 var state: Dictionary
 var hero: Fighter
+var ally: Fighter
 var enemies: Array[Fighter] = []
 var busy := false
 var saved := true
@@ -18,6 +19,12 @@ var save_status: Label
 var hint: Label
 var hero_commands: Control
 var outcome := ""
+var tutorial_step := 0
+var tutorial_inventory_options := {"filter": 1, "sort": 0}
+var _top_shade: TextureRect
+var _bottom_shade: TextureRect
+var _header_rule: ColorRect
+var _footer_rule: ColorRect
 
 
 func setup(root) -> void:
@@ -39,21 +46,34 @@ func setup(root) -> void:
 		_enter()
 
 
+func set_background_bounds(bounds: Rect2) -> void:
+	$Header.position = bounds.position
+	$Header.size = Vector2(bounds.size.x, 88 - bounds.position.y)
+	$Footer.position = Vector2(bounds.position.x, 685)
+	$Footer.size = Vector2(bounds.size.x, bounds.end.y - 685)
+	for layer in [_top_shade, _bottom_shade, _header_rule, _footer_rule]:
+		layer.position.x = bounds.position.x
+		layer.size.x = bounds.size.x
+
+
 func _refresh(opening := false) -> void:
 	u.clear($Stage)
 	u.clear($HUD)
 	enemies.clear()
+	ally = null
 	var background := "res://assets/rooms/%s." % state.background
 	background += "png" if state.background == "DungeonClassic" else "jpg"
 	$Background.texture = load(background)
-	u.shade($Stage, Rect2(0, 0, 1440, 300), [Color("070b10ff"), Color("080b11c0"), Color("0b0d1000")], true)
-	u.shade($Stage, Rect2(0, 445, 1440, 302), [Color("080e1400"), Color("070b12e6")], true)
+	_top_shade = u.shade($Stage, Rect2(0, 0, 1440, 300), [Color("070b10ff"), Color("080b11c0"), Color("0b0d1000")], true)
+	_bottom_shade = u.shade($Stage, Rect2(0, 445, 1440, 302), [Color("080e1400"), Color("070b12e6")], true)
 	_header()
 	var stats := game.stats()
 	hero = Fighter.new()
 	u.place($Stage, hero, Rect2(100, 203, 375, 451))
 	hero.setup(u, stats, -1, game.settings, 1)
 	hero.chosen.connect(inventory)
+	if not state.ally.is_empty():
+		_show_ally(state.ally)
 	var count: int = state.enemies.size()
 	var spacing := 274.0 if count == 3 else 321.0
 	for i in count:
@@ -66,6 +86,9 @@ func _refresh(opening := false) -> void:
 	if state.phase == "cleared":
 		_loot()
 	_footer(stats)
+	set_background_bounds(app.background_bounds())
+	if app.tutorial:
+		_tutorial_banner()
 	if opening:
 		var before: int = state.hero.hp
 		for event in game.events:
@@ -83,17 +106,19 @@ func _refresh(opening := false) -> void:
 
 
 func _header() -> void:
-	u.color_rect($HUD, Rect2(0, 87, 1440, 1), Color("8b6a43"))
+	_header_rule = u.color_rect($HUD, Rect2(0, 87, 1440, 1), Color("8b6a43"))
 	u.picture($HUD, "res://assets/emblem.svg", Rect2(27, 16, 54, 54))
 	u.label($HUD, "Salle %d / %d" % [state.room, state.max_rooms], Rect2(97, 7, 203, 38), 21, u.GOLD)
 	u.label($HUD, "%d points" % state.score, Rect2(97, 44, 203, 31), 17, u.IVORY)
+	if state.get("creative", false):
+		u.label($HUD, "Mode Créatif", Rect2(1125, 142, 270, 42), 19, u.SEA, u.RIGHT)
 	var description := u.label($HUD, state.description, Rect2(45, 98, 1350, 45), 19, u.IVORY, u.CENTER)
 	description.add_theme_color_override("font_outline_color", Color("0a0c12"))
 	description.add_theme_constant_override("outline_size", 5)
 
 
 func _footer(stats: Dictionary) -> void:
-	u.color_rect($HUD, Rect2(0, 684, 1440, 1), Color("9b784b"))
+	_footer_rule = u.color_rect($HUD, Rect2(0, 684, 1440, 1), Color("9b784b"))
 	for x in [388, 1086]:
 		u.color_rect($HUD, Rect2(x, 708, 1, 167), Color("574832"))
 	var role: String = "%s  ·  %s" % [u.CLASS_NAMES[stats.kind], u.TRAITS[stats.personality]]
@@ -126,24 +151,50 @@ func _footer(stats: Dictionary) -> void:
 	u.button(hero_commands, "Inventaire  ·  %d" % state.inventory.size(), Rect2(0, 0, 289, 55), inventory)
 	if state.phase == "cleared":
 		var caption := "Terminer le donjon" if state.room == state.max_rooms else "Salle suivante  ›"
-		u.button(hero_commands, caption, Rect2(0, 66, 289, 56), advance, "primary")
+		var next := u.button(hero_commands, caption, Rect2(0, 66, 289, 56), advance, "primary")
+		next.disabled = app.tutorial and tutorial_step < 2
 	else:
 		var run := u.button(hero_commands, "Fuir   (−3 PV)", Rect2(0, 66, 289, 56), flee)
-		run.disabled = state.room == state.max_rooms
-		run.tooltip_text = "Impossible de fuir la dernière salle." if run.disabled else "Abandonner le butin de la salle"
-	save_status = u.label(hero_commands, "", Rect2(0, 132, 289, 43), 16, u.MUTED, u.CENTER)
+		run.disabled = app.tutorial or state.room == state.max_rooms
+		run.tooltip_text = "La fuite est désactivée pendant le tutoriel." if app.tutorial else ("Impossible de fuir la dernière salle." if run.disabled else "Abandonner le butin de la salle")
+	var has_ability: bool = state.hero.kind in ["Alchemist", "Necromancer"] and state.phase == "fight"
+	if has_ability:
+		var alchemist: bool = state.hero.kind == "Alchemist"
+		var caption := "Potion de soin  ·  P" if alchemist else "Réanimer  ·  P"
+		var action := u.button(hero_commands, caption, Rect2(0, 132, 289, 48), _ability)
+		action.disabled = (state.potion_used or stats.hp >= stats.max_hp) if alchemist \
+			else (state.corpse.is_empty() or not state.ally.is_empty())
+		action.tooltip_text = "Une potion par salle, rend 25 % des PV maximum et coûte un tour." if alchemist \
+			else "Réanime le dernier ennemi pour trois tours ; un allié à la fois."
+	save_status = u.label(hero_commands, "", Rect2(0, -32 if has_ability else 132, 289, 32), 16, u.MUTED, u.CENTER)
 	_show_save_status()
 
 
 func checkpoint() -> void:
-	saved = app.store.save(app.profile, state)
+	if app.tutorial:
+		return
+	saved = app.store.save(state)
 	if is_instance_valid(save_status):
 		_show_save_status()
 
 
 func _show_save_status() -> void:
-	save_status.text = "Partie enregistrée" if saved else "Échec de la sauvegarde"
-	save_status.add_theme_color_override("font_color", u.MUTED if saved else u.RED)
+	save_status.text = "" if saved else "Échec de la sauvegarde"
+	save_status.add_theme_color_override("font_color", u.RED)
+
+
+func _tutorial_banner() -> void:
+	if state.phase == "cleared" and tutorial_step == 0:
+		tutorial_step = 1
+	var instructions := [
+		"Attaquez l’ennemi au clic ou avec 1. En partie normale, les ennemis peuvent riposter à leur tour.",
+		"Salle sécurisée ! Ouvrez l’inventaire avec I ou le bouton Inventaire pour examiner votre équipement.",
+		"Comparez ou équipez l’objet du sac, puis fermez l’inventaire et choisissez Salle suivante.",
+	]
+	var panel := u.panel($HUD, Rect2(376, 95, 750, 130))
+	u.label(panel, "Tutoriel", Rect2(16, 5, 550, 32), 20, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	u.paragraph(panel, instructions[tutorial_step], Rect2(16, 38, 565, 86), 17, u.IVORY)
+	u.button(panel, "Passer", Rect2(594, 29, 140, 50), app.finish_tutorial)
 
 
 func _loot() -> void:
@@ -155,7 +206,15 @@ func _loot() -> void:
 		var id: String = state.loot[i]
 		var item := Items.item(id)
 		var b := u.button(panel, item.name + "   ·   " + Items.TYPES[item.type],
-			Rect2(54, 169 + 65 * i, 546, 56), inventory, "selected")
+			Rect2(54, 169 + 65 * i, 546, 56), inventory.bind(id), "selected")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		for style in ["normal", "hover", "hover_pressed", "pressed", "disabled", "focus"]:
+			b.get_theme_stylebox(style).set_content_margin(SIDE_LEFT, 58)
+		var glyph := Inventory.GearGlyph.new()
+		glyph.kind = item.type
+		glyph.modulate = Inventory.COLORS[item.type]
+		glyph.mouse_filter = MOUSE_FILTER_IGNORE
+		u.place(b, glyph, Rect2(14, 13, 30, 30))
 		b.tooltip_text = Items.tooltip(id)
 
 
@@ -167,6 +226,27 @@ func attack(index: int) -> void:
 	_animate()
 
 
+func _ability() -> void:
+	if busy or app.overlay.visible or state.phase != "fight":
+		return
+	var acted := game.use_potion() if state.hero.kind == "Alchemist" else game.reanimate()
+	if acted:
+		checkpoint()
+		_animate()
+
+
+func _show_ally(actor: Dictionary) -> void:
+	ally = Fighter.new()
+	u.place($Stage, ally, Rect2(360, 290, 240, 450))
+	ally.mouse_filter = MOUSE_FILTER_IGNORE
+	ally.scale = Vector2(0.7, 0.7)
+	var display := actor.duplicate(true)
+	display.name = "Allié · " + actor.name
+	ally.setup(u, display, -1, game.settings, 1)
+	ally.target.disabled = true
+	ally.target.mouse_filter = MOUSE_FILTER_IGNORE
+
+
 func _animate() -> void:
 	busy = true
 	for actor in enemies + [hero]:
@@ -176,26 +256,44 @@ func _animate() -> void:
 	# déclenchent aucune action et peuvent être désactivées sans changer le jeu.
 	var step := clampf(1.45 / maxf(game.events.size(), 1), 0.14, 0.43)
 	for event in game.events:
+		if event.get("potion", false):
+			hero.health(event.hero_hp)
+			continue
 		var enemy := enemies[event.index]
-		var attacker := hero if event.hero else enemy
-		var defender := enemy if event.hero else hero
+		if not event.hero and not enemy.visible:
+			continue
+		if event.get("ally", false) and not is_instance_valid(ally):
+			_show_ally(event.ally_actor)
+		var attacker: Fighter = (ally if event.get("ally", false) else hero) if event.hero else enemy
+		var defender: Fighter = enemy if event.hero else (ally if event.get("target_ally", false) else hero)
 		if u.animated:
 			attacker.lunge(step)
 			await get_tree().create_timer(step * 0.35).timeout
 			attacker.health(event.attacker_hp)
-			defender.impact(event, step * 0.60)
+			if u.visual_effects:
+				defender.impact(event, step * 0.60)
+			else:
+				defender.health(event.target_hp)
 		if event.dead and event.hero:
 			app.sound("enemy_death")
 		elif event.hit:
 			app.sound("punch")
 		if u.animated:
 			await get_tree().create_timer(step * 0.65).timeout
+		if event.dead:
+			defender.hide()
 	busy = false
 	_refresh()
 
 
 func advance() -> void:
 	if busy or state.phase != "cleared" or app.overlay.visible:
+		return
+	if app.tutorial:
+		if tutorial_step < 2:
+			return
+		app.message("Tutoriel terminé", "En partie normale, les actions sont sauvegardées, la fuite coûte 3 PV et Échap ouvre la pause. Ce tutoriel ne compte pas dans les statistiques.",
+			app.finish_tutorial, "Continuer", app.finish_tutorial)
 		return
 	game.next_room()
 	_enter()
@@ -222,12 +320,15 @@ func _enter() -> void:
 		_animate()
 
 
-func inventory() -> void:
+func inventory(preferred_item := "") -> void:
 	if busy:
 		return
+	if app.tutorial and tutorial_step == 1:
+		tutorial_step = 2
+		_refresh()
 	var view := Inventory.new()
 	u.place(app.modal(), view, app.FULL)
-	view.setup(u, game)
+	view.setup(u, game, tutorial_inventory_options if app.tutorial else app.inventory_options, preferred_item)
 	view.closed.connect(app.close_modal)
 	view.changed.connect(_equipped)
 
@@ -265,11 +366,11 @@ func help_panel() -> void:
 	u.label(panel, "Guide du donjon", Rect2(26, 22, 715, 68), 34, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	u.button(panel, "Retour", Rect2(850, 29, 168, 54), app.close_modal)
 	var sections := [
-		["Attaquer", "Cliquez sur une cible ou utilisez les touches 1 à 3. Survolez chaque adversaire pour voir ses faiblesses. La vitesse détermine l’initiative et l’agilité peut offrir un tour supplémentaire."],
+		["Attaquer", "Cliquez sur une cible ou utilisez les touches 1 à 3. La vitesse détermine l’initiative et l’agilité peut offrir un tour supplémentaire. P utilise la capacité de classe disponible."],
 		["Survivre", "L’absorption réduit les dégâts reçus. Une esquive les annule. La régénération peut rendre des PV au début d’une attaque. À zéro PV, votre aventure prend fin."],
 		["S’équiper", "Cliquez sur votre héros ou ouvrez l’inventaire avec I. Le butin y est déposé dès la fin du combat. Équipez les objets par clic ou glisser-déposer. Les trésors augmentent votre score."],
 		["Avancer", "Appuyez sur Entrée après la victoire. Fuir coûte 3 PV et abandonne le butin de la salle. Vous devrez vaincre les derniers ennemis pour terminer le donjon."],
-		["Sauvegarder", "Chaque action est enregistrée. Échap ouvre la pause. Retrouvez la partie dans « Mes aventures » avec le même profil. J ouvre le journal et F11 bascule le plein écran."],
+		["Sauvegarder", "Chaque action est enregistrée. Échap ouvre la pause. Retrouvez la partie dans « Mes aventures ». J ouvre le journal et F11 bascule le plein écran."],
 	]
 	for i in sections.size():
 		var y := 117 + 127 * i
@@ -280,9 +381,13 @@ func help_panel() -> void:
 func back() -> void:
 	if busy:
 		return
+	if app.tutorial:
+		app.message("Quitter le tutoriel", "Vous pourrez le relancer depuis le menu principal.",
+			app.finish_tutorial, "Quitter")
+		return
 	var panel := u.panel(app.modal(), Rect2(422, 174, 596, 552))
 	u.label(panel, "Pause", Rect2(0, 27, 596, 73), 42, u.GOLD, u.CENTER, true)
-	u.label(panel, app.store.PROFILES[app.profile] + "   ·   " + state.hero.name, Rect2(25, 115, 546, 40), 20, u.MUTED, u.CENTER)
+	u.label(panel, app.store.player_name + "   ·   " + state.hero.name, Rect2(25, 115, 546, 40), 20, u.MUTED, u.CENTER)
 	u.button(panel, "Reprendre", Rect2(80, 190, 436, 60), app.close_modal, "primary")
 	u.button(panel, "Sauvegarder", Rect2(80, 266, 436, 60), _save)
 	u.button(panel, "Sauvegarder et retourner au menu", Rect2(80, 342, 436, 60), _save.bind(true))
@@ -317,7 +422,10 @@ func _ending() -> void:
 	u.label(panel, state.hero.name, Rect2(45, 343, 752, 53), 28, u.IVORY, u.CENTER)
 	u.label(panel, "Salle %d sur %d    ·    Ennemis vaincus  %d" % [state.room, state.max_rooms, state.kills],
 		Rect2(15, 410, 812, 43), 21, u.MUTED, u.CENTER)
-	u.label(panel, "Score final    %d" % state.score, Rect2(17, 457, 808, 55), 30, u.GOLD, u.CENTER, true)
+	var score := "Score final    %d" % state.score
+	if state.get("creative", false):
+		score += "   ·   Mode Créatif"
+	u.label(panel, score, Rect2(17, 457, 808, 55), 26 if state.get("creative", false) else 30, u.GOLD, u.CENTER, true)
 	if not saved:
 		u.label(panel, "Échec de la sauvegarde du résultat.", Rect2(17, 510, 808, 46), 20, u.RED, u.CENTER)
 		u.button(panel, "Réessayer", Rect2(103, 569, 302, 65), _retry_end, "primary")
@@ -347,6 +455,8 @@ func shortcut(key: int) -> void:
 			attack(key - KEY_KP_1)
 		KEY_I:
 			inventory()
+		KEY_P:
+			_ability()
 		KEY_J:
 			journal()
 		KEY_F1:

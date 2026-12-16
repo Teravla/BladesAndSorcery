@@ -1,6 +1,7 @@
 extends Control
 
 const Kit = preload("res://ui/kit.gd")
+const Actors = preload("res://core/actors.gd")
 var app
 var u: Kit
 
@@ -10,12 +11,12 @@ func setup(root) -> void:
 	u = app.u
 	$Back.pressed.connect(app.home)
 	$Heading.add_theme_font_override("font", u.heading)
-	u.label(self, app.store.PROFILES[app.profile], Rect2(1160, 40, 214, 55), 19, u.IVORY, u.RIGHT)
+	u.label(self, app.store.player_name, Rect2(1160, 40, 214, 55), 19, u.IVORY, u.RIGHT)
 	var panel := $Adventures
-	var saves: Array = app.store.saves(app.profile)
+	var saves: Array = app.store.saves()
 	if saves.is_empty():
 		u.picture(panel, "res://assets/emblem.svg", Rect2(560, 127, 122, 122))
-		u.label(panel, "Aucune aventure pour ce profil", Rect2(50, 281, 1142, 63), 32, u.GOLD, u.CENTER, true)
+		u.label(panel, "Aucune aventure", Rect2(50, 281, 1142, 63), 32, u.GOLD, u.CENTER, true)
 		u.paragraph(panel, "Votre progression sera enregistrée automatiquement à chaque tour.",
 			Rect2(120, 351, 1002, 52), 21, u.MUTED, u.CENTER)
 		u.button(panel, "Nouvelle aventure", Rect2(435, 458, 372, 62), app.creation, "primary")
@@ -35,7 +36,7 @@ func setup(root) -> void:
 func _row(rows: VBoxContainer, game: Dictionary) -> void:
 	var row := u.panel(rows, Rect2(), "inset")
 	row.custom_minimum_size = Vector2(1150, 146)
-	u.picture(row, "res://assets/characters/%s.png" % game.hero.kind, Rect2(12, 12, 122, 122))
+	u.picture(row, "res://assets/characters/%s.png" % Actors.portrait(game.hero.kind), Rect2(12, 12, 122, 122))
 	var name_label := u.label(row, game.hero.name, Rect2(156, 11, 360, 43), 25, u.GOLD)
 	name_label.tooltip_text = game.hero.name
 	name_label.mouse_filter = MOUSE_FILTER_PASS
@@ -46,7 +47,10 @@ func _row(rows: VBoxContainer, game: Dictionary) -> void:
 	dungeon.mouse_filter = MOUSE_FILTER_PASS
 	dungeon.tooltip_text = game.dungeon
 	u.label(row, "Salle %d / %d" % [game.room, game.max_rooms], Rect2(530, 53, 323, 40), 19, u.MUTED)
-	u.label(row, "%d points" % game.score, Rect2(530, 94, 323, 36), 19, u.GOLD)
+	var score := "%d points" % game.score
+	if game.get("creative", false):
+		score += "   ·   Mode Créatif"
+	u.label(row, score, Rect2(530, 94, 323, 36), 19, u.GOLD)
 	if game.phase in ["dead", "victory"]:
 		var won: bool = game.phase == "victory"
 		u.label(row, "Victoire" if won else "Défaite", Rect2(855, 45, 154, 54), 21, u.SEA if won else u.RED, u.CENTER)
@@ -57,11 +61,11 @@ func _row(rows: VBoxContainer, game: Dictionary) -> void:
 
 func _confirm(game: Dictionary) -> void:
 	app.message("Effacer l’aventure", "Supprimer définitivement la partie de %s et sa copie de secours ?" % game.hero.name,
-		_delete.bind(game.id), "Effacer")
+		_delete.bind(game), "Effacer")
 
 
-func _delete(id: String) -> void:
-	if app.store.erase(app.profile, id):
+func _delete(game: Dictionary) -> void:
+	if app.store.erase(game):
 		app.history()
 	else:
 		app.message("Échec de la suppression", "Impossible de supprimer cette partie du disque.")

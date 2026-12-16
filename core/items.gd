@@ -9,16 +9,18 @@ const SLOTS := {
 	"Apparel": "Tenue",
 	"Artifact1": "Artefact I",
 	"Artifact2": "Artefact II",
+	"Artifact3": "Artefact III",
 }
 const COMPATIBLE := {
 	"Weapon": ["MainWeapon", "SideWeapon"],
 	"Armor": ["Armor"],
 	"Apparel": ["Apparel"],
-	"Artifact": ["Artifact1", "Artifact2"],
+	"Artifact": ["Artifact1", "Artifact2", "Artifact3"],
 	"Treasure": [],
 }
 const STARTING_WEAPONS := {
 	"Warrior": "CrackedClub", "Rogue": "RustyDagger", "Sorcerer": "ApprenticeStaff",
+	"Alchemist": "ApprenticeStaff", "Archer": "HunterBow", "Necromancer": "ApprenticeStaff",
 }
 const TYPES := {
 	"Weapon": "Arme", "Armor": "Armure", "Apparel": "Tenue",
@@ -44,10 +46,22 @@ static func has_item(id: String) -> bool:
 	return _catalogue.has(id)
 
 
-static func slots_for(id: String) -> Array:
+static func class_slots(kind: String) -> Array:
+	match kind:
+		"Warrior", "Rogue":
+			return ["MainWeapon", "SideWeapon", "Armor", "Apparel", "Artifact1", "Artifact2"]
+		"Sorcerer", "Alchemist", "Archer", "Necromancer":
+			return ["MainWeapon", "Armor", "Apparel", "Artifact1", "Artifact2", "Artifact3"]
+	return []
+
+
+static func slots_for(id: String, kind := "") -> Array:
 	if not has_item(id):
 		return []
-	return COMPATIBLE[_catalogue[id].type]
+	var slots: Array = COMPATIBLE[_catalogue[id].type]
+	if kind.is_empty():
+		return slots.duplicate()
+	return slots.filter(func(slot): return slot in class_slots(kind))
 
 
 static func item(id: String) -> Dictionary:
@@ -119,7 +133,7 @@ static func equip(state: Dictionary, index: int, slot: String = "") -> bool:
 	if index < 0 or index >= bag.size():
 		return false
 	var id: String = bag[index]
-	var slots := slots_for(id)
+	var slots := slots_for(id, state.hero.kind)
 	if slots.is_empty():
 		return false
 	if slot.is_empty():
@@ -144,6 +158,29 @@ static func unequip(state: Dictionary, slot: String) -> bool:
 		return false
 	state.inventory.append(state.equipment[slot])
 	state.equipment.erase(slot)
+	state.hero.hp = stats(state).hp
+	return true
+
+
+static func can_swap(state: Dictionary, source: String, target: String) -> bool:
+	var gear: Dictionary = state.equipment
+	var kind: String = state.hero.kind
+	if source == target or source not in class_slots(kind) or not gear.has(source) \
+			or target not in slots_for(gear[source], kind):
+		return false
+	return not gear.has(target) or source in slots_for(gear[target], kind)
+
+
+static func swap(state: Dictionary, source: String, target: String) -> bool:
+	if not can_swap(state, source, target):
+		return false
+	var gear: Dictionary = state.equipment
+	var id: String = gear[source]
+	if gear.has(target):
+		gear[source] = gear[target]
+	else:
+		gear.erase(source)
+	gear[target] = id
 	state.hero.hp = stats(state).hp
 	return true
 
@@ -178,8 +215,16 @@ static func is_valid(state: Dictionary) -> bool:
 				return false
 	if not state.get("equipment") is Dictionary:
 		return false
+	if not state.get("hero") is Dictionary or class_slots(state.hero.get("kind", "")).is_empty():
+		return false
+	if state.has("loadout_version"):
+		var version: Variant = state.loadout_version
+		if not (version is int or version is float) or version != 1:
+			return false
+	var allowed := class_slots(state.hero.kind) if state.has("loadout_version") else [
+		"MainWeapon", "SideWeapon", "Armor", "Apparel", "Artifact1", "Artifact2"]
 	for slot in state.equipment:
 		var id: Variant = state.equipment[slot]
-		if not id is String or slot not in slots_for(id):
+		if not id is String or slot not in allowed or slot not in slots_for(id):
 			return false
 	return true

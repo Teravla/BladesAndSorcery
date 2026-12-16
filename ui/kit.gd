@@ -12,7 +12,10 @@ const CENTER := HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
 const TITLE := preload("res://assets/fonts/Cinzel.ttf")
 const TEXT := preload("res://assets/fonts/Lato.ttf")
-const CLASS_NAMES := {"Warrior": "Guerrier", "Rogue": "Voleur", "Sorcerer": "Sorcière"}
+const CLASS_NAMES := {
+	"Warrior": "Guerrier", "Rogue": "Voleur", "Sorcerer": "Sorcière",
+	"Alchemist": "Alchimiste", "Archer": "Archer", "Necromancer": "Nécromancien",
+}
 const TRAITS := {
 	"Standard": "Équilibré", "Brave": "Brave", "Cautious": "Prudent",
 	"Curious": "Curieux", "Greedy": "Avide", "Impulsive": "Impulsif",
@@ -25,16 +28,18 @@ var scale_factor: float
 var high_contrast: bool
 var opaque: bool
 var animated: bool
+var visual_effects: bool
 
 
 func configure(options: Dictionary) -> void:
 	access = options
 	animated = not access.get("DisableAnimations", false)
+	visual_effects = access.get("VisualEffects", true)
 	high_contrast = access.get("HighContrast", false)
 	opaque = access.get("DisableTransparency", false) or high_contrast
 	scale_factor = {"small": 0.9, "medium": 1.0, "large": 1.1, "xl": 1.2}.get(access.get("FontSize", ""), 1.0)
 	if access.get("LargeUi", false):
-		scale_factor = minf(1.2, scale_factor + 0.1)
+		scale_factor *= 1.1
 	theme = Theme.new()
 	theme.default_font = TEXT
 	heading = TITLE
@@ -52,7 +57,7 @@ func configure(options: Dictionary) -> void:
 		for state in ["normal", "hover", "pressed", "disabled", "hover_pressed", "focus"]:
 			var variant := "ghost" if control in ["CheckButton", "CheckBox"] else "normal"
 			theme.set_stylebox(state, control, _button_box(variant, state))
-		theme.set_color("font_color", control, IVORY)
+		theme.set_color("font_color", control, Color.WHITE if high_contrast else IVORY)
 		theme.set_color("font_hover_color", control, GOLD)
 		theme.set_color("font_pressed_color", control, GOLD)
 		theme.set_color("font_disabled_color", control, Color("a6a8ad"))
@@ -180,7 +185,7 @@ func button(parent: Node, text: String, rect: Rect2, action: Callable, kind := "
 func style_button(target: Button, kind: String) -> void:
 	for state in ["normal", "hover", "hover_pressed", "pressed", "disabled", "focus"]:
 		target.add_theme_stylebox_override(state, _button_box(kind, state))
-	var base := INK if kind == "primary" else (GOLD if kind == "selected" else IVORY)
+	var base := INK if kind == "primary" else (GOLD if kind == "selected" else (Color.WHITE if high_contrast else IVORY))
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		target.add_theme_color_override(key, base)
 
@@ -203,7 +208,7 @@ func color_rect(parent: Node, rect: Rect2, color: Color) -> ColorRect:
 	return result
 
 
-func shade(parent: Node, rect: Rect2, colors: Array, vertical := false) -> void:
+func shade(parent: Node, rect: Rect2, colors: Array, vertical := false) -> TextureRect:
 	var gradient := Gradient.new()
 	gradient.colors = PackedColorArray(colors)
 	var offsets := PackedFloat32Array()
@@ -219,6 +224,7 @@ func shade(parent: Node, rect: Rect2, colors: Array, vertical := false) -> void:
 	result.texture = texture
 	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(parent, result, rect)
+	return result
 
 
 func clear(parent: Node) -> void:

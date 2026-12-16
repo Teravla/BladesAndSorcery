@@ -25,6 +25,7 @@ window/size/window_width_override=1152
 window/size/window_height_override=720
 window/energy_saving/keep_screen_on=false
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [rendering]
 

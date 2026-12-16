@@ -111,21 +111,10 @@ clip_text = true
 layout_mode = 0
 offset_left = 65
 offset_top = 50
-offset_right = 280
+offset_right = 386
 offset_bottom = 100
 mouse_default_cursor_shape = 2
-text = "Joueur 1    ▾"
-clip_text = true
-
-[node name="Admin" type="Button" parent="."]
-visible = false
-layout_mode = 0
-offset_left = 294
-offset_top = 50
-offset_right = 522
-offset_bottom = 100
-mouse_default_cursor_shape = 2
-text = "Gestion du jeu"
+text = "Aventurier"
 clip_text = true
 
 [node name="NewGame" type="Button" parent="."]
@@ -151,6 +140,16 @@ text = "Mes aventures"
 clip_text = true
 theme_override_fonts/font = ExtResource("3")
 theme_override_font_sizes/font_size = 21
+
+[node name="Tutorial" type="Button" parent="."]
+layout_mode = 0
+offset_left = 96
+offset_top = 738
+offset_right = 528
+offset_bottom = 786
+mouse_default_cursor_shape = 2
+text = "Tutoriel"
+clip_text = true
 
 [node name="Settings" type="Button" parent="."]
 layout_mode = 0

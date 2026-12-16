@@ -10,7 +10,9 @@ Jeu de donjon au tour par tour en français. Le projet utilise **Godot 4.5.1 sta
 
 ## Première partie
 
-Le menu démarre sur **Joueur 1**. Le bouton en haut à gauche permet de choisir **Joueur 2** ou **Administration**. Chaque profil possède sa propre liste d’aventures.
+Le jeu utilise un seul profil local, nommé **Aventurier** par défaut. Cliquez sur son nom en haut à gauche pour le renommer. Toutes les aventures figurent dans la même liste.
+
+Avant la première aventure, un tutoriel facultatif permet de s’entraîner au combat et à l’équipement. Il est rejouable depuis le menu principal et peut être quitté à tout moment. Cette partie indépendante n’est pas sauvegardée et ne compte ni dans les statistiques ni pour les déblocages.
 
 Lancer **Nouvelle aventure**, saisir un nom, choisir une classe, une personnalité et un artefact. Les statistiques à gauche tiennent compte de ces choix. Les ennemis les plus rapides peuvent attaquer dès l’entrée dans une salle. La vitesse décide de l’initiative et l’agilité peut donner un tour supplémentaire.
 
@@ -19,30 +21,55 @@ Lancer **Nouvelle aventure**, saisir un nom, choisir une classe, une personnalit
 | Clic sur un ennemi ou touches 1 à 3 | Attaquer la cible numérotée |
 | Survol d’un combattant | Voir ses dégâts, ses faiblesses et ses résistances |
 | Clic sur le héros ou I | Ouvrir le sac, l’équipement et les statistiques |
+| P | Utiliser la capacité de l’Alchimiste ou du Nécromancien |
 | Clic ou glisser-déposer | Équiper, remplacer ou retirer un objet |
 | J ou F1 | Consulter le journal ou l’aide |
 | Entrée après un combat | Avancer ou terminer le donjon |
 | Échap | Fermer la fenêtre active, revenir au menu ou mettre en pause |
 | F11 | Basculer le plein écran |
 
-La fuite coûte 3 PV et fait perdre le butin de la salle. Elle est impossible dans la dernière salle. Une victoire transfère le butin dans le sac. Les trésors ajoutent leur valeur au score. Les parties terminées restent consultables dans **Mes aventures**.
+Dans le sac, **À équiper** est sélectionné par défaut ; le dernier filtre et le dernier tri sont conservés pendant la session. Le tri par rareté utilise la valeur de l’objet comme indicateur, sans changer ses chances d’apparition. Survolez un objet pour comparer ses bonus à ceux des emplacements compatibles : les écarts verts sont favorables, les rouges défavorables. Les armes et les artefacts peuvent aussi être échangés ou déplacés directement entre leurs emplacements.
+
+Le Guerrier et le Voleur disposent de deux emplacements d’arme et de deux d’artefact ; les autres classes disposent d’une arme et de trois artefacts. Toutes conservent une armure et une tenue. Les compétences de classe ne sont pas des objets équipables. Sélectionner ou déplacer un objet équipé montre un **aperçu** de son retrait ; le survol d’un emplacement compatible pendant le déplacement montre l’échange. Les statistiques et emplacements affichés sont provisoires : seul un dépôt ou un bouton d’action confirme le changement. Un glisser-déposer annulé ne modifie pas l’équipement.
+
+À la reprise d’une ancienne partie dont la classe n’a plus d’arme secondaire, cette arme est transférée dans le sac sans être perdue. La migration est conservée à la prochaine sauvegarde de la partie.
+
+La fuite coûte 3 PV et fait perdre le butin de la salle. Elle est impossible dans la dernière salle. Une victoire transfère le butin dans le sac. Le coffre affiche une icône par type d’objet : cliquer sur un butin le sélectionne dans l’inventaire, en passant à **Tout** si le filtre courant le masque. Un objet déjà équipé est sélectionné dans son emplacement. Les trésors ajoutent leur valeur au score. Les parties terminées restent consultables dans **Mes aventures**.
+
+## Déblocages et classes
+
+Au départ, seuls le Guerrier, la personnalité Équilibré et l’Anneau de Vigueur sont disponibles. Chaque choix suivant se débloque après avoir atteint la salle 30 dans deux parties normales distinctes utilisant le choix précédent ; les salles au-delà de 100 comptent aussi. Les progressions des classes, personnalités et artefacts sont indépendantes. Les parties créatives ne comptent pas, mais donnent accès aux classes et artefacts ; leurs personnalités restent configurables dans les options créatives. Les déblocages obtenus persistent même après suppression d’une aventure.
+
+Les anciennes sauvegardes normales comptent pour leur classe et leur personnalité si elles ont atteint la salle 30. Comme elles ne conservent pas l’artefact choisi au départ, elles ne peuvent pas contribuer au déblocage des artefacts.
+
+- **Alchimiste** : une potion de soin par salle, utilisable si des PV manquent ; elle restaure 25 % des PV maximum et coûte un tour. Le jeu étant actuellement solo, elle soigne le héros.
+- **Archer** : ses attaques à distance infligent 20 % de dégâts supplémentaires, sans munitions.
+- **Nécromancien** : P réanime le dernier ennemi vaincu ; l’allié attaque automatiquement pendant trois actions, au maximum jusqu’à la fin de la salle. Il peut être ciblé et vaincu par les ennemis. Un seul allié est actif à la fois.
+
+Les portraits des nouvelles classes réutilisent provisoirement des illustrations existantes.
 
 ## Sauvegardes et réglages
 
-Chaque tour et chaque changement d’équipement déclenchent une sauvegarde. La pause permet aussi de sauvegarder manuellement. Pour reprendre une aventure, sélectionner le bon profil puis **Mes aventures → Reprendre**. La reprise restaure les ennemis, le tour, l’équipement, le journal et l’état du générateur aléatoire.
+Chaque tour et chaque changement d’équipement déclenchent une sauvegarde. La pause permet aussi de sauvegarder manuellement. Pour reprendre une aventure, choisir **Mes aventures → Reprendre**. La reprise restaure les ennemis, le tour, l’équipement, le journal et l’état du générateur aléatoire.
 
 Godot utilise `user://`, soit habituellement `%APPDATA%\Godot\app_userdata\Blades and Sorcery VII\` sous Windows. Dans l’éditeur, **Projet → Ouvrir le dossier de données utilisateur** permet de le retrouver.
 
-- `settings.json` contient les préférences et les réglages partagés.
-- `saves/<profil>/<identifiant>.json` contient une aventure. En cas de fichier illisible, la dernière copie valide `.bak` est utilisée si elle existe. L’effacement depuis le jeu supprime également cette copie.
-- **Administration → Gestion du jeu** donne accès aux règles de combat, à la longueur des donjons, au bestiaire, aux profils et à l’export CSV. Les profils locaux sont accessibles sans mot de passe.
+- `settings.json` contient le nom du profil et les réglages. **Options → Graphismes** propose le plein écran, la résolution de la fenêtre, dont 3440 × 1440, le filtrage des textures (original, net ou lissé) et les effets visuels des impacts. Sur les écrans ultralarges, les décors, ombrages et bandeaux remplissent la largeur, tandis que les commandes restent centrées. En plein écran, la résolution du bureau est utilisée. Le filtrage modifie le rendu, pas les fichiers ou la résolution des textures. La désactivation des animations reste indépendante dans **Interface**. Les modifications sont prévisualisées lorsque c’est possible, conservées avec **Enregistrer** et annulées en quittant sans enregistrer.
+- `saves/player/<identifiant>.json` contient une nouvelle aventure. Les anciennes sauvegardes des dossiers `user1`, `user2` et `admin` restent accessibles ensemble, sans déplacement ni écrasement. En cas de fichier illisible, la dernière copie valide `.bak` est utilisée si elle existe. L’effacement depuis le jeu supprime également cette copie.
+- **Options → Profil** permet de renommer le profil, de gérer les personnalités et d’exporter les aventures en CSV.
+
+### Mode Créatif
+
+Activez **Mode Créatif (OP)** dans **Options → Interface**, puis enregistrez pour l’utiliser. Ce mode donne accès aux réglages du donjon, du héros, des ennemis, du bestiaire et des personnalités. Les parties créées dans ce mode sont identifiées dans le menu, en combat et dans l’historique ; leur progression reste sauvegardée, mais elles ne comptent ni pour le record ni dans l’export statistique.
+
+Le mode d’une aventure reste fixé à sa création. Une partie normale utilise toujours les règles et personnalités normales ; une partie créative reprise utilise les réglages créatifs courants, même si le mode a depuis été désactivé. Les anciennes sauvegardes sans indication de mode sont considérées normales et conservent leurs données existantes.
 
 ## Portage
 
-Le jeu reprend les trois classes, six personnalités, neuf artefacts initiaux, sept décors de salle, six familles d’ennemis, quatre rangs et 121 objets. Les images et les sons proviennent du projet d’origine. Les trois copies de bruitages WAV dont la taille RIFF était erronée ont été corrigées pour l’import Godot.
+Le jeu comprend six classes, six personnalités, neuf artefacts initiaux, sept décors de salle, six familles d’ennemis, quatre rangs et 121 objets. Les images et les sons proviennent du projet d’origine. Les trois copies de bruitages WAV dont la taille RIFF était erronée ont été corrigées pour l’import Godot.
 
-- Les donjons comptent 200 salles par défaut. Pour éviter les combats bloqués, les enchaînements sont limités à trois tours supplémentaires et la hausse des statistiques ennemies s’arrête par défaut à la salle 10. Dans **Gestion du jeu → Donjon**, régler **Dernière salle qui renforce les ennemis** sur 200 pour retrouver la progression linéaire initiale.
-- Toutes les personnalités sont disponibles au départ. Leur accès est modifiable par profil et par classe dans **Gestion du jeu → Profils → Voir**. La personnalité équilibrée reste disponible.
+- Les donjons comptent 200 salles par défaut. Les ennemis gagnent des points de vie à chaque salle jusqu’à la limite réglée dans **Options → Donjon**, et leurs dégâts augmentent progressivement. Les probabilités sont plafonnées dans leur progression après la salle 10 ; les enchaînements restent limités à trois tours supplémentaires. Le type et le rang des ennemis restent aléatoires : chaque rencontre n’est donc pas nécessairement plus difficile que la précédente. L’ancien plafond par défaut de 10 est relevé à 200 à la première lecture des anciens réglages.
+- En mode Créatif, l’accès aux personnalités est modifiable par classe dans **Options → Profil**. La personnalité équilibrée reste disponible.
 - Les profils et fichiers locaux remplacent les services web, Keycloak et PostgreSQL. Les anciens comptes et les sauvegardes PostgreSQL ne sont pas importés. Les services existants n’ont pas besoin d’être démarrés.
 - [Archives/](Archives/) contient l’ancienne solution, ses ressources, les tests, les scripts, les notes et le [README d’origine](Archives/README.md). Le fichier `.gdignore` écarte ce dossier de l’import Godot. Ne pas distribuer les fichiers de configuration locaux de l’archive avec le jeu.
 
@@ -60,7 +87,7 @@ Le jeu reprend les trois classes, six personnalités, neuf artefacts initiaux, s
 
 ### Vérifier et exporter
 
-Depuis la racine du projet, en PowerShell, exécuter `.\Verifier.ps1` pour importer les ressources et lancer les cinq suites. Ajouter `-Export` pour reconstruire l’exécutable Windows. Le script accepte `-Godot <chemin>` pour cibler un autre binaire Godot standard. L’export nécessite les modèles correspondant à la version de l’éditeur.
+Depuis la racine du projet, en PowerShell, exécuter `.\Verifier.ps1` pour importer les ressources et lancer les cinq suites. Ajouter `-Export` pour reconstruire l’exécutable Windows avec l’emblème du jeu comme icône. Le script accepte `-Godot <chemin>` pour cibler un autre binaire Godot standard. L’export nécessite les modèles correspondant à la version de l’éditeur.
 
 Les mêmes opérations sont disponibles depuis un terminal avec Godot dans le PATH.
 

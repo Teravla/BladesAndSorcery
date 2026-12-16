@@ -19,7 +19,23 @@ const HEROES := {
 		"accuracy": 0.95, "agility": 0.15, "speed": 0.55, "soak": 0, "dodge": 0.1, "stun": 0.15,
 		"regen_chance": 0.35, "crit_chance": 0.10, "modifiers": {"Cut": 1.3, "Magical": 0.7},
 	},
+	"Alchemist": {
+		"max_hp": 95, "regen_value": 7, "damage_type": "Magical", "damage_min": 10, "damage_max": 15,
+		"accuracy": 0.90, "agility": 0.15, "speed": 0.45, "soak": 1, "dodge": 0.10, "stun": 0.10,
+		"regen_chance": 0.25, "crit_chance": 0.08, "modifiers": {"Toxic": 0.7, "Blunt": 1.2},
+	},
+	"Archer": {
+		"max_hp": 85, "regen_value": 5, "damage_type": "Standard", "damage_min": 12, "damage_max": 17,
+		"accuracy": 1.05, "agility": 0.20, "speed": 0.60, "soak": 0, "dodge": 0.15, "stun": 0.08,
+		"regen_chance": 0.15, "crit_chance": 0.15, "modifiers": {"Cut": 0.8, "Blunt": 1.3},
+	},
+	"Necromancer": {
+		"max_hp": 80, "regen_value": 6, "damage_type": "Dark", "damage_min": 11, "damage_max": 16,
+		"accuracy": 0.90, "agility": 0.15, "speed": 0.45, "soak": 0, "dodge": 0.08, "stun": 0.10,
+		"regen_chance": 0.20, "crit_chance": 0.10, "modifiers": {"Dark": 0.7, "Light": 1.4},
+	},
 }
+const HERO_ART := {"Alchemist": "Sorcerer", "Archer": "Rogue", "Necromancer": "Lich"}
 const ENEMY_DEFAULTS := {
 	"max_hp": 20, "regen_value": 1, "damage_min": 4, "damage_max": 6, "score": 12,
 	"accuracy": 0.70, "agility": 0.05, "speed": 0.40, "soak": 0, "dodge": 0.0, "stun": 0.02,
@@ -72,6 +88,10 @@ static var _names: Dictionary = JSON.parse_string(
 	FileAccess.get_file_as_string("res://data/EnemiesNames.json"))
 
 
+static func portrait(kind: String) -> String:
+	return HERO_ART.get(kind, kind)
+
+
 static func hero(hero_name: String, kind: String, personality: String, settings: Dictionary) -> Dictionary:
 	var actor: Dictionary = HEROES[kind].duplicate(true)
 	actor.name = hero_name
@@ -96,12 +116,19 @@ static func enemy(kind: String, tier: String, room: int, settings: Dictionary, r
 	actor.damage_max = int(actor.damage_max * factors.damage)
 	actor.score = int(actor.score * factors.score)
 	if settings.get("EnableRoomScaling", true):
-		# En fixant le plafond à 200, on retrouve la progression linéaire initiale.
-		var danger := mini(room, settings.get("DangerLimit", 10))
+		# La vie progresse à chaque salle. Les probabilités restent bornées
+		# pour éviter les étourdissements et les soins systématiques.
+		var danger := mini(room, settings.get("DangerLimit", 200))
+		var early := mini(danger, 10)
+		var late := danger - early
 		for key in INTEGER_STATS:
-			actor[key] += danger
+			actor[key] += early
+		actor.max_hp += late
+		actor.score += late
+		actor.damage_min += floori(late / 6.0)
+		actor.damage_max += floori(late / 6.0)
 		for key in RATES:
-			actor[key] = snappedf(actor[key] + 0.01 * danger, 0.01)
+			actor[key] = snappedf(actor[key] + 0.01 * early, 0.01)
 	_apply_settings(actor, "GlobalEnemy", settings)
 	return actor
 

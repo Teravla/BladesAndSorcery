@@ -1,25 +1,37 @@
 extends RefCounted
 
-## Profils locaux, préférences communes et une sauvegarde par aventure.
+## Profil local, préférences et une sauvegarde par aventure.
 const Adventure = preload("res://core/adventure.gd")
 const Actors = preload("res://core/actors.gd")
 const VERSION := 1
-const PROFILES := {"user1": "Joueur 1", "user2": "Joueur 2", "admin": "Administration"}
+const SAVE_FOLDERS := ["player", "user1", "user2", "admin"]
 const ENEMIES := ["Assassin", "Goblin", "Lich", "Slime", "Succubus", "Wolf"]
 const FONT_SIZES := {"small": "Petite", "medium": "Normale", "large": "Grande", "xl": "Très grande"}
 const FONTS := {"rpg-font": "Originale", "serif": "Avec empattements", "sans-serif": "Sans empattements"}
+const RESOLUTIONS := {
+	"960x600": "960 × 600", "1152x720": "1152 × 720", "1280x800": "1280 × 800",
+	"1440x900": "1440 × 900", "1920x1080": "1920 × 1080", "3440x1440": "3440 × 1440",
+}
+const TEXTURE_FILTERS := {"original": "Originale", "nearest": "Nette (pixels)", "linear": "Lissée"}
+const UNLOCK_ORDER := {
+	"kind": ["Warrior", "Rogue", "Sorcerer", "Alchemist", "Archer", "Necromancer"],
+	"personality": ["Standard", "Brave", "Cautious", "Curious", "Greedy", "Impulsive"],
+	"artifact": ["RingOfVigor", "CharmOfFocus", "PebbleOfWind", "AshBomb", "HeavyRing",
+		"WetStone", "SteadyBand", "RingOfBlades", "OakLeafTalisman"],
+}
 const ACCESS := {
 	"MasterVolume": 100, "MusicVolume": 100, "SfxVolume": 100,
 	"FontSize": "medium", "FontFamily": "rpg-font", "HighContrast": false,
 	"DisableTransparency": false, "LargeUi": false, "EasyDragDrop": false,
-	"DisableAnimations": false,
+	"Fullscreen": false, "DisableAnimations": false, "Resolution": "1152x720",
+	"TextureFilter": "original", "VisualEffects": true,
 }
 const GAMEPLAY := {
 	"SaveCharacterStatsAfterFightIfHeroAttack": true,
 	"SaveCharacterStatsAfterFightIfEnemyAttack": true,
 	"EnableRoomScaling": true, "EnableExtraTurns": true,
 	"EnableHeroChainAttacks": true, "EnableEnemyChainAttacks": true,
-	"MaxRooms": 200, "DangerLimit": 10, "AllowedEnemyTypes": ENEMIES,
+	"MaxRooms": 200, "DangerLimit": 200, "AllowedEnemyTypes": ENEMIES,
 	"GlobalHeroTurnChance": 0.0, "GlobalHeroExtraAttackChance": 0.0,
 	"GlobalEnemyExtraAttackChance": 0.0, "GlobalDamageResistanceModifier": 0.0,
 	"GlobalHeroHPModifier": 1.0, "GlobalEnemyHPModifier": 1.0,
@@ -37,8 +49,12 @@ const GAMEPLAY := {
 
 var settings := GAMEPLAY.duplicate(true)
 var access := ACCESS.duplicate(true)
-var _disabled: Array = []
+var creative_mode := false
+var tutorial_offered := false
+var player_name := "Aventurier"
 var _locked: Array = []
+var _progress := {}
+var _progress_dirty := false
 var _directory: String
 
 
@@ -85,7 +101,11 @@ func _normalize(source: Dictionary, defaults: Dictionary) -> Dictionary:
 					if not allowed.is_empty():
 						result[key] = allowed
 			TYPE_STRING:
-				if value is String and value in (FONTS if key == "FontFamily" else FONT_SIZES):
+				var choices: Dictionary = {
+					"FontFamily": FONTS, "FontSize": FONT_SIZES,
+					"Resolution": RESOLUTIONS, "TextureFilter": TEXTURE_FILTERS,
+				}.get(key, {})
+				if value is String and value in choices:
 					result[key] = value
 			TYPE_INT, TYPE_FLOAT:
 				if (value is float or value is int) and is_finite(value):
@@ -102,51 +122,106 @@ func load_settings() -> void:
 	var saved := _load(_directory.path_join("settings.json"))
 	settings = _normalize(saved.get("settings", {}), GAMEPLAY)
 	access = _normalize(saved.get("access", {}), ACCESS)
-	_locked = saved.locked if saved.get("locked") is Array else []
-	_disabled.clear()
-	if saved.get("disabled") is Array:
-		for key in PROFILES:
-			if key != "admin" and key in saved.disabled:
-				_disabled.append(key)
+	creative_mode = saved.get("creative_mode", false) == true
+	tutorial_offered = saved.get("tutorial_offered", false) == true
+	# Les anciennes préférences plafonnaient par défaut la progression à 10.
+	if not saved.has("player_name") and settings.DangerLimit == 10:
+		settings.DangerLimit = 200
+	player_name = "Aventurier"
+	if saved.get("player_name") is String and not saved.player_name.strip_edges().is_empty():
+		player_name = saved.player_name.strip_edges().left(20)
+	_locked.clear()
+	if saved.get("locked") is Array:
+		for key in saved.locked:
+			if key is String and (key.count("/") == 1 or key.begins_with("user1/")):
+				_locked.append(key.trim_prefix("user1/"))
+	_progress.clear()
+	_progress_dirty = false
+	if saved.get("progress") is Dictionary:
+		for key in saved.progress:
+			var record: Variant = saved.progress[key]
+			if key is String and record is Dictionary and record.get("kind") in UNLOCK_ORDER.kind \
+					and record.get("personality") in UNLOCK_ORDER.personality \
+					and (record.get("artifact", "") == "" or record.get("artifact") in UNLOCK_ORDER.artifact):
+				_progress[key] = record
+	for game in statistical_saves():
+		_remember_progress(game)
 
 
 func save_settings() -> bool:
-	return _write(_directory.path_join("settings.json"), {
-		"settings": settings, "access": access, "disabled": _disabled, "locked": _locked,
+	var ok := _write(_directory.path_join("settings.json"), {
+		"settings": settings, "access": access, "player_name": player_name,
+		"locked": _locked, "creative_mode": creative_mode, "progress": _progress,
+		"tutorial_offered": tutorial_offered,
 	})
+	if ok:
+		_progress_dirty = false
+	return ok
 
 
-func enabled(profile: String) -> bool:
-	return profile in PROFILES and profile not in _disabled
-
-
-func set_enabled(profile: String, active: bool) -> bool:
-	if profile not in PROFILES or profile == "admin":
-		return false
-	var previous := _disabled.duplicate()
-	_disabled.erase(profile)
-	if not active:
-		_disabled.append(profile)
-	if save_settings():
-		return true
-	_disabled = previous
-	return false
+func rules_for(creative: bool) -> Dictionary:
+	return settings.duplicate(true) if creative else GAMEPLAY.duplicate(true)
 
 
 ## Seules les exceptions au catalogue initial sont conservées sur disque.
-func unlocked(profile: String, kind: String, personality: String) -> bool:
-	if profile not in PROFILES or kind not in Actors.HEROES or personality not in Actors.personalities:
+func unlocked(kind: String, personality: String) -> bool:
+	if kind not in Actors.HEROES or personality not in Actors.personalities:
 		return false
-	return personality == "Standard" or "/".join([profile, kind, personality]) not in _locked
+	return creative_unlocked(kind, personality) if creative_mode else _is_unlocked("personality", personality)
 
 
-func set_unlocked(profile: String, kind: String, personality: String, allowed: bool) -> bool:
-	if profile not in PROFILES or kind not in Actors.HEROES or personality not in Actors.personalities:
+func class_unlocked(kind: String) -> bool:
+	return kind in UNLOCK_ORDER.kind and (creative_mode or _is_unlocked("kind", kind))
+
+
+func artifact_unlocked(id: String) -> bool:
+	return id in UNLOCK_ORDER.artifact and (creative_mode or _is_unlocked("artifact", id))
+
+
+func unlock_progress(category: String, id: String) -> int:
+	var order: Array = UNLOCK_ORDER[category]
+	var index := order.find(id)
+	if index <= 0:
+		return 0
+	var previous: String = order[index - 1]
+	var count := 0
+	for record in _progress.values():
+		if record.get(category) == previous:
+			count += 1
+	return mini(count, 2)
+
+
+func _is_unlocked(category: String, id: String) -> bool:
+	var index: int = UNLOCK_ORDER[category].find(id)
+	return index == 0 or (index > 0 and unlock_progress(category, id) >= 2)
+
+
+func _remember_progress(state: Dictionary) -> void:
+	if state.get("creative", false) or state.room < 30:
+		return
+	var key: String = state.id
+	if _progress.has(key):
+		return
+	var artifact: String = state.get("starting_artifact", "")
+	if artifact not in UNLOCK_ORDER.artifact:
+		artifact = ""
+	_progress[key] = {"kind": state.hero.kind, "personality": state.hero.personality, "artifact": artifact}
+	_progress_dirty = true
+
+
+func creative_unlocked(kind: String, personality: String) -> bool:
+	if kind not in Actors.HEROES or personality not in Actors.personalities:
+		return false
+	return personality == "Standard" or "/".join([kind, personality]) not in _locked
+
+
+func set_unlocked(kind: String, personality: String, allowed: bool) -> bool:
+	if kind not in Actors.HEROES or personality not in Actors.personalities:
 		return false
 	if personality == "Standard":
 		return allowed
 	var previous := _locked.duplicate()
-	var key := "/".join([profile, kind, personality])
+	var key := "/".join([kind, personality])
 	_locked.erase(key)
 	if not allowed:
 		_locked.append(key)
@@ -164,8 +239,9 @@ func _valid_id(id: String) -> bool:
 	return id.length() == 32 and id.is_valid_hex_number(false)
 
 
-func save(profile: String, state: Dictionary) -> bool:
-	if not enabled(profile) or not Adventure.is_valid(state):
+func save(state: Dictionary) -> bool:
+	var profile: String = state.get("_folder", "player")
+	if profile not in SAVE_FOLDERS or not Adventure.is_valid(state):
 		return false
 	var id := str(state.get("id", ""))
 	if id.is_empty():
@@ -181,13 +257,27 @@ func save(profile: String, state: Dictionary) -> bool:
 	if not _write(path, state.merged(metadata, true), id):
 		return false
 	state.merge(metadata, true)
+	_remember_progress(state)
+	if _progress_dirty and not save_settings():
+		return false
 	return true
 
 
-func saves(profile: String) -> Array:
+func saves() -> Array:
+	# Lecture en place pour conserver les sauvegardes et leurs copies de secours.
+	var games := []
+	for folder in SAVE_FOLDERS:
+		games.append_array(_list_folder(folder))
+	games.sort_custom(func(a, b): return a.updated_unix > b.updated_unix)
+	return games
+
+
+func statistical_saves() -> Array:
+	return saves().filter(func(game): return not game.get("creative", false))
+
+
+func _list_folder(profile: String) -> Array:
 	var result := []
-	if profile not in PROFILES:
-		return result
 	var directory := DirAccess.open(_folder(profile))
 	if directory == null:
 		return result
@@ -201,13 +291,19 @@ func saves(profile: String) -> Array:
 		if file.ends_with(".json") and _valid_id(id):
 			var data := _load(_folder(profile).path_join(file), id)
 			if not data.is_empty():
+				data._folder = profile
 				result.append(data)
-	result.sort_custom(func(a, b): return a.updated_unix > b.updated_unix)
 	return result
 
 
-func erase(profile: String, id: String) -> bool:
-	if profile not in PROFILES or not _valid_id(id):
+func erase(game: Dictionary) -> bool:
+	var profile: String = game.get("_folder", "player")
+	var id: String = game.get("id", "")
+	if profile not in SAVE_FOLDERS or not _valid_id(id):
+		return false
+	if Adventure.is_valid(game):
+		_remember_progress(game)
+	if _progress_dirty and not save_settings():
 		return false
 	var path := _folder(profile).path_join(id + ".json")
 	for suffix in [".bak", ".tmp", ""]:
@@ -262,17 +358,6 @@ func _write(path: String, data: Dictionary, id: String = "") -> bool:
 	return DirAccess.rename_absolute(temp, path) == OK
 
 
-func statistics() -> Dictionary:
-	var result := {}
-	for profile in PROFILES:
-		var games := saves(profile)
-		var total := 0
-		for game in games:
-			total += int(game.score)
-		result[profile] = {"games": games, "score": total, "active": enabled(profile)}
-	return result
-
-
 func export_csv() -> String:
 	if DirAccess.make_dir_recursive_absolute(_directory) != OK:
 		return ""
@@ -281,12 +366,12 @@ func export_csv() -> String:
 	var csv := FileAccess.open(path, FileAccess.WRITE)
 	if csv == null:
 		return ""
-	csv.store_csv_line(["Profil", "Score total", "Aventures", "Actif"], ";")
-	var stats := statistics()
-	for profile in stats:
-		var row: Dictionary = stats[profile]
-		csv.store_csv_line([PROFILES[profile], str(row.score), str(row.games.size()),
-			"oui" if row.active else "non"], ";")
+	csv.store_csv_line(["Aventure", "Salle", "Score", "Dernière partie"], ";")
+	for game in statistical_saves():
+		var title: String = game.hero.name
+		if title.left(1) in ["=", "+", "-", "@"]:
+			title = "'" + title
+		csv.store_csv_line([title, str(game.room), str(game.score), game.updated_at], ";")
 	csv.flush()
 	var success := csv.get_error() == OK
 	csv.close()

@@ -2,6 +2,7 @@ extends SceneTree
 
 const Store = preload("res://core/store.gd")
 const Adventure = preload("res://core/adventure.gd")
+const Items = preload("res://core/items.gd")
 const Settings = preload("res://ui/settings.gd")
 
 
@@ -15,10 +16,22 @@ func _run() -> void:
 	var store := Store.new(temp)
 	store.load_settings()
 	assert(store.settings == Store.GAMEPLAY and store.access == Store.ACCESS)
-	assert(store.saves("user1").is_empty())
-	assert(not store.set_enabled("admin", false) and store.enabled("admin"))
-	assert(not store.erase("../", "settings"))
-	assert(not store.erase("user1", "../settings"))
+	assert(store.saves().is_empty())
+	assert(not store.erase({"id": "../settings"}))
+
+	# Les réglages historiques et les sauvegardes restent accessibles.
+	var old_rules := Store.GAMEPLAY.duplicate(true)
+	old_rules.DangerLimit = 10
+	assert(store._write(ProjectSettings.globalize_path(temp).path_join("settings.json"), {
+		"settings": old_rules, "access": Store.ACCESS,
+		"locked": ["user1/Warrior/Curious", "user2/Rogue/Brave"],
+	}))
+	store.load_settings()
+	assert(store.settings.DangerLimit == 200 and not store.creative_unlocked("Warrior", "Curious"))
+	assert(not store.creative_mode and not store.unlocked("Warrior", "Curious"))
+	assert(not store.unlocked("Rogue", "Brave"))
+	assert(store.set_unlocked("Warrior", "Curious", true))
+	store.player_name = "Nuit"
 
 	store.access.HighContrast = true
 	store.access.MusicVolume = 38
@@ -26,68 +39,98 @@ func _run() -> void:
 	store.settings.AllowedEnemyTypes = ["Wolf"]
 	store.settings.GlobalHeroHPModifier = 1.6
 	store.settings.MaxRooms = 10
-	assert(store.unlocked("user1", "Warrior", "Curious"))
-	assert(not store.set_unlocked("user1", "Warrior", "Standard", false))
-	assert(store.set_unlocked("user1", "Warrior", "Curious", false))
-	assert(store.set_enabled("user2", false))
+	assert(not store.unlocked("Warrior", "Curious"))
+	assert(not store.set_unlocked("Warrior", "Standard", false))
+	assert(store.set_unlocked("Warrior", "Curious", false))
+	store.creative_mode = true
+	assert(store.save_settings())
 	store = Store.new(temp)
 	store.load_settings()
+	assert(store.creative_mode)
 	assert(store.access.MusicVolume == 38 and store.access.HighContrast)
 	assert(store.access.FontSize == "large")
 	assert(store.settings.AllowedEnemyTypes == ["Wolf"])
-	assert(not store.enabled("user2") and store.enabled("user1"))
-	assert(store.unlocked("user1", "Warrior", "Standard"))
-	assert(not store.unlocked("user1", "Warrior", "Curious"))
-	assert(store.unlocked("user1", "Rogue", "Curious"))
-	assert(store.unlocked("user2", "Warrior", "Curious"))
+	assert(store.unlocked("Warrior", "Standard"))
+	assert(not store.unlocked("Warrior", "Curious"))
+	assert(store.unlocked("Rogue", "Curious"))
 	assert(is_equal_approx(store.settings.GlobalHeroHPModifier, 1.6))
+	assert(store.rules_for(false).MaxRooms == 200 and store.rules_for(false).AllowedEnemyTypes.size() == 6)
+	assert(store.rules_for(true).MaxRooms == 10)
 	var adventure := Adventure.new()
 	adventure.rng.seed = 827
 	adventure.start("Élodie", "Warrior", "Brave", "RingOfVigor", store.settings)
 	assert(adventure.state.max_rooms == 10 and adventure.state.enemies[0].kind == "Wolf")
-	assert(not store.save("user2", adventure.state))
-	assert(not store.save("user1", {}))
-	assert(store.save("user1", adventure.state))
-	assert(store.saves("user2").is_empty() and store.saves("admin").is_empty())
+	assert(not store.save({}))
+	assert(store.save(adventure.state))
 	var id: String = adventure.state.id
 	var other := Adventure.new()
-	assert(other.restore(store.saves("user1")[0], store.settings))
+	assert(other.restore(store.saves()[0], store.settings))
 	assert(other.state.hero.name == "Élodie" and other.state.id == id)
 	assert(other.state.created_at == adventure.state.created_at)
 	adventure.attack(0)
 	other.attack(0)
 	assert(other.events == adventure.events)
-	assert(store.save("user1", adventure.state))
-	assert(store.saves("user1").size() == 1 and store.saves("user1")[0].turn == 1)
+	assert(store.save(adventure.state))
+	assert(store.saves().size() == 1 and store.saves()[0].turn == 1)
 
 	# Une copie de secours valide survit à la corruption du fichier courant.
-	var path := temp.path_join("saves/user1").path_join(id + ".json")
+	var path := temp.path_join("saves/player").path_join(id + ".json")
 	var broken := FileAccess.open(path, FileAccess.WRITE)
 	broken.store_string("{")
 	broken.close()
-	assert(store.saves("user1")[0].turn == 0)
-	assert(store.save("user1", adventure.state))
-	assert(store.saves("user1")[0].turn == 1)
-	assert(store.set_enabled("user2", true))
-	other.state.score = 117
-	assert(store.save("user2", other.state))
-	assert(store.statistics().user2.score == 117)
+	assert(store.saves()[0].turn == 0)
+	assert(store.save(adventure.state))
+	assert(store.saves()[0].turn == 1)
+	# Même identifiant dans deux anciens répertoires, sans écrasement.
+	for folder in ["user1", "user2", "admin"]:
+		other.state._folder = folder
+		assert(store.save(other.state))
+	assert(store.saves().size() == 4 and store.player_name == "Nuit")
+	var legacy: Dictionary = store.saves().filter(func(game): return game._folder == "user1")[0]
+	assert(other.restore(legacy, store.settings))
+	other.state.score = 123
+	assert(store.save(other.state))
+	assert(store.saves().filter(func(game): return game._folder == "user1")[0].score == 123)
+	var old_save: Dictionary = store.saves().filter(func(game): return game._folder == "user2")[0]
+	old_save.erase("creative")
+	assert(store.save(old_save))
+	var creative := Adventure.new()
+	creative.start("Libre", "Warrior", "Standard", "RingOfVigor", store.rules_for(true), true)
+	creative.state.score = 99999
+	assert(store.save(creative.state))
+	assert(store.saves().size() == 5 and store.statistical_saves().size() == 4)
+	assert(store.statistical_saves().any(func(game): return game._folder == "user2"))
+	var invalid := creative.state.duplicate(true)
+	invalid.creative = "true"
+	assert(not Adventure.is_valid(invalid))
 	var csv := store.export_csv()
-	assert(FileAccess.get_file_as_string(csv).contains("Joueur 2;117;1;oui"))
+	assert(FileAccess.get_file_as_string(csv).contains("Élodie;"))
+	assert(not FileAccess.get_file_as_string(csv).contains("Libre;"))
 
-	# Toutes les sections d’administration sont construites avec de vraies données.
 	var menu := Settings.new()
 	root.add_child(menu)
-	menu.setup(store, true)
+	store.creative_mode = false
+	menu.setup(store)
+	for key in Settings.CREATIVE_TABS:
+		assert(menu._nav[key].disabled)
+	menu._page("hero")
+	assert(menu._tab == "access")
+	menu._page("data")
+	assert(menu._content.find_children("*", "CheckBox", true, false).is_empty())
+	menu._page("access")
+	menu._creative_toggle.button_pressed = true
+	assert(not menu._nav.gameplay.disabled and not store.creative_mode)
+	menu._creative_toggle.button_pressed = false
+	assert(menu._nav.gameplay.disabled and not store.creative_mode)
+	menu._creative_toggle.button_pressed = true
 	for key in Settings.TABS:
 		menu._page(key)
 		assert(menu._content.get_child_count() > 0)
-	menu._expand("user1")
 	var traits := menu._content.find_children("*", "CheckBox", true, false)
-	assert(traits.size() == 18 and traits[0].disabled)
+	assert(traits.size() == 36 and traits[0].disabled)
 	assert(not traits[3].button_pressed)
 	traits[3].button_pressed = true
-	assert(store.unlocked("user1", "Warrior", "Curious"))
+	assert(store.creative_unlocked("Warrior", "Curious"))
 	menu._page("sprites")
 	var enemies := menu._content.find_children("*", "CheckBox", true, false)
 	assert(enemies.size() == 6 and enemies[-1].button_pressed)
@@ -99,26 +142,136 @@ func _run() -> void:
 	var slider: HSlider = menu.find_children("*", "HSlider", true, false)[0]
 	slider.value = 25
 	assert(store.access.MasterVolume == 100)
+	var sizes: OptionButton = menu.find_children("*", "OptionButton", true, false)[0]
+	var fonts: OptionButton = menu.find_children("*", "OptionButton", true, false)[1]
+	sizes.select(3)
+	sizes.item_selected.emit(3)
+	fonts.select(1)
+	fonts.item_selected.emit(1)
+	assert(menu._kit.font_size(20) == 24 and menu.theme.default_font is SystemFont)
+	for toggle in menu.find_children("*", "CheckButton", true, false):
+		if toggle.text == "Agrandir l’interface":
+			toggle.button_pressed = true
+	assert(menu._kit.font_size(20) == 26 and store.access.FontSize == "large")
+	assert(menu._title.get_theme_font("font") is SystemFont)
 	menu._apply()
-	assert(store.access.MasterVolume == 25)
+	assert(store.access.MasterVolume == 25 and store.access.FontSize == "xl")
+	assert(store.access.FontFamily == "serif" and store.access.LargeUi)
+	assert(store.creative_mode)
 	menu.free()
+	store.access.Resolution = "3440x1440"
+	assert(store.save_settings())
+	store.load_settings()
+	assert(store.access.Resolution == "3440x1440")
 	store.access.FontSize = "unknown"
+	store.access.Resolution = "invalid"
+	store.access.TextureFilter = "invalid"
 	store.access.MasterVolume = 300
 	store.settings.MaxRooms = -5
 	store.settings.AllowedEnemyTypes = ["Wolf", "Unknown", "Wolf", "Goblin"]
 	assert(store.save_settings())
 	store.load_settings()
 	assert(store.access.FontSize == Store.ACCESS.FontSize and store.access.MasterVolume == 100)
+	assert(store.access.Resolution == Store.ACCESS.Resolution and store.access.TextureFilter == Store.ACCESS.TextureFilter)
 	assert(store.settings.MaxRooms == 1 and store.settings.AllowedEnemyTypes == ["Wolf", "Goblin"])
+	_check_progress(temp.path_join("progress"))
 
-	assert(store.erase("user1", id) and store.saves("user1").is_empty())
-	assert(not FileAccess.file_exists(path + ".bak"))
-	assert(store.saves("user2").size() == 1)
-	assert(store.erase("user2", id))
+	var old_mage := Adventure.new()
+	old_mage.start("Ancienne mage", "Sorcerer", "Standard", "RingOfVigor", Store.GAMEPLAY)
+	old_mage.state.erase("loadout_version")
+	old_mage.state.equipment.SideWeapon = "RustyDagger"
+	old_mage.state.inventory.append("RustyDagger")
+	assert(store.save(old_mage.state))
+	var legacy_mage: Dictionary = store.saves().filter(func(game): return game.hero.name == "Ancienne mage")[0]
+	var restored_mage := Adventure.new()
+	assert(restored_mage.restore(legacy_mage, Store.GAMEPLAY))
+	assert(not restored_mage.state.equipment.has("SideWeapon"))
+	assert(restored_mage.state.inventory.count("RustyDagger") == 2 and legacy_mage.equipment.has("SideWeapon"))
+	assert(restored_mage.state.loadout_version == 1 and Adventure.is_valid(restored_mage.state))
+	assert(store.save(restored_mage.state))
+	assert(restored_mage.restore(store.saves().filter(func(game): return game.hero.name == "Ancienne mage")[0], Store.GAMEPLAY))
+	assert(restored_mage.state.inventory.count("RustyDagger") == 2)
+	restored_mage.state.inventory.append("Heartstone")
+	assert(Items.equip(restored_mage.state, 2, "Artifact3") and store.save(restored_mage.state))
+	assert(restored_mage.restore(store.saves().filter(func(game): return game.hero.name == "Ancienne mage")[0], Store.GAMEPLAY))
+	assert(restored_mage.state.equipment.Artifact3 == "Heartstone")
+	assert(restored_mage.stats().max_hp == restored_mage.state.hero.max_hp + 40)
+	var invalid_loadout: Dictionary = restored_mage.state.duplicate(true)
+	invalid_loadout.equipment.SideWeapon = "RustyDagger"
+	assert(not Adventure.is_valid(invalid_loadout))
+	var old_rogue := Adventure.new()
+	old_rogue.start("Ancien voleur", "Rogue", "Standard", "RingOfVigor", Store.GAMEPLAY)
+	old_rogue.state.erase("loadout_version")
+	old_rogue.state.equipment.SideWeapon = "RustyDagger"
+	assert(store.save(old_rogue.state))
+	var restored_rogue := Adventure.new()
+	assert(restored_rogue.restore(store.saves().filter(func(game): return game.hero.name == "Ancien voleur")[0], Store.GAMEPLAY))
+	assert(restored_rogue.state.equipment.SideWeapon == "RustyDagger" and restored_rogue.state.inventory.is_empty())
+
+	for game in store.saves():
+		assert(store.erase(game))
+	assert(store.saves().is_empty() and not FileAccess.file_exists(path + ".bak"))
 	# Supprimer uniquement les fichiers du répertoire temporaire de ce test.
 	for file in [csv, temp.path_join("settings.json"), temp.path_join("settings.json.bak")]:
 		assert(DirAccess.remove_absolute(file) == OK)
-	for folder in ["saves/user1", "saves/user2", "saves", ""]:
+	for folder in ["saves/player", "saves/user1", "saves/user2", "saves/admin", "saves", ""]:
 		assert(DirAccess.remove_absolute(temp.path_join(folder)) == OK)
 	print("OK — sauvegardes, reprise, secours, profils et réglages")
 	quit(0)
+
+
+func _check_progress(path: String) -> void:
+	var store := Store.new(path)
+	store.load_settings()
+	assert(store.class_unlocked("Warrior") and not store.class_unlocked("Rogue"))
+	assert(store.unlocked("Warrior", "Standard") and not store.unlocked("Warrior", "Brave"))
+	assert(store.artifact_unlocked("RingOfVigor") and not store.artifact_unlocked("CharmOfFocus"))
+	var old := Adventure.new()
+	old.start("Ancienne", "Warrior", "Standard", "RingOfVigor", {})
+	old.state.erase("starting_artifact")
+	old.state.erase("creative")
+	old.state.room = 30
+	var old_id := Crypto.new().generate_random_bytes(16).hex_encode()
+	var timestamp := Time.get_datetime_string_from_system(false, true)
+	var old_data := old.state.merged({
+		"id": old_id, "created_at": timestamp, "updated_at": timestamp,
+		"updated_unix": Time.get_unix_time_from_system(),
+	})
+	var old_path := ProjectSettings.globalize_path(path).path_join("saves").path_join("player").path_join(old_id + ".json")
+	assert(store._write(old_path, old_data, old_id))
+	store.load_settings()
+	var duplicate: Dictionary = store.saves()[0]
+	duplicate._folder = "user1"
+	assert(store.save(duplicate))
+	assert(store.unlock_progress("kind", "Rogue") == 1)
+	assert(store.unlock_progress("artifact", "CharmOfFocus") == 0)
+	var first := Adventure.new()
+	first.start("Première", "Warrior", "Standard", "RingOfVigor", {})
+	first.state.room = 29
+	assert(store.save(first.state) and store.unlock_progress("kind", "Rogue") == 1)
+	first.state.room = 30
+	assert(store.save(first.state) and store.save(first.state))
+	assert(store.class_unlocked("Rogue") and store.unlocked("Warrior", "Brave"))
+	assert(not store.artifact_unlocked("CharmOfFocus"))
+	var creative := Adventure.new()
+	creative.start("Libre", "Warrior", "Standard", "RingOfVigor", {}, true)
+	creative.state.room = 30
+	assert(store.save(creative.state) and not store.artifact_unlocked("CharmOfFocus"))
+	var second := Adventure.new()
+	second.start("Deuxième", "Warrior", "Standard", "RingOfVigor", {})
+	second.state.room = 101
+	assert(store.save(second.state) and store.artifact_unlocked("CharmOfFocus"))
+	for i in 2:
+		var next := Adventure.new()
+		next.start("Suite", "Rogue", "Brave", "CharmOfFocus", {})
+		next.state.room = 30
+		assert(store.save(next.state))
+	assert(store.class_unlocked("Sorcerer") and store.unlocked("Rogue", "Cautious"))
+	assert(store.artifact_unlocked("PebbleOfWind"))
+	for game in store.saves():
+		assert(store.erase(game))
+	store = Store.new(path)
+	store.load_settings()
+	assert(store.class_unlocked("Sorcerer") and store.artifact_unlocked("PebbleOfWind"))
+	for file in ["settings.json", "settings.json.bak", "saves/player", "saves/user1", "saves", ""]:
+		assert(DirAccess.remove_absolute(ProjectSettings.globalize_path(path).path_join(file)) == OK)

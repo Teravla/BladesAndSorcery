@@ -15,12 +15,17 @@ const PAGES := {
 var u := Kit.new()
 var store := Store.new()
 var game := Adventure.new()
-var profile := "user1"
+var preferences_view: Settings
+var inventory_options := {"filter": 1, "sort": 0}
 var screen: Control
 var modal_back: Callable
 var _return_focus: Control
 var _song := ""
 var _closing := false
+var tutorial := false
+var tutorial_to_creation := false
+var _preview_resolution := ""
+var _preview_fullscreen := false
 
 @onready var overlay: ColorRect = $Overlay
 @onready var music: AudioStreamPlayer = $Music
@@ -29,20 +34,49 @@ var _closing := false
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	store.load_settings()
-	if not store.enabled(profile):
-		profile = "user2" if store.enabled("user2") else "admin"
 	configure()
 	screen = $Screen/Home
 	screen.setup(self)
+	resized.connect(_extend_background)
+	_extend_background.call_deferred()
 	soundtrack("launch_menu")
 
 
 func configure() -> void:
 	u.configure(store.access)
 	theme = u.theme
-	var master := float(store.access.MasterVolume) / 100.0
-	music.volume_linear = master * store.access.MusicVolume / 100.0 * 0.38
-	$Effects.volume_linear = master * store.access.SfxVolume / 100.0 * 0.72
+	_preview(store.access)
+
+
+func _preview(options: Dictionary) -> void:
+	var master := float(options.MasterVolume) / 100.0
+	music.volume_linear = master * options.MusicVolume / 100.0 * 0.38
+	$Effects.volume_linear = master * options.SfxVolume / 100.0 * 0.72
+	texture_filter = {
+		"original": CanvasItem.TEXTURE_FILTER_PARENT_NODE,
+		"nearest": CanvasItem.TEXTURE_FILTER_NEAREST,
+		"linear": CanvasItem.TEXTURE_FILTER_LINEAR,
+	}[options.TextureFilter]
+	for art in get_tree().get_nodes_in_group("pixel_art"):
+		if is_ancestor_of(art):
+			art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if options.TextureFilter == "original" else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	if DisplayServer.get_name() != "headless":
+		var window := get_window()
+		var full := window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+		if full != options.Fullscreen:
+			window.mode = Window.MODE_FULLSCREEN if options.Fullscreen else Window.MODE_WINDOWED
+		if not options.Fullscreen and (options.Resolution != _preview_resolution or _preview_fullscreen):
+			var dimensions: PackedStringArray = options.Resolution.split("x")
+			var resolution := Vector2i(int(dimensions[0]), int(dimensions[1]))
+			if window.mode == Window.MODE_MAXIMIZED:
+				window.mode = Window.MODE_WINDOWED
+			if window.size != resolution:
+				window.size = resolution
+				var area := DisplayServer.screen_get_usable_rect(window.current_screen)
+				var offset := (area.size - window.size) / 2
+				window.position = area.position + Vector2i(maxi(0, offset.x), maxi(0, offset.y))
+	_preview_resolution = options.Resolution
+	_preview_fullscreen = options.Fullscreen
 
 
 func soundtrack(song: String) -> void:
@@ -72,6 +106,29 @@ func navigate(page: String, song: String) -> void:
 	screen = PAGES[page].instantiate()
 	$Screen.add_child(screen)
 	screen.setup(self)
+	_extend_background()
+
+
+func _extend_background() -> void:
+	if not is_instance_valid(screen):
+		return
+	var background := screen.get_node_or_null("Background") as TextureRect
+	if background == null:
+		return
+	var bounds := background_bounds()
+	var position := bounds.position
+	var shift: Vector2 = position - background.position
+	for child in background.get_children():
+		if child is Control:
+			child.position -= shift
+	background.position = position
+	background.size = bounds.size
+	if screen.has_method("set_background_bounds"):
+		screen.set_background_bounds(bounds)
+
+
+func background_bounds() -> Rect2:
+	return Rect2(-$Screen.position, size)
 
 
 func home() -> void:
@@ -79,7 +136,70 @@ func home() -> void:
 
 
 func creation() -> void:
+	if not store.tutorial_offered:
+		var panel := u.panel(modal(), Rect2(360, 260, 720, 380))
+		u.label(panel, "Découvrir le jeu", Rect2(20, 25, 680, 60), 32, u.GOLD, u.CENTER, true)
+		u.paragraph(panel, "Suivez une courte partie guidée avant votre première aventure. Vous pourrez la quitter ou la rejouer à tout moment.",
+			Rect2(50, 100, 620, 120), 21, u.IVORY, u.CENTER)
+		u.button(panel, "Passer", Rect2(65, 265, 270, 60), _choose_tutorial.bind(false))
+		u.button(panel, "Tutoriel", Rect2(385, 265, 270, 60), _choose_tutorial.bind(true), "primary")
+		return
+	_open_creation()
+
+
+func _choose_tutorial(start: bool) -> void:
+	store.tutorial_offered = true
+	if not store.save_settings():
+		store.tutorial_offered = false
+		message("Enregistrement impossible", "Impossible de mémoriser votre choix. Vérifiez l’espace disque et réessayez.")
+		return
+	close_modal()
+	if start:
+		start_tutorial(true)
+	else:
+		_open_creation()
+
+
+func _open_creation() -> void:
 	navigate("creation", "start_menu")
+
+
+func start_tutorial(then_create := false) -> void:
+	if not store.tutorial_offered:
+		store.tutorial_offered = true
+		if not store.save_settings():
+			store.tutorial_offered = false
+			message("Enregistrement impossible", "Impossible de mémoriser votre choix. Vérifiez l’espace disque et réessayez.")
+			return
+	tutorial = true
+	tutorial_to_creation = then_create
+	game = Adventure.new()
+	var rules := Store.GAMEPLAY.duplicate(true)
+	rules.MaxRooms = 2
+	rules.SaveCharacterStatsAfterFightIfEnemyAttack = false
+	rules.EnableExtraTurns = false
+	game.start("Apprenti", "Warrior", "Standard", "RingOfVigor", rules)
+	game.state.hero.hp = game.stats().max_hp
+	game.state.hero.stunned = false
+	game.state.enemies = [game.state.enemies[0]]
+	game.state.enemies[0].hp = 1
+	game.state.enemies[0].max_hp = 1
+	game.state.enemies[0].dodge = 0.0
+	game.state.enemies[0].soak = 0
+	game.state.inventory = ["CharmOfFocus"]
+	game.state.log = ["Salle 1 · Entraînement."]
+	game.events.clear()
+	navigate("battle", "fight_room")
+
+
+func finish_tutorial() -> void:
+	var create := tutorial_to_creation
+	tutorial = false
+	tutorial_to_creation = false
+	if create:
+		_open_creation()
+	else:
+		home()
 
 
 func history() -> void:
@@ -87,13 +207,18 @@ func history() -> void:
 
 
 func begin(hero_name: String, kind: String, personality: String, artifact: String) -> void:
+	if not store.class_unlocked(kind) or not store.unlocked(kind, personality) or not store.artifact_unlocked(artifact):
+		message("Choix verrouillé", "Ce personnage, cette personnalité ou cet artefact n’est pas encore débloqué.")
+		return
 	game = Adventure.new()
-	game.start(hero_name, kind, personality, artifact, store.settings)
+	tutorial = false
+	game.start(hero_name, kind, personality, artifact, store.rules_for(store.creative_mode), store.creative_mode)
 	navigate("battle", "fight_room")
 
 
 func resume(data: Dictionary) -> void:
-	if game.restore(data, store.settings):
+	if Adventure.is_valid(data) and game.restore(data, store.rules_for(data.get("creative", false))):
+		tutorial = false
 		navigate("battle", "fight_room")
 	else:
 		message("Partie illisible", "Impossible de charger cette aventure.")
@@ -105,7 +230,8 @@ func modal(back := Callable()) -> ColorRect:
 		get_viewport().gui_release_focus()
 		$Screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	u.clear(overlay)
-	overlay.color.a = 0.98 if u.opaque else 0.76
+	$Dimmer.color.a = 0.98 if u.opaque else 0.76
+	$Dimmer.show()
 	overlay.show()
 	modal_back = back
 	return overlay
@@ -114,7 +240,11 @@ func modal(back := Callable()) -> ColorRect:
 func close_modal() -> void:
 	if not overlay.visible:
 		return
+	if is_instance_valid(preferences_view):
+		preferences_view = null
+		_preview(store.access)
 	overlay.hide()
+	$Dimmer.hide()
 	u.clear(overlay)
 	$Screen.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 	if is_instance_valid(_return_focus) and _return_focus.is_inside_tree() and _return_focus.is_visible_in_tree():
@@ -139,18 +269,25 @@ func message(title: String, body: String, action := Callable(), confirm := "Conf
 
 func preferences(tab := "access") -> void:
 	var view := Settings.new()
+	preferences_view = view
 	u.place(modal(), view, FULL)
 	view.applied.connect(configure)
+	view.preview.connect(_preview)
 	view.closed.connect(home)
-	view.setup(store, profile == "admin", tab)
+	view.setup(store, tab)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo:
 		return
 	if event.keycode == KEY_F11:
-		var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		if is_instance_valid(preferences_view):
+			preferences_view.toggle_fullscreen()
+		else:
+			store.access.Fullscreen = not store.access.Fullscreen
+			_preview(store.access)
+			if not store.save_settings():
+				push_warning("Impossible de mémoriser le mode plein écran.")
 	elif event.keycode == KEY_ESCAPE:
 		if overlay.visible:
 			if modal_back.is_valid():

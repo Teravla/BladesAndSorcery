@@ -28,12 +28,43 @@ func _initialize() -> void:
 			var base := Actors.enemy(kind, tier, 1, {"EnableRoomScaling": false}, game.rng)
 			game.rng.seed = 12345
 			var scaled := Actors.enemy(kind, tier, 200, {}, game.rng)
-			assert(scaled.max_hp == base.max_hp + 10 and scaled.soak == base.soak + 10)
+			assert(scaled.max_hp == base.max_hp + 200 and scaled.soak == base.soak + 10)
 			assert(scaled.personality == base.personality and scaled.name == base.name)
 			assert(is_equal_approx(scaled.stun, base.stun + 0.1))
+			var previous := base.max_hp as int
+			for room in range(1, 201):
+				game.rng.seed = 12345
+				var next := Actors.enemy(kind, tier, room, {}, game.rng)
+				assert(next.max_hp > previous)
+				previous = next.max_hp
 			game.rng.seed = 12345
-			var classic := Actors.enemy(kind, tier, 200, {"DangerLimit": 200}, game.rng)
-			assert(classic.max_hp == base.max_hp + 200 and classic.soak == base.soak + 200)
+			assert(Actors.enemy(kind, tier, 200, {"DangerLimit": 10}, game.rng).max_hp == base.max_hp + 10)
+
+	# Un adversaire tué en une frappe ne peut ni se régénérer ni riposter.
+	for target in 3:
+		game.start("Lune", "Warrior", "Standard", "RingOfVigor", {
+			"GlobalHeroTurnChance": 1.0, "EnableExtraTurns": false,
+			"GlobalHeroAccuracyModifier": 1.0, "GlobalHeroDamageMultiplier": 10.0,
+		})
+		game.state.enemies = []
+		for i in 3:
+			var enemy := Actors.enemy("Wolf", "Standard", 1, {}, game.rng)
+			enemy.initiative = 100.0 if i == 1 else 0.1
+			enemy.regen_chance = 1.0
+			enemy.stun = 0.0
+			game.state.enemies.append(enemy)
+		game.rng.seed = 42
+		game.attack(target)
+		assert(game.events[0].dead and game.events.size() == 3)
+		for event in game.events.slice(1):
+			assert(not event.hero and event.index != target)
+		assert(game.state.enemies.size() == 2)
+
+	game.state.enemies.resize(1)
+	game.rng.seed = 42
+	game.attack(0)
+	assert(game.events.size() == 1 and game.events[0].dead)
+	assert(game.state.enemies.is_empty() and game.state.phase == "cleared")
 
 	# Sauvegarde en plein combat et reprise sans relancer l'initiative.
 	var options := Store.GAMEPLAY.duplicate(true)
@@ -191,5 +222,104 @@ func _initialize() -> void:
 	assert(game.state.phase == "victory" and game.state.turn < 1000)
 	assert(seen.has_all(Actors.ENEMIES.keys() + Actors.TIERS.keys() + Adventure.ROOMS.keys()))
 	assert(game.state.log.size() == 40 and Adventure.is_valid(game.state))
+	_test_classes()
 	print("OK — personnages, initiative, combat, fuite, butin, reprise et victoire en 200 salles")
 	quit(0)
+
+
+func _test_classes() -> void:
+	var options := {
+		"GlobalHeroTurnChance": 1.0, "GlobalHeroAccuracyModifier": 1.0,
+		"EnableExtraTurns": false, "SaveCharacterStatsAfterFightIfEnemyAttack": false,
+		"AllowedEnemyTypes": ["Wolf"],
+	}
+	var game := Adventure.new()
+	game.start("Alchimiste", "Alchemist", "Standard", "RingOfVigor", options)
+	game.state.hero.hp = 10
+	var healed := ceili(game.stats().max_hp * 0.25)
+	assert(game.use_potion() and game.state.hero.hp == 10 + healed)
+	assert(game.state.turn == 1 and game.state.potion_used and game.events[0].potion)
+	assert(not game.use_potion() and game.state.turn == 1)
+	var copy := Adventure.new()
+	assert(copy.restore(JSON.parse_string(JSON.stringify(game.state, "", true, true)), options))
+	assert(copy.state.potion_used and not copy.use_potion())
+	game.escape()
+	assert(not game.state.potion_used and game.state.room == 2)
+
+	game.start("Archer", "Archer", "Standard", "RingOfVigor", options)
+	var archer := Actors.hero("Archer", "Archer", "Standard", {})
+	archer.damage_min = 10
+	archer.damage_max = 10
+	archer.accuracy = 2.0
+	archer.crit_chance = 0.0
+	archer.regen_chance = 0.0
+	var target := Actors.enemy("Wolf", "Standard", 1, {}, game.rng)
+	target.soak = 0
+	target.dodge = 0.0
+	target.modifiers.Standard = 1.0
+	game.rng.seed = 42
+	game.events.clear()
+	game._strike(archer, target, true, 0)
+	assert(game.events[0].hit and game.events[0].damage == 12)
+
+	game.start("Nécromancien", "Necromancer", "Standard", "RingOfVigor", options)
+	game.state.hero.damage_min = 300
+	game.state.hero.damage_max = 300
+	var first := Actors.enemy("Wolf", "Standard", 1, {}, game.rng)
+	first.hp = 1
+	first.initiative = 0.0
+	var second := Actors.enemy("Goblin", "Standard", 1, {}, game.rng)
+	second.max_hp = 2000
+	second.hp = 2000
+	second.soak = 999
+	second.stun = 0.0
+	second.initiative = 0.0
+	game.state.enemies = [first, second]
+	game.rng.seed = 42
+	game.attack(0)
+	assert(game.state.corpse.hp == 0 and game.state.enemies.size() == 1)
+	game.state.hero.damage_min = 0
+	game.state.hero.damage_max = 0
+	assert(game.reanimate() and game.state.ally.turns_left == 2)
+	assert(game.events.any(func(event): return event.get("ally", false)))
+	assert(not game.reanimate())
+	assert(Adventure.is_valid(game.state))
+	copy = Adventure.new()
+	assert(copy.restore(JSON.parse_string(JSON.stringify(game.state, "", true, true)), options))
+	game.attack(0)
+	copy.attack(0)
+	var events: Array = game.events.duplicate(true)
+	var copied_events: Array = copy.events.duplicate(true)
+	events[1].erase("ally_actor")
+	copied_events[1].erase("ally_actor")
+	assert(events == copied_events and game.state.rng_state == copy.state.rng_state)
+	assert(game.state.ally.turns_left == 1)
+	copy.state.ally.stunned = true
+	copy.attack(0)
+	assert(copy.state.ally.is_empty())
+	assert(not copy.events.any(func(event): return event.get("ally", false)))
+	game.attack(0)
+	assert(game.state.ally.is_empty() and not game.events.is_empty())
+
+	game.state.ally = first.duplicate(true)
+	game.state.ally.hp = 1
+	game.state.ally.turns_left = 3
+	second.damage_min = 999
+	second.damage_max = 999
+	second.accuracy = 2.0
+	second.regen_chance = 0.0
+	options.SaveCharacterStatsAfterFightIfEnemyAttack = true
+	var seed_value := 0
+	for seed_candidate in 100:
+		game.rng.seed = seed_candidate
+		var chooses_ally := game.rng.randf() < 0.5
+		game.rng.randf()
+		if chooses_ally and game.rng.randf() < 0.95:
+			seed_value = seed_candidate
+			break
+	game.rng.seed = seed_value
+	game.events.clear()
+	var hero := game.stats()
+	game._enemy_turns(hero, game.state.enemies.duplicate(), false)
+	assert(game.events[0].get("target_ally", false) and game.events[0].dead)
+	assert(game.state.ally.is_empty() and hero.hp == game.state.hero.hp)

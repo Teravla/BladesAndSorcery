@@ -1,11 +1,15 @@
 extends Control
 
 const Kit = preload("res://ui/kit.gd")
+const MENU_SHADE := [Color("080e16ff"), Color("0d151eed"), Color("0a141c62"),
+	Color("0a141c0a"), Color("0a141c00")]
 
 var app
 var u: Kit
 var _credits: Control
 var _roll: Tween
+var _menu_shade: TextureRect
+var _floor_shade: TextureRect
 
 
 func setup(root) -> void:
@@ -13,14 +17,13 @@ func setup(root) -> void:
 	u = app.u
 	$Shade.color = Color("0e141e")
 	$Shade.visible = u.opaque
-	u.shade($Background, app.FULL, [Color("080e16ff"), Color("0d151eed"), Color("0a141c62"),
-		Color("0a141c0a"), Color("0a141c00")])
-	u.shade($Background, Rect2(0, 620, 1440, 280), [Color("050c1600"), Color("050c16bf")], true)
-	$Profile.text = app.store.PROFILES[app.profile] + "    ▾"
-	$Profile.pressed.connect(_profiles)
-	$Profile.tooltip_text = "Changer de profil ou accéder à l’administration"
-	$Admin.visible = app.profile == "admin"
-	$Admin.pressed.connect(app.preferences.bind("gameplay"))
+	_menu_shade = u.shade($Background, app.FULL, MENU_SHADE)
+	_floor_shade = u.shade($Background, Rect2(0, 620, 1440, 280), [Color("050c1600"), Color("050c16bf")], true)
+	$Profile.text = app.store.player_name + "   ✎"
+	$Profile.pressed.connect(app.preferences.bind("data"))
+	$Profile.tooltip_text = "Renommer le profil"
+	if app.store.creative_mode:
+		u.label(self, "Mode Créatif", Rect2(68, 105, 290, 40), 20, u.SEA)
 	$Ornaments.draw.connect(_ornaments.bind($Ornaments))
 	for heading in [$Blades, $LinkWord, $Sorcery, $VII, $NewGame, $History]:
 		heading.add_theme_font_override("font", u.heading)
@@ -29,12 +32,13 @@ func setup(root) -> void:
 	$History.add_theme_font_size_override("font_size", u.font_size(21))
 	$NewGame.pressed.connect(app.creation)
 	$History.pressed.connect(app.history)
+	$Tutorial.pressed.connect(app.start_tutorial)
 	$Settings.pressed.connect(app.preferences)
 	$Credits.pressed.connect(_show_credits)
 	$Quit.pressed.connect(back)
-	for button in [$Settings, $Credits, $Quit]:
+	for button in [$Settings, $Credits, $Quit, $Tutorial]:
 		u.style_button(button, "ghost")
-	var saves: Array = app.store.saves(app.profile)
+	var saves: Array = app.store.statistical_saves()
 	if not saves.is_empty():
 		var best: int = 0
 		for data in saves:
@@ -43,6 +47,28 @@ func setup(root) -> void:
 	if u.animated:
 		modulate.a = 0.3
 		create_tween().tween_property(self, "modulate:a", 1.0, 0.42)
+
+
+func set_background_bounds(bounds: Rect2) -> void:
+	_menu_shade.position = Vector2.ZERO
+	_menu_shade.size = bounds.size
+	var colors := PackedColorArray([MENU_SHADE[0]])
+	var offsets := PackedFloat32Array([0.0])
+	for i in MENU_SHADE.size():
+		var offset := (-bounds.position.x + i * 360.0) / bounds.size.x
+		if offset > offsets[-1]:
+			offsets.append(offset)
+			colors.append(MENU_SHADE[i])
+	if offsets[-1] < 1.0:
+		offsets.append(1.0)
+		colors.append(MENU_SHADE[-1])
+	var gradient: Gradient = _menu_shade.texture.gradient
+	gradient.offsets = offsets
+	gradient.colors = colors
+	_floor_shade.position = Vector2(0, 620 - bounds.position.y)
+	_floor_shade.size = Vector2(bounds.size.x, bounds.end.y - 620)
+	$Shade.position = bounds.position
+	$Shade.size = Vector2(630 - bounds.position.x, bounds.size.y)
 
 
 func _ornaments(canvas: Control) -> void:
@@ -60,29 +86,6 @@ func _ornaments(canvas: Control) -> void:
 
 func back() -> void:
 	app.message("Quitter le jeu", "Voulez-vous fermer Blades and Sorcery VII ?", app.shutdown, "Quitter")
-
-
-func _profiles() -> void:
-	var panel: Panel = u.panel(app.modal(), Rect2(421, 177, 598, 546))
-	u.label(panel, "Choix du profil", Rect2(0, 32, 598, 70), 36, u.GOLD, u.CENTER, true)
-	u.label(panel, "Les aventures de chaque profil sont conservées sur ce PC.",
-		Rect2(15, 103, 568, 40), 18, u.MUTED, u.CENTER)
-	var y := 171
-	for id in app.store.PROFILES:
-		var active: bool = app.store.enabled(id)
-		var caption: String = app.store.PROFILES[id]
-		if not active:
-			caption += "   ·   Désactivé"
-		var button: Button = u.button(panel, caption, Rect2(70, y, 458, 67), _choose.bind(id),
-			"selected" if id == app.profile else "normal")
-		button.disabled = not active
-		y += 82
-	u.button(panel, "Retour", Rect2(180, 445, 238, 56), app.close_modal, "ghost")
-
-
-func _choose(id: String) -> void:
-	app.profile = id
-	app.home()
 
 
 func _show_credits() -> void:

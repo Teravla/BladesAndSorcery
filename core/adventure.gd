@@ -33,13 +33,16 @@ func preview(kind: String, personality: String, artifact: String, options: Dicti
 	return result
 
 
-func start(hero_name: String, kind: String, personality: String, artifact: String, options: Dictionary) -> void:
+func start(hero_name: String, kind: String, personality: String, artifact: String, options: Dictionary, creative := false) -> void:
 	events.clear()
 	settings = options
 	state = {
 		"hero": Actors.hero(hero_name.strip_edges(), kind, personality, settings),
 		"equipment": Items.starting_equipment(kind, artifact),
-		"inventory": [], "score": 0, "kills": 0, "log": [], "turn": 0,
+		"loadout_version": 1,
+		"inventory": [], "score": 0, "kills": 0, "log": [], "turn": 0, "creative": creative,
+		"starting_artifact": artifact,
+		"potion_used": false, "corpse": {}, "ally": {},
 		"dungeon": _dungeon_name(), "room": 0, "max_rooms": clampi(settings.get("MaxRooms", 200), 1, 200),
 	}
 	state.hero.hp = stats().max_hp
@@ -52,6 +55,19 @@ func restore(data: Dictionary, options: Dictionary) -> bool:
 	events.clear()
 	settings = options
 	state = data.duplicate(true)
+	if not state.has("loadout_version"):
+		if "SideWeapon" not in Items.class_slots(state.hero.kind) and state.equipment.has("SideWeapon"):
+			state.inventory.append(state.equipment.SideWeapon)
+			state.equipment.erase("SideWeapon")
+			state.hero.hp = mini(int(state.hero.hp), Items.stats(state).max_hp)
+			_record("Ancienne arme secondaire transférée dans le sac.")
+		state.loadout_version = 1
+	if not state.has("potion_used"):
+		state.potion_used = false
+	if not state.has("corpse"):
+		state.corpse = {}
+	if not state.has("ally"):
+		state.ally = {}
 	# Les nombres JSON sont relus en flottants, même pour les entiers.
 	for key in ["room", "max_rooms", "turn", "score", "kills", "chain"]:
 		state[key] = int(state[key])
@@ -59,6 +75,11 @@ func restore(data: Dictionary, options: Dictionary) -> bool:
 		for key in Actors.INTEGER_STATS + ["hp"]:
 			if actor.has(key):
 				actor[key] = int(actor[key])
+	for actor in [state.corpse, state.ally]:
+		if not actor.is_empty():
+			for key in Actors.INTEGER_STATS + ["hp", "turns_left"]:
+				if actor.has(key):
+					actor[key] = int(actor[key])
 	rng.state = int(state.rng_state)
 	return true
 
@@ -92,6 +113,9 @@ func _enter_room() -> void:
 	state.loot = []
 	state.enemies = []
 	state.chain = 0
+	state.potion_used = false
+	state.corpse = {}
+	state.ally = {}
 	var available: Array = settings.get("AllowedEnemyTypes", Actors.ENEMIES.keys())
 	if available.is_empty():
 		available = Actors.ENEMIES.keys()
@@ -124,14 +148,92 @@ func attack(index: int) -> void:
 	state.turn += 1
 	_strike(hero, enemy, true, index)
 	if enemy.hp == 0:
-		state.enemies.remove_at(index)
-		state.kills += 1
-		state.score += enemy.score
-		_record("%s succombe. +%d points." % [enemy.name, enemy.score])
-		if rng.randf() < 0.70:
-			state.loot.append(Items.roll_loot(rng))
+		_defeat(enemy, roster, index)
+	_ally_turn(roster)
+	_end_player_action(hero, roster)
+
+
+func use_potion() -> bool:
+	events.clear()
+	if state.phase != "fight" or state.hero.kind != "Alchemist" or state.potion_used:
+		return false
+	var hero := stats()
+	if hero.hp >= hero.max_hp:
+		return false
+	state.turn += 1
+	state.potion_used = true
+	var healed := mini(hero.max_hp - hero.hp, ceili(hero.max_hp * 0.25))
+	hero.hp += healed
+	events.append({"potion": true, "hero_hp": hero.hp})
+	_record("Potion d’alchimiste : +%d PV." % healed)
+	_end_player_action(hero, state.enemies.duplicate())
+	return true
+
+
+func reanimate() -> bool:
+	events.clear()
+	if state.phase != "fight" or state.hero.kind != "Necromancer" \
+			or state.corpse.is_empty() or not state.ally.is_empty():
+		return false
+	var hero := stats()
+	state.turn += 1
+	state.ally = state.corpse.duplicate(true)
+	state.ally.hp = state.ally.max_hp
+	state.ally.stunned = false
+	state.ally.turns_left = 3
+	state.corpse = {}
+	_record("%s rejoint votre équipe pour trois tours." % state.ally.name)
+	var roster: Array = state.enemies.duplicate()
+	_ally_turn(roster)
+	_end_player_action(hero, roster)
+	return true
+
+
+func _defeat(enemy: Dictionary, roster: Array, index: int) -> void:
+	var live_index := 0
+	for i in index:
+		if roster[i] != null:
+			live_index += 1
+	state.enemies.remove_at(live_index)
+	roster[index] = null
+	state.kills += 1
+	state.score += enemy.score
+	if state.hero.kind == "Necromancer":
+		state.corpse = enemy.duplicate(true)
+	_record("%s succombe. +%d points." % [enemy.name, enemy.score])
+	if rng.randf() < 0.70:
+		state.loot.append(Items.roll_loot(rng))
+
+
+func _ally_turn(roster: Array) -> void:
+	if state.ally.is_empty():
+		return
+	for index in roster.size():
+		if roster[index] == null or roster[index].hp <= 0:
+			continue
+		var ally: Dictionary = state.ally
+		var enemy: Dictionary = roster[index]
+		if ally.stunned:
+			ally.stunned = false
+			_record("%s passe son tour." % ally.name)
+		else:
+			_strike(ally, enemy, true, index)
+			events[-1].ally = true
+			events[-1].ally_actor = ally.duplicate(true)
+			if enemy.hp == 0:
+				_defeat(enemy, roster, index)
+		ally.turns_left -= 1
+		if ally.turns_left == 0:
+			_record("%s quitte votre équipe." % ally.name)
+			state.ally = {}
+		return
+
+
+func _end_player_action(hero: Dictionary, roster: Array) -> void:
 	if state.enemies.is_empty():
 		state.phase = "cleared"
+		state.ally = {}
+		state.corpse = {}
 		Items.collect(state)
 		_record("Salle sécurisée. Butin récupéré." if state.loot else "Salle sécurisée. Aucun butin.")
 	elif _extra_turn(hero, true, state.chain):
@@ -171,6 +273,8 @@ func _finish_action(hero: Dictionary) -> void:
 	state.hero.hp = hero.hp
 	if hero.hp <= 0:
 		state.phase = "dead"
+		state.ally = {}
+		state.corpse = {}
 		_record("%s a succombé dans la salle %d." % [hero.name, state.room])
 	# Chaîne décimale pour éviter toute perte de précision des 64 bits en JSON.
 	state.rng_state = str(rng.state)
@@ -191,7 +295,7 @@ func _enemy_turns(hero: Dictionary, roster: Array, entering: bool) -> void:
 	var before: Array[int] = []
 	var after: Array[int] = []
 	for index in roster.size():
-		if roster[index].hp <= 0:
+		if roster[index] == null or roster[index].hp <= 0:
 			continue
 		if roster[index].initiative > state.hero.initiative:
 			before.append(index)
@@ -203,13 +307,24 @@ func _enemy_turns(hero: Dictionary, roster: Array, entering: bool) -> void:
 	for round_index in 2:
 		for index in order:
 			var enemy: Dictionary = roster[index]
+			if enemy.hp <= 0:
+				continue
 			if enemy.stunned:
 				enemy.stunned = false
 				_record("%s passe son tour." % enemy.name)
 				continue
 			for chain in MAX_CHAIN + 1:
-				_strike(enemy, hero, false, index, round_index == 0)
-				if hero.hp <= 0:
+				var target := hero
+				var target_ally: bool = not state.ally.is_empty() and rng.randf() < 0.5
+				if target_ally:
+					target = state.ally
+				_strike(enemy, target, false, index, round_index == 0)
+				if target_ally:
+					events[-1].target_ally = true
+					if target.hp <= 0:
+						_record("%s est vaincu." % target.name)
+						state.ally = {}
+				elif hero.hp <= 0:
 					return
 				if not _extra_turn(enemy, false, chain):
 					break
@@ -231,6 +346,8 @@ func _strike(attacker: Dictionary, target: Dictionary, is_hero: bool, index: int
 	if hit:
 		var side := "Hero" if is_hero else "Enemy"
 		var power: float = settings.get("Global" + side + "DamageMultiplier", 1.0)
+		if is_hero and attacker.kind == "Archer":
+			power *= 1.2
 		if critical:
 			power *= settings.get("Global" + side + "CritValue", 1.5)
 		var low := maxi(0, attacker.damage_min)
@@ -304,6 +421,13 @@ static func _valid_actor(actor: Variant, is_hero: bool) -> bool:
 
 
 static func is_valid(data: Dictionary) -> bool:
+	if data.has("creative") and not data.creative is bool:
+		return false
+	if data.has("starting_artifact") and (not data.starting_artifact is String or \
+			(not data.starting_artifact.is_empty() and "Artifact1" not in Items.slots_for(data.starting_artifact))):
+		return false
+	if data.has("potion_used") and not data.potion_used is bool:
+		return false
 	for key in ["room", "max_rooms", "turn", "score", "kills", "chain"]:
 		if not _integer(data.get(key)) or data[key] < 0:
 			return false
@@ -320,6 +444,22 @@ static func is_valid(data: Dictionary) -> bool:
 			return false
 	if not _valid_actor(data.get("hero"), true) or not Items.is_valid(data):
 		return false
+	for key in ["corpse", "ally"]:
+		var actor: Variant = data.get(key, {})
+		if not actor is Dictionary:
+			return false
+		if not actor.is_empty():
+			if data.hero.kind != "Necromancer":
+				return false
+			var check: Dictionary = actor.duplicate(true)
+			if key == "corpse":
+				if check.get("hp") != 0:
+					return false
+				check.hp = 1
+			elif not _integer(check.get("turns_left")) or check.turns_left < 1 or check.turns_left > 3:
+				return false
+			if not _valid_actor(check, false):
+				return false
 	if data.hero.hp > Items.stats(data).max_hp:
 		return false
 	for enemy in data.enemies:
