@@ -134,9 +134,11 @@ func _initialize() -> void:
 	game.start("Lune", "Sorcerer", "Curious", "CharmOfFocus", options)
 	var hp: int = game.state.hero.hp
 	game.state.loot.append("AncientCoin")
+	game.state.gold_loot = 20
 	game.escape()
 	assert(game.state.room == 2 and game.state.hero.hp == hp - 3)
 	assert(game.state.loot.is_empty() and game.state.inventory.is_empty())
+	assert(game.state.gold_loot == 0 and game.state.gold_earned == 0)
 	game.state.hero.hp = 3
 	game.escape()
 	assert(game.state.hero.hp == 0 and game.state.phase == "dead" and game.state.room == 2)
@@ -177,6 +179,7 @@ func _initialize() -> void:
 	game.start("Tara", "Warrior", "Brave", "RingOfVigor", options)
 	var kills := 0
 	var loot := 0
+	var gold := 0
 	for room in range(1, 4):
 		assert(game.state.phase == "fight" and game.state.room == room)
 		assert(game.state.background in Adventure.ROOMS and not game.state.description.is_empty())
@@ -184,12 +187,15 @@ func _initialize() -> void:
 			game.escape()
 			assert(game.state.phase == "fight" and game.state.room == 3)
 		kills += game.state.enemies.size()
+		for enemy in game.state.enemies:
+			gold += enemy.score
 		while game.state.phase == "fight" and game.state.turn < 30:
 			var size: int = game.state.enemies.size()
 			game.attack(0)
 			assert(Adventure.is_valid(game.state))
 			assert(game.events.all(func(e): return e.index >= 0 and e.index < size))
 		assert(game.state.phase == "cleared" and game.state.kills == kills)
+		assert(game.state.gold_earned == gold and game.state.gold_loot == 0)
 		loot += game.state.loot.size()
 		var score: int = game.state.score
 		game.attack(0)
@@ -197,6 +203,11 @@ func _initialize() -> void:
 		game.next_room()
 	assert(game.state.phase == "victory" and Adventure.is_valid(game.state))
 	assert(loot > 0)
+	for mode in ["creative", "tutorial"]:
+		game.start("Sans or", "Warrior", "Standard", "RingOfVigor", options, mode == "creative", mode != "tutorial")
+		while game.state.phase == "fight":
+			game.attack(0)
+		assert(game.state.phase == "cleared" and game.state.gold_earned == 0 and game.state.gold_loot == 0)
 
 	# Parcourir les 200 salles de la configuration d'origine. Le héros est
 	# invulnérable pour vérifier la fin du donjon indépendamment du butin.

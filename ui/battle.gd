@@ -328,9 +328,21 @@ func inventory(preferred_item := "") -> void:
 		_refresh()
 	var view := Inventory.new()
 	u.place(app.modal(), view, app.FULL)
-	view.setup(u, game, tutorial_inventory_options if app.tutorial else app.inventory_options, preferred_item)
+	var economy := {}
+	if not app.tutorial and not state.get("creative", false):
+		economy = {"balance": app.store.gold, "sell": _sell_item}
+	view.setup(u, game, tutorial_inventory_options if app.tutorial else app.inventory_options, preferred_item, economy)
 	view.closed.connect(app.close_modal)
 	view.changed.connect(_equipped)
+
+
+func _sell_item(index: int) -> Dictionary:
+	var result: Dictionary = app.store.sell(state, index)
+	saved = result.get("ok", false)
+	if saved:
+		app.sound("equipment")
+	_refresh()
+	return result
 
 
 func _equipped() -> void:

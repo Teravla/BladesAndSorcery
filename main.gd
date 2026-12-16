@@ -178,7 +178,7 @@ func start_tutorial(then_create := false) -> void:
 	rules.MaxRooms = 2
 	rules.SaveCharacterStatsAfterFightIfEnemyAttack = false
 	rules.EnableExtraTurns = false
-	game.start("Apprenti", "Warrior", "Standard", "RingOfVigor", rules)
+	game.start("Apprenti", "Warrior", "Standard", "RingOfVigor", rules, false, false)
 	game.state.hero.hp = game.stats().max_hp
 	game.state.hero.stunned = false
 	game.state.enemies = [game.state.enemies[0]]

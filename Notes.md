@@ -15,17 +15,6 @@
 
 
 
-Système de multi
-- Permettre à plusieurs joueurs de jouer ensemble en ligne
-- Implémenter un système de matchmaking pour trouver des parties avec des joueurs de niveaux similaires
-- Ajouter la possibilité de créer des parties privées avec un code d'invitation
-- Synchroniser l'état du jeu entre tous les joueurs pour garantir une expérience cohérente
-- Gérer les déconnexions et les reconnexions des joueurs sans perturber la partie en cours
-
-
-
-Implémenter un système de monnaie et permettree de revendre des items
-
 
 
 
@@ -87,3 +76,15 @@ Quand je selectionne un item de mon equippement, ca le met en "grab", parfait, m
 
 
 Faire en sorte que les personnages aient pas tous le meme equipement: j'entend par là que le guerrier peut avoir arme principal et secondaire mais que d'autres personnages n'aient qu'un slot d'arme mais + de slots pour les accessoires ou les compétences spéciales par exemple, pour ajouter de la diversité et des stratégies différentes selon le personnage choisi.
+
+Système de multi
+- Permettre à plusieurs joueurs de jouer ensemble en ligne
+- Implémenter un système de matchmaking pour trouver des parties avec des joueurs de niveaux similaires
+- Ajouter la possibilité de créer des parties privées avec un code d'invitation
+- Synchroniser l'état du jeu entre tous les joueurs pour garantir une expérience cohérente
+- Gérer les déconnexions et les reconnexions des joueurs sans perturber la partie en cours
+
+
+
+Implémenter un système de monnaie et permettree de revendre des items
+

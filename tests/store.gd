@@ -6,6 +6,21 @@ const Items = preload("res://core/items.gd")
 const Settings = preload("res://ui/settings.gd")
 
 
+class FailingStore extends Store:
+	var fail_game := false
+	var fail_settings := false
+
+	func _write(path: String, data: Dictionary, id: String = "") -> bool:
+		if fail_game and not id.is_empty():
+			return false
+		return super._write(path, data, id)
+
+	func save_settings() -> bool:
+		if fail_settings:
+			return false
+		return super.save_settings()
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -216,8 +231,73 @@ func _run() -> void:
 		assert(DirAccess.remove_absolute(file) == OK)
 	for folder in ["saves/player", "saves/user1", "saves/user2", "saves/admin", "saves", ""]:
 		assert(DirAccess.remove_absolute(temp.path_join(folder)) == OK)
-	print("OK — sauvegardes, reprise, secours, profils et réglages")
+	_check_gold()
+	print("OK — sauvegardes, reprise, secours, profils, réglages et monnaie")
 	quit(0)
+
+
+func _check_gold() -> void:
+	var temp := "res://.godot/test-gold-" + Crypto.new().generate_random_bytes(8).hex_encode()
+	var store := FailingStore.new(temp)
+	store.load_settings()
+	assert(store.save_settings())
+	var game := Adventure.new()
+	game.start("Marchand", "Warrior", "Standard", "RingOfVigor", {"GlobalHeroTurnChance": 1.0})
+	var legacy := game.state.duplicate(true)
+	legacy.erase("gold_earned")
+	legacy.erase("gold_loot")
+	legacy.erase("economy_disabled")
+	var migrated := Adventure.new()
+	assert(migrated.restore(legacy, {}) and migrated.state.gold_earned == 0 and migrated.state.gold_loot == 0)
+	legacy.gold_earned = -1
+	assert(not Adventure.is_valid(legacy))
+	game.state.inventory = ["AncientCoin", "AncientCoin"]
+	game.state.enemies.clear()
+	game.state.phase = "cleared"
+	game.state.loot = ["AncientCoin"]
+	assert(store.save(game.state) and store.gold() == 0)
+	var value: int = Items.item("AncientCoin").value
+	var before := game.state.duplicate(true)
+	assert(not store.sell(game.state, -1).ok and game.state == before)
+	store.fail_game = true
+	assert(not store.sell(game.state, 0).ok and game.state == before and store.gold() == 0)
+	store.fail_game = false
+	assert(store.sell(game.state, 0).ok)
+	assert(game.state.inventory == ["AncientCoin"] and game.state.loot.is_empty())
+	assert(game.state.score == before.score and store.gold() == value)
+	var reloaded := Store.new(temp)
+	reloaded.load_settings()
+	assert(reloaded.gold() == value)
+	assert(store.sell(game.state, 0).ok and store.gold() == value * 2)
+	assert(store.erase(game.state))
+	reloaded = Store.new(temp)
+	reloaded.load_settings()
+	assert(reloaded.gold() == value * 2)
+
+	var partial := Adventure.new()
+	partial.start("Reprise", "Warrior", "Standard", "RingOfVigor", {"GlobalHeroTurnChance": 1.0})
+	partial.state.inventory = ["AncientCoin"]
+	partial.state.enemies.clear()
+	partial.state.phase = "cleared"
+	assert(store.save(partial.state))
+	store.fail_settings = true
+	var result := store.sell(partial.state, 0)
+	assert(not result.ok and partial.state.inventory.is_empty())
+	assert(store.gold() == -1)
+	store.fail_settings = false
+	reloaded = Store.new(temp)
+	reloaded.load_settings()
+	assert(reloaded.gold() == value * 3)
+	var restored: Dictionary = reloaded.saves()[0]
+	assert(restored.inventory.is_empty())
+	assert(reloaded.save(restored) and reloaded.gold() == value * 3)
+
+	var creative := Adventure.new()
+	creative.start("Libre", "Warrior", "Standard", "RingOfVigor", {}, true)
+	creative.state.inventory = ["AncientCoin"]
+	creative.state.enemies.clear()
+	creative.state.phase = "cleared"
+	assert(not reloaded.sell(creative.state, 0).ok and reloaded.gold() == value * 3)
 
 
 func _check_progress(path: String) -> void:

@@ -3,6 +3,7 @@ extends SceneTree
 const Inventory = preload("res://ui/inventory.gd")
 const Adventure = preload("res://core/adventure.gd")
 const Kit = preload("res://ui/kit.gd")
+const Store = preload("res://core/store.gd")
 
 var edits := 0
 
@@ -179,6 +180,29 @@ func _run() -> void:
 	assert(mage.state.equipment.Artifact3 == "CharmOfFocus")
 	assert(is_equal_approx(mage.stats().accuracy, mage.state.hero.accuracy + 0.05))
 	assert(Adventure.is_valid(mage.state))
+	view.free()
+	var store := Store.new("res://.godot/test-inventory-gold-" + Crypto.new().generate_random_bytes(8).hex_encode())
+	store.load_settings()
+	var trader := Adventure.new()
+	trader.start("Marchand", "Warrior", "Standard", "RingOfVigor", {"GlobalHeroTurnChance": 1.0})
+	trader.state.inventory = ["AncientCoin", "AncientCoin"]
+	assert(store.save(trader.state))
+	view = Inventory.new()
+	root.add_child(view)
+	var sell := func(index: int): return store.sell(trader.state, index)
+	view.setup(kit, trader, {"filter": 0}, "AncientCoin", {"balance": store.gold, "sell": sell})
+	assert(view._details.find_children("*", "Button", true, false).all(func(button): return not button.text.begins_with("Vendre")))
+	trader.state.enemies.clear()
+	trader.state.phase = "cleared"
+	assert(store.save(trader.state))
+	view._refresh("", "AncientCoin")
+	var sale_buttons: Array = view._details.find_children("*", "Button", true, false).filter(func(button): return button.text.begins_with("Vendre"))
+	assert(sale_buttons.size() == 1)
+	sale_buttons[0].pressed.emit()
+	assert(trader.state.inventory == ["AncientCoin"] and store.gold() == Inventory.Items.item("AncientCoin").value)
+	assert(not view._notice_error and view._notice.contains("vendu"))
+	view._slots.Artifact1.pressed.emit()
+	assert(view._details.find_children("*", "Button", true, false).all(func(button): return not button.text.begins_with("Vendre")))
 	print("OK — tri, filtres, comparaison, échanges et glisser-déposer")
 	quit(0)
 

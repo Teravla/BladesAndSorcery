@@ -5,6 +5,7 @@ const Main = preload("res://main.tscn")
 const Store = preload("res://core/store.gd")
 const Actors = preload("res://core/actors.gd")
 const Inventory = preload("res://ui/inventory.gd")
+const Coop = preload("res://core/coop.gd")
 
 var app
 var directory := "res://.godot/test-game-" + Crypto.new().generate_random_bytes(8).hex_encode()
@@ -57,6 +58,25 @@ func _run() -> void:
 	_launch()
 	await process_frame
 	assert(app.screen.name == "Home")
+	app.screen._online()
+	assert(app.overlay.visible)
+	var online = app.overlay.get_child(0)
+	assert(online.password.secret)
+	online._received({"type": "welcome", "username": "Alice", "best_room": 0,
+		"progress": {"games": 0, "wins": 0, "best_floor": 0, "earned": {}}})
+	assert(online.kind.is_item_disabled(1) and not online.kind.is_item_disabled(0))
+	var cooperative = Coop.new()
+	assert(cooperative.start([{"id": "Alice", "name": "Alice", "kind": "Warrior",
+		"personality": "Standard", "artifact": "RingOfVigor"}], {}))
+	var game_state: Dictionary = cooperative.snapshot()
+	game_state.phase = "cleared"
+	game_state.loot = [null, "RingOfVigor"]
+	game_state.heroes[0].inventory = ["RingOfVigor"]
+	online._received({"type": "state", "game": game_state, "paused": false})
+	online._inventory()
+	online._equip_slots(0)
+	assert(online.panel != null)
+	app.close_modal()
 	_click(135, 80)
 	assert(app.overlay.visible)
 	var field = app.preferences_view.find_children("*", "LineEdit", true, false)[0]
@@ -305,6 +325,17 @@ func _run() -> void:
 	app.begin("Normale", "Warrior", "Standard", "RingOfVigor")
 	assert(not app.game.state.creative and app.game.state.max_rooms == 200)
 	assert(app.game.state.hero.max_hp == 115)
+	app.game.state.enemies.clear()
+	app.game.state.phase = "cleared"
+	app.game.state.inventory = ["AncientCoin"]
+	app.screen._refresh()
+	app.screen.inventory()
+	var sale_inventory = app.overlay.get_child(0)
+	assert(sale_inventory._sell_item.is_valid())
+	sale_inventory._sell(0)
+	assert(app.screen.saved and app.game.state.inventory.is_empty())
+	assert(app.store.gold() == Inventory.Items.item("AncientCoin").value)
+	app.close_modal()
 	app.home()
 	app.store.creative_mode = true
 	assert(app.store.save_settings())
@@ -312,6 +343,9 @@ func _run() -> void:
 	assert(app.screen.find_children("*", "Label", true, false).any(func(label): return label.text == "Mode Créatif"))
 	app.begin("Libre", "Warrior", "Standard", "RingOfVigor")
 	assert(app.game.state.creative and app.game.state.max_rooms == 2 and app.game.state.hero.max_hp == 345)
+	app.screen.inventory()
+	assert(not app.overlay.get_child(0)._sell_item.is_valid())
+	app.close_modal()
 	assert(app.screen.get_node("HUD").find_children("*", "Label", true, false).any(func(label): return label.text == "Mode Créatif"))
 	app.game.state.score = 99999
 	app.screen.checkpoint()

@@ -33,7 +33,8 @@ func preview(kind: String, personality: String, artifact: String, options: Dicti
 	return result
 
 
-func start(hero_name: String, kind: String, personality: String, artifact: String, options: Dictionary, creative := false) -> void:
+func start(hero_name: String, kind: String, personality: String, artifact: String, options: Dictionary,
+		creative := false, economy_enabled := true) -> void:
 	events.clear()
 	settings = options
 	state = {
@@ -41,6 +42,7 @@ func start(hero_name: String, kind: String, personality: String, artifact: Strin
 		"equipment": Items.starting_equipment(kind, artifact),
 		"loadout_version": 1,
 		"inventory": [], "score": 0, "kills": 0, "log": [], "turn": 0, "creative": creative,
+		"gold_earned": 0, "gold_loot": 0, "economy_disabled": not economy_enabled,
 		"starting_artifact": artifact,
 		"potion_used": false, "corpse": {}, "ally": {},
 		"dungeon": _dungeon_name(), "room": 0, "max_rooms": clampi(settings.get("MaxRooms", 200), 1, 200),
@@ -68,6 +70,8 @@ func restore(data: Dictionary, options: Dictionary) -> bool:
 		state.corpse = {}
 	if not state.has("ally"):
 		state.ally = {}
+	for key in ["gold_earned", "gold_loot"]:
+		state[key] = int(state.get(key, 0))
 	# Les nombres JSON sont relus en flottants, même pour les entiers.
 	for key in ["room", "max_rooms", "turn", "score", "kills", "chain"]:
 		state[key] = int(state[key])
@@ -111,6 +115,7 @@ func _enter_room() -> void:
 	state.background = _pick(ROOMS.keys())
 	state.description = ROOMS[state.background]
 	state.loot = []
+	state.gold_loot = 0
 	state.enemies = []
 	state.chain = 0
 	state.potion_used = false
@@ -198,6 +203,8 @@ func _defeat(enemy: Dictionary, roster: Array, index: int) -> void:
 	roster[index] = null
 	state.kills += 1
 	state.score += enemy.score
+	if not state.get("creative", false) and not state.get("economy_disabled", false):
+		state.gold_loot += int(enemy.score)
 	if state.hero.kind == "Necromancer":
 		state.corpse = enemy.duplicate(true)
 	_record("%s succombe. +%d points." % [enemy.name, enemy.score])
@@ -236,6 +243,10 @@ func _end_player_action(hero: Dictionary, roster: Array) -> void:
 		state.corpse = {}
 		Items.collect(state)
 		_record("Salle sécurisée. Butin récupéré." if state.loot else "Salle sécurisée. Aucun butin.")
+		if state.gold_loot > 0:
+			state.gold_earned += state.gold_loot
+			_record("+%d pièces d’or récupérées." % state.gold_loot)
+			state.gold_loot = 0
 	elif _extra_turn(hero, true, state.chain):
 		state.chain += 1
 		_record("Vous rejouez !")
@@ -252,6 +263,7 @@ func escape() -> void:
 	state.hero.hp = maxi(0, state.hero.hp - ESCAPE_COST)
 	_record("Fuite. Vous perdez %d PV et abandonnez le butin." % ESCAPE_COST)
 	state.loot.clear()
+	state.gold_loot = 0
 	if state.hero.hp == 0:
 		_finish_action(state.hero)
 	else:
@@ -423,6 +435,11 @@ static func _valid_actor(actor: Variant, is_hero: bool) -> bool:
 static func is_valid(data: Dictionary) -> bool:
 	if data.has("creative") and not data.creative is bool:
 		return false
+	if data.has("economy_disabled") and not data.economy_disabled is bool:
+		return false
+	for key in ["gold_earned", "gold_loot"]:
+		if data.has(key) and (not _integer(data[key]) or data[key] < 0):
+			return false
 	if data.has("starting_artifact") and (not data.starting_artifact is String or \
 			(not data.starting_artifact.is_empty() and "Artifact1" not in Items.slots_for(data.starting_artifact))):
 		return false

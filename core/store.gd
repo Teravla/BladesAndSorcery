@@ -3,6 +3,7 @@ extends RefCounted
 ## Profil local, préférences et une sauvegarde par aventure.
 const Adventure = preload("res://core/adventure.gd")
 const Actors = preload("res://core/actors.gd")
+const Items = preload("res://core/items.gd")
 const VERSION := 1
 const SAVE_FOLDERS := ["player", "user1", "user2", "admin"]
 const ENEMIES := ["Assassin", "Goblin", "Lich", "Slime", "Succubus", "Wolf"]
@@ -55,6 +56,10 @@ var player_name := "Aventurier"
 var _locked: Array = []
 var _progress := {}
 var _progress_dirty := false
+var _gold_ledger := {}
+var _gold_dirty := false
+var _gold_error := false
+var _game_written := false
 var _directory: String
 
 
@@ -137,6 +142,21 @@ func load_settings() -> void:
 				_locked.append(key.trim_prefix("user1/"))
 	_progress.clear()
 	_progress_dirty = false
+	_gold_ledger.clear()
+	_gold_dirty = false
+	_gold_error = false
+	var ledger: Variant = saved.get("gold_ledger", {})
+	if not ledger is Dictionary:
+		_gold_error = true
+	else:
+		for id in ledger:
+			var amount: Variant = ledger[id]
+			if not id is String or not _valid_id(id) or not Adventure._integer(amount) or amount < 0:
+				_gold_error = true
+				break
+			_gold_ledger[id] = int(amount)
+	if _gold_error:
+		push_error("Portefeuille illisible : les modifications du profil sont désactivées.")
 	if saved.get("progress") is Dictionary:
 		for key in saved.progress:
 			var record: Variant = saved.progress[key]
@@ -146,16 +166,23 @@ func load_settings() -> void:
 				_progress[key] = record
 	for game in statistical_saves():
 		_remember_progress(game)
+		_remember_gold(game)
+	if _gold_dirty and not save_settings():
+		push_error("Impossible d’enregistrer le portefeuille restauré.")
 
 
 func save_settings() -> bool:
+	if _gold_error:
+		return false
 	var ok := _write(_directory.path_join("settings.json"), {
 		"settings": settings, "access": access, "player_name": player_name,
 		"locked": _locked, "creative_mode": creative_mode, "progress": _progress,
 		"tutorial_offered": tutorial_offered,
+		"gold_ledger": _gold_ledger,
 	})
 	if ok:
 		_progress_dirty = false
+		_gold_dirty = false
 	return ok
 
 
@@ -209,6 +236,47 @@ func _remember_progress(state: Dictionary) -> void:
 	_progress_dirty = true
 
 
+func gold() -> int:
+	if _gold_error or _gold_dirty:
+		return -1
+	var total := 0
+	for amount in _gold_ledger.values():
+		total += int(amount)
+	return total
+
+
+func _remember_gold(state: Dictionary) -> void:
+	if _gold_error or state.get("creative", false) or state.get("economy_disabled", false):
+		return
+	var id: String = state.id
+	var amount := int(state.get("gold_earned", 0))
+	if amount > int(_gold_ledger.get(id, 0)):
+		_gold_ledger[id] = amount
+		_gold_dirty = true
+
+
+func sell(state: Dictionary, index: int) -> Dictionary:
+	if _gold_error or _gold_dirty:
+		return {"ok": false, "message": "Portefeuille indisponible. Enregistrez le profil avant de vendre."}
+	if not Adventure.is_valid(state) or state.get("creative", false) or state.get("economy_disabled", false) \
+			or state.get("phase") != "cleared" \
+			or index < 0 or index >= state.inventory.size():
+		return {"ok": false, "message": "Vente impossible."}
+	var before := state.duplicate(true)
+	var id: String = state.inventory[index]
+	var value: int = Items.item(id).value
+	state.inventory.remove_at(index)
+	state.loot.erase(id)
+	state.gold_earned = int(state.get("gold_earned", 0)) + value
+	if save(state):
+		return {"ok": true, "message": "Objet vendu pour %d pièces d’or." % value}
+	if not _game_written:
+		state.clear()
+		state.merge(before, true)
+		return {"ok": false, "message": "Vente impossible : la sauvegarde a échoué."}
+	return {"ok": false, "message": "Objet vendu, mais le portefeuille n’a pas pu être enregistré. Réessayez de sauvegarder."}
+
+
 func creative_unlocked(kind: String, personality: String) -> bool:
 	if kind not in Actors.HEROES or personality not in Actors.personalities:
 		return false
@@ -240,6 +308,7 @@ func _valid_id(id: String) -> bool:
 
 
 func save(state: Dictionary) -> bool:
+	_game_written = false
 	var profile: String = state.get("_folder", "player")
 	if profile not in SAVE_FOLDERS or not Adventure.is_valid(state):
 		return false
@@ -256,9 +325,11 @@ func save(state: Dictionary) -> bool:
 	var path := _folder(profile).path_join(id + ".json")
 	if not _write(path, state.merged(metadata, true), id):
 		return false
+	_game_written = true
 	state.merge(metadata, true)
 	_remember_progress(state)
-	if _progress_dirty and not save_settings():
+	_remember_gold(state)
+	if (_progress_dirty or _gold_dirty) and not save_settings():
 		return false
 	return true
 
@@ -303,7 +374,8 @@ func erase(game: Dictionary) -> bool:
 		return false
 	if Adventure.is_valid(game):
 		_remember_progress(game)
-	if _progress_dirty and not save_settings():
+		_remember_gold(game)
+	if (_progress_dirty or _gold_dirty) and not save_settings():
 		return false
 	var path := _folder(profile).path_join(id + ".json")
 	for suffix in [".bak", ".tmp", ""]:

@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$Godot = (Join-Path $PSScriptRoot '.tools\Godot_v4.5.1-stable_win64_console.exe'),
-    [switch]$Export
+    [switch]$Export,
+    [switch]$Online
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,9 +25,55 @@ function Invoke-ProjectGodot {
 }
 
 Invoke-ProjectGodot -Arguments @('--import')
-foreach ($suite in @('items', 'combat', 'store', 'inventory', 'game')) {
+foreach ($suite in @('items', 'combat', 'store', 'inventory', 'game', 'coop', 'accounts', 'server_rules')) {
     Write-Output "Test $suite"
     Invoke-ProjectGodot -Arguments @('--script', "res://tests/$suite.gd")
+}
+
+if ($Online) {
+    $probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+    $probe.Start()
+    $port = $probe.LocalEndpoint.Port
+    $probe.Stop()
+    $data = Join-Path $PSScriptRoot ('.godot\test-online-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $data -ErrorAction Stop | Out-Null
+    $stdout = Join-Path $data 'server.stdout.log'
+    $stderr = Join-Path $data 'server.stderr.log'
+    $arguments = @('--headless', '--path', "`"$PSScriptRoot`"", '--script', 'res://network/server.gd',
+        '--', "--port=$port", "`"--data=$data`"")
+    $server = Start-Process -FilePath $Godot -ArgumentList $arguments -PassThru -NoNewWindow `
+        -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    try {
+        $ready = $false
+        for ($attempt = 0; $attempt -lt 100 -and -not $ready; $attempt++) {
+            if ($server.HasExited) { throw "Le serveur de test s’est arrêté avant de démarrer." }
+            $client = [System.Net.Sockets.TcpClient]::new()
+            try {
+                $client.Connect([System.Net.IPAddress]::Loopback, $port)
+                $ready = $true
+            } catch [System.Management.Automation.MethodInvocationException] {
+                if ($_.Exception.InnerException -isnot [System.Net.Sockets.SocketException]) { throw }
+                Start-Sleep -Milliseconds 100
+            } finally {
+                $client.Dispose()
+            }
+        }
+        if (-not $ready) { throw 'Le serveur de test ne répond pas.' }
+        Write-Output 'Test online'
+        Invoke-ProjectGodot -Arguments @('--script', 'res://tests/online.gd', '--', "--url=ws://127.0.0.1:$port")
+    } finally {
+        if (-not $server.HasExited) { Stop-Process -Id $server.Id }
+        $server.WaitForExit()
+        if (Test-Path -LiteralPath $stderr) {
+            $errors = Get-Content -LiteralPath $stderr
+            if ($errors) { $errors | Write-Output }
+            if ($errors -match '(^| )ERROR:') { throw 'Echec du serveur de test.' }
+        }
+        if ((Get-Content -LiteralPath $stdout) -match '(^| )ERROR:') {
+            Get-Content -LiteralPath $stdout | Write-Output
+            throw 'Echec du serveur de test.'
+        }
+    }
 }
 
 if ($Export) {

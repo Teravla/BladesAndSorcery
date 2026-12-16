@@ -36,11 +36,17 @@ var _refreshing := false
 var _drag_source := ""
 var _preview_source := ""
 var _preview_target := ""
+var _gold_balance := Callable()
+var _sell_item := Callable()
+var _notice := ""
+var _notice_error := false
 
 
-func setup(kit: Kit, game, options: Dictionary = {}, preferred_item := "") -> void:
+func setup(kit: Kit, game, options: Dictionary = {}, preferred_item := "", economy: Dictionary = {}) -> void:
 	u = kit
 	state = game.state
+	_gold_balance = economy.get("balance", Callable())
+	_sell_item = economy.get("sell", Callable())
 	_options = options
 	_filter = clampi(int(_options.get("filter", 1)), 0, FILTERS.size() - 1)
 	_sort = clampi(int(_options.get("sort", 0)), 0, SORTS.size() - 1)
@@ -73,8 +79,19 @@ func _refresh(preferred_slot := "", preferred_item := "") -> void:
 	u.clear(self)
 	var panel := u.panel(self, Rect2(48, 42, 1344, 816))
 	u.label(panel, "Inventaire", Rect2(28, 12, 340, 62), 36, Kit.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	u.label(panel, "Survolez un objet du sac pour le comparer ; glissez-le pour l’équiper.",
-		Rect2(330, 18, 812, 50), 18, Kit.MUTED)
+	var header := "Survolez un objet du sac pour le comparer ; glissez-le pour l’équiper."
+	var header_error := _notice_error
+	if _gold_balance.is_valid():
+		var balance: int = _gold_balance.call()
+		if balance < 0:
+			header = "Portefeuille indisponible : vérifiez les données du profil."
+			header_error = true
+		else:
+			header = "Portefeuille : %d pièces d’or  ·  Vente en salle sécurisée" % balance
+			if not _notice.is_empty():
+				header = "Or : %d  ·  %s" % [balance, _notice]
+	u.label(panel, header,
+		Rect2(330, 18, 812, 50), 18, Kit.RED if header_error else Kit.MUTED)
 	u.button(panel, "Retour", Rect2(1164, 19, 156, 48), closed.emit)
 	_build_bag(u.panel(panel, Rect2(24, 84, 414, 482), "inset"))
 	_build_slots(u.panel(panel, Rect2(452, 84, 420, 482), "inset"))
@@ -229,6 +246,8 @@ func _select(button: Button, id: String, index: int, slot: String) -> void:
 			Rect2(20, 64, 808, 100), 20, Kit.MUTED)
 		return
 	var data := Items.item(id)
+	var can_sell: bool = _sell_item.is_valid() and _gold_balance.is_valid() and _gold_balance.call() >= 0 \
+			and slot.is_empty() and state.phase == "cleared"
 	u.label(_details, data.name, Rect2(20, 9, 580, 42), 24, Kit.GOLD)
 	u.label(_details, "Valeur %d" % data.value, Rect2(604, 9, 224, 42), 18, Kit.MUTED, Kit.RIGHT)
 	var effects: String = data.description
@@ -247,10 +266,12 @@ func _select(button: Button, id: String, index: int, slot: String) -> void:
 			var caption: String = "Échanger · " + Items.SLOTS[target] if state.equipment.has(target) else "Déplacer · " + Items.SLOTS[target]
 			u.button(_details, caption, Rect2(20 + (i + 1) * action_width, 150, action_width - 8, 46), _swap.bind(slot, target))
 	elif data.type == "Treasure":
-		u.label(_details, "Ce trésor compte déjà dans le score.", Rect2(20, 150, 808, 46), 18, Kit.SEA)
+		u.label(_details, "Ce trésor compte déjà dans le score.", Rect2(20, 150, 480 if can_sell else 808, 46), 18, Kit.SEA)
+		if can_sell:
+			u.button(_details, "Vendre · %d or" % data.value, Rect2(510, 150, 318, 46), _sell.bind(index))
 	else:
 		var positions := Items.slots_for(id, state.hero.kind)
-		var action_width := 808.0 / positions.size()
+		var action_width := 808.0 / (positions.size() + int(can_sell))
 		for i in positions.size():
 			var target: String = positions[i]
 			var label: String = "Équiper" if positions.size() == 1 else "Équiper  ·  " + Items.SLOTS[target]
@@ -258,6 +279,18 @@ func _select(button: Button, id: String, index: int, slot: String) -> void:
 				_equip.bind(index, target), "primary" if i == 0 else "normal")
 			if target in state.equipment:
 				action.tooltip_text = "Remplace " + Items.item(state.equipment[target]).name
+		if can_sell:
+			u.button(_details, "Vendre · %d or" % data.value,
+				Rect2(20 + positions.size() * action_width, 150, action_width - 8, 46), _sell.bind(index))
+
+
+func _sell(index: int) -> void:
+	if not _sell_item.is_valid():
+		return
+	var result: Dictionary = _sell_item.call(index)
+	_notice = str(result.get("message", "Vente impossible."))
+	_notice_error = not result.get("ok", false)
+	_refresh()
 
 
 func _equip(index: int, slot: String) -> void:

@@ -1,6 +1,6 @@
 # Blades and Sorcery VII
 
-Jeu de donjon au tour par tour en français. Le projet utilise **Godot 4.5.1 standard et GDScript**. Il fonctionne hors ligne, sans .NET, serveur, Docker ni compte distant.
+Jeu de donjon au tour par tour en français. Le projet utilise **Godot 4.5.1 standard et GDScript**. Le mode solo fonctionne hors ligne, sans serveur ni compte distant ; le mode multijoueur nécessite un serveur auto-hébergé.
 
 ## Jouer ou modifier le jeu
 
@@ -48,6 +48,32 @@ Les anciennes sauvegardes normales comptent pour leur classe et leur personnalit
 
 Les portraits des nouvelles classes réutilisent provisoirement des illustrations existantes.
 
+## Monnaie et revente
+
+Chaque profil conserve ses pièces d’or entre ses aventures ; le portefeuille solo est indépendant du compte multijoueur. En solo, les ennemis laissent un nombre de pièces égal aux points qu’ils rapportent. L’or de la salle est récupéré lorsqu’elle est sécurisée et perdu en cas de fuite ou de défaite avant sa sécurisation.
+
+Dans une salle sécurisée, sélectionnez un objet du sac puis **Vendre** pour obtenir sa valeur en pièces. Les objets équipés doivent d’abord être retirés. Vendre un trésor ne retire pas les points déjà obtenus à sa collecte. Le score reste distinct du portefeuille. Il n’y a pas encore de boutique ; la monnaie est désactivée en mode Créatif et dans le tutoriel.
+
+En multijoueur, chaque compte possède un portefeuille propre au serveur, plafonné à un milliard de pièces. L’or des ennemis est partagé aussi équitablement que possible entre tous les membres du groupe, y compris les héros morts ; les pièces restantes vont aux premiers joueurs dans l’ordre du groupe. Il est crédité à la sécurisation de la salle et perdu en cas de fuite. La revente depuis son sac est calculée et enregistrée par le serveur.
+
+## Multijoueur auto-hébergé
+
+Le menu **Multijoueur** permet de créer un compte propre au serveur, de rejoindre une partie privée avec son code ou de rechercher une salle publique. La recherche associe des joueurs dont la meilleure salle multijoueur diffère d’au plus 10. Le créateur démarre la partie lorsqu’au moins deux joueurs sont présents ; quatre joueurs maximum contrôlent chacun leur héros. Le serveur calcule les combats et adapte le nombre d’ennemis ou la puissance du boss à la taille du groupe.
+
+Les joueurs récupèrent les objets dans un coffre commun, par ordre d’arrivée, et peuvent les équiper depuis leur propre sac en salle sécurisée. Avancer abandonne le butin non récupéré. Si un joueur se déconnecte, la partie est mise en pause : il peut se reconnecter avec son compte pour la reprendre. Le serveur conserve les parties en cours **en mémoire uniquement** : un arrêt ou un redémarrage du serveur les perd.
+
+Les comptes, résultats, succès affichés et déblocages multijoueurs sont distincts du profil solo. Une partie terminée à partir de la salle 30 compte pour les déblocages de sa classe, sa personnalité et son artefact de départ. Les résultats sont écrits à la fin de la partie. Il n’y a pas de récupération de mot de passe.
+
+**Attention : cette connexion n’est pas chiffrée. Les mots de passe et les données de jeu peuvent être interceptés ou modifiés sur le réseau.** Utilisez des mots de passe uniques pour ce jeu, et limitez l’accès au serveur aux personnes et réseaux de confiance. Restreindre l’accès à l’adresse et au port ne protège pas contre une interception sur le trajet.
+
+Pour héberger le serveur avec Godot 4.5.1 standard et les fichiers du projet :
+
+```powershell
+& .\.tools\Godot_v4.5.1-stable_win64_console.exe --headless --path . --script 'res://network/server.gd' -- --port=24680
+```
+
+Le port TCP 24680 est utilisé par défaut. Depuis un autre ordinateur, saisir `ws://adresse-du-serveur:24680` dans le jeu. L’accès depuis Internet nécessite une configuration adaptée de la box et du pare-feu. Les comptes sont stockés sous `user://online_server` sur la machine serveur ; l’option `--data=<chemin>` choisit un dossier privé différent. Protégez et sauvegardez ce dossier. Le serveur ne stocke pas les mots de passe en clair, mais cela ne protège pas leur transmission.
+
 ## Sauvegardes et réglages
 
 Chaque tour et chaque changement d’équipement déclenchent une sauvegarde. La pause permet aussi de sauvegarder manuellement. Pour reprendre une aventure, choisir **Mes aventures → Reprendre**. La reprise restaure les ennemis, le tour, l’équipement, le journal et l’état du générateur aléatoire.
@@ -82,12 +108,15 @@ Le jeu comprend six classes, six personnalités, neuf artefacts initiaux, sept d
 | `core/actors.gd`, `core/adventure.gd` | Personnages, génération de salles, règles et tours de combat |
 | `core/items.gd`, `data/` | Catalogue, effets, équipement et paramètres des personnages |
 | `core/store.gd` | Fichiers locaux versionnés et statistiques |
+| `core/coop.gd`, `network/` | Combat coopératif, serveur, comptes et transport multijoueur |
 | `assets/` | Illustrations, audio, icônes et polices |
 | `tests/` | Tests exécutables par Godot, avec données isolées dans `.godot/` |
 
 ### Vérifier et exporter
 
-Depuis la racine du projet, en PowerShell, exécuter `.\Verifier.ps1` pour importer les ressources et lancer les cinq suites. Ajouter `-Export` pour reconstruire l’exécutable Windows avec l’emblème du jeu comme icône. Le script accepte `-Godot <chemin>` pour cibler un autre binaire Godot standard. L’export nécessite les modèles correspondant à la version de l’éditeur.
+Depuis la racine du projet, en PowerShell, exécuter `.\Verifier.ps1` pour importer les ressources et lancer les huit suites. Ajouter `-Export` pour reconstruire l’exécutable Windows avec l’emblème du jeu comme icône. Le script accepte `-Godot <chemin>` pour cibler un autre binaire Godot standard. L’export nécessite les modèles correspondant à la version de l’éditeur.
+
+Ajouter `-Online` pour lancer également un serveur temporaire sur l’interface locale et tester deux clients, la reconnexion, les résultats et le matchmaking. Les comptes de test sont créés dans un dossier isolé sous `.godot/`, jamais dans la base du serveur de production.
 
 Les mêmes opérations sont disponibles depuis un terminal avec Godot dans le PATH.
 
@@ -98,6 +127,9 @@ godot --headless --path . --script res://tests/combat.gd
 godot --headless --path . --script res://tests/store.gd
 godot --headless --path . --script res://tests/inventory.gd
 godot --headless --path . --script res://tests/game.gd
+godot --headless --path . --script res://tests/coop.gd
+godot --headless --path . --script res://tests/accounts.gd
+godot --headless --path . --script res://tests/server_rules.gd
 mkdir -p builds
 godot --headless --path . --export-release "Windows Desktop"
 ```

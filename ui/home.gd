@@ -1,6 +1,7 @@
 extends Control
 
 const Kit = preload("res://ui/kit.gd")
+const Online = preload("res://ui/online.gd")
 const MENU_SHADE := [Color("080e16ff"), Color("0d151eed"), Color("0a141c62"),
 	Color("0a141c0a"), Color("0a141c00")]
 
@@ -24,6 +25,10 @@ func setup(root) -> void:
 	$Profile.tooltip_text = "Renommer le profil"
 	if app.store.creative_mode:
 		u.label(self, "Mode Créatif", Rect2(68, 105, 290, 40), 20, u.SEA)
+	else:
+		var amount: int = app.store.gold()
+		u.label(self, "%d pièces d’or" % amount if amount >= 0 else "Portefeuille indisponible",
+			Rect2(68, 105, 360, 40), 18, u.GOLD if amount >= 0 else u.RED)
 	$Ornaments.draw.connect(_ornaments.bind($Ornaments))
 	for heading in [$Blades, $LinkWord, $Sorcery, $VII, $NewGame, $History]:
 		heading.add_theme_font_override("font", u.heading)
@@ -32,6 +37,7 @@ func setup(root) -> void:
 	$History.add_theme_font_size_override("font_size", u.font_size(21))
 	$NewGame.pressed.connect(app.creation)
 	$History.pressed.connect(app.history)
+	u.button(self, "Multijoueur", Rect2(96, 691, 432, 40), _online)
 	$Tutorial.pressed.connect(app.start_tutorial)
 	$Settings.pressed.connect(app.preferences)
 	$Credits.pressed.connect(_show_credits)
@@ -43,7 +49,7 @@ func setup(root) -> void:
 		var best: int = 0
 		for data in saves:
 			best = maxi(best, data.score)
-		u.label(self, "Record du profil   ·   %d points" % best, Rect2(60, 698, 504, 36), 18, u.GOLD, u.CENTER)
+		u.label(self, "Record du profil   ·   %d points" % best, Rect2(60, 474, 504, 36), 18, u.GOLD, u.CENTER)
 	if u.animated:
 		modulate.a = 0.3
 		create_tween().tween_property(self, "modulate:a", 1.0, 0.42)
@@ -86,6 +92,12 @@ func _ornaments(canvas: Control) -> void:
 
 func back() -> void:
 	app.message("Quitter le jeu", "Voulez-vous fermer Blades and Sorcery VII ?", app.shutdown, "Quitter")
+
+
+func _online() -> void:
+	var view := Online.new()
+	u.place(app.modal(), view, app.FULL)
+	view.setup(app)
 
 
 func _show_credits() -> void:
