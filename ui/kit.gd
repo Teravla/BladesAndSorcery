@@ -1,0 +1,227 @@
+extends RefCounted
+## Style et primitives partagés par les écrans. Les positions sont exprimées
+## dans la résolution de référence du projet (1440 × 900).
+
+const GOLD := Color("edc984")
+const IVORY := Color("f5ecda")
+const MUTED := Color("bdb8ae")
+const SEA := Color("87cfbc")
+const RED := Color("eb8b78")
+const INK := Color("171516")
+const CENTER := HORIZONTAL_ALIGNMENT_CENTER
+const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
+const TITLE := preload("res://assets/fonts/Cinzel.ttf")
+const TEXT := preload("res://assets/fonts/Lato.ttf")
+const CLASS_NAMES := {"Warrior": "Guerrier", "Rogue": "Voleur", "Sorcerer": "Sorcière"}
+const TRAITS := {
+	"Standard": "Équilibré", "Brave": "Brave", "Cautious": "Prudent",
+	"Curious": "Curieux", "Greedy": "Avide", "Impulsive": "Impulsif",
+}
+
+var theme: Theme
+var access: Dictionary
+var heading: Font
+var scale_factor: float
+var high_contrast: bool
+var opaque: bool
+var animated: bool
+
+
+func configure(options: Dictionary) -> void:
+	access = options
+	animated = not access.get("DisableAnimations", false)
+	high_contrast = access.get("HighContrast", false)
+	opaque = access.get("DisableTransparency", false) or high_contrast
+	scale_factor = {"small": 0.9, "medium": 1.0, "large": 1.1, "xl": 1.2}.get(access.get("FontSize", ""), 1.0)
+	if access.get("LargeUi", false):
+		scale_factor = minf(1.2, scale_factor + 0.1)
+	theme = Theme.new()
+	theme.default_font = TEXT
+	heading = TITLE
+	match access.get("FontFamily"):
+		"serif":
+			var serif := SystemFont.new()
+			serif.font_names = PackedStringArray(["Georgia", "Liberation Serif", "DejaVu Serif"])
+			theme.default_font = serif
+			heading = serif
+		"sans-serif":
+			heading = TEXT
+	theme.default_font_size = font_size(20)
+	theme.set_color("font_color", "Label", Color.WHITE if high_contrast else IVORY)
+	for control in ["Button", "OptionButton", "CheckButton", "CheckBox"]:
+		for state in ["normal", "hover", "pressed", "disabled", "hover_pressed", "focus"]:
+			var variant := "ghost" if control in ["CheckButton", "CheckBox"] else "normal"
+			theme.set_stylebox(state, control, _button_box(variant, state))
+		theme.set_color("font_color", control, IVORY)
+		theme.set_color("font_hover_color", control, GOLD)
+		theme.set_color("font_pressed_color", control, GOLD)
+		theme.set_color("font_disabled_color", control, Color("a6a8ad"))
+		theme.set_constant("outline_size", control, 0)
+	theme.set_color("font_color", "LineEdit", IVORY)
+	theme.set_color("font_placeholder_color", "LineEdit", MUTED)
+	theme.set_color("caret_color", "LineEdit", GOLD)
+	theme.set_color("selection_color", "LineEdit", Color("605339"))
+	theme.set_stylebox("normal", "LineEdit", box(Color("0b1118"), Color("776347"), 1, 13))
+	theme.set_stylebox("focus", "LineEdit", box(Color.TRANSPARENT, GOLD, 2))
+	theme.set_stylebox("panel", "Panel", _panel_box("normal"))
+	theme.set_stylebox("panel", "PanelContainer", _panel_box("normal"))
+	theme.set_stylebox("panel", "TooltipPanel", box(Color("101720"), GOLD, 1, 14))
+	theme.set_color("font_color", "TooltipLabel", IVORY)
+	theme.set_font_size("font_size", "TooltipLabel", font_size(17))
+
+
+func font_size(base: int) -> int:
+	return roundi(base * scale_factor) if base <= 26 else base
+
+
+func box(fill: Color, edge := Color.TRANSPARENT, width := 0, padding := 0, radius := 4) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.set_border_width_all(width)
+	style.border_color = edge
+	style.set_corner_radius_all(radius)
+	style.set_content_margin_all(padding)
+	return style
+
+
+func _panel_box(kind: String) -> StyleBoxFlat:
+	if kind == "inset":
+		return box(Color("090e15"), Color("a99b80") if high_contrast else Color("38363a"), 1)
+	var body := Color("10161f") if opaque else Color("10161ff7")
+	var style := box(body, GOLD if high_contrast else Color("826942"), 1)
+	style.shadow_size = 12
+	style.shadow_color = Color(0, 0, 0, 0.27)
+	return style
+
+
+func _button_box(kind: String, state: String) -> StyleBoxFlat:
+	var active := state in ["hover", "hover_pressed", "pressed"]
+	var padding := 7 if access.get("LargeUi", false) else 4
+	if state == "focus":
+		return box(Color.TRANSPARENT, Color("fff3c9"), 2, padding)
+	if state == "disabled":
+		return box(Color("161a21"), Color("3c3b39"), 1, padding)
+	var edge := GOLD if active or high_contrast else Color("816947")
+	var fill := Color("35302b") if active else Color("1a2029")
+	match kind:
+		"primary":
+			fill = Color("ffe0a2") if active else Color("e6bc76")
+			edge = Color("fff1bf")
+		"selected":
+			fill = Color("51402b") if active else Color("3b3024")
+			edge = GOLD
+		"ghost":
+			if not active:
+				return box(Color.TRANSPARENT, Color.TRANSPARENT, 0, padding)
+			fill = Color("27272c")
+			edge = Color("78613e")
+		"danger":
+			fill = Color("682c29") if active else Color("432326")
+			edge = RED
+	if state == "pressed":
+		fill = fill.darkened(0.12)
+	return box(fill, edge, 1, padding)
+
+
+func place(parent: Node, child: Control, rect: Rect2) -> void:
+	parent.add_child(child)
+	child.position = rect.position
+	child.size = rect.size
+
+
+func panel(parent: Node, rect: Rect2, kind := "normal") -> Panel:
+	var result := Panel.new()
+	result.add_theme_stylebox_override("panel", _panel_box(kind))
+	place(parent, result, rect)
+	return result
+
+
+func label(parent: Node, text: String, rect: Rect2, size := 20, color := IVORY,
+		align := HORIZONTAL_ALIGNMENT_LEFT, title := false) -> Label:
+	var result := Label.new()
+	result.text = text
+	result.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	result.horizontal_alignment = align
+	result.clip_text = true
+	result.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if high_contrast and (color == MUTED or color == IVORY):
+		color = Color.WHITE
+	result.add_theme_color_override("font_color", color)
+	result.add_theme_font_size_override("font_size", font_size(size))
+	if title:
+		result.add_theme_font_override("font", heading)
+	place(parent, result, rect)
+	return result
+
+
+func paragraph(parent: Node, text: String, rect: Rect2, size := 20, color := IVORY,
+		align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var result := label(parent, text, rect, size, color, align)
+	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	result.add_theme_constant_override("line_spacing", 3)
+	return result
+
+
+func button(parent: Node, text: String, rect: Rect2, action: Callable, kind := "normal") -> Button:
+	var result := Button.new()
+	result.text = text
+	result.clip_text = true
+	result.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	result.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if kind != "normal":
+		style_button(result, kind)
+	if action.is_valid():
+		result.pressed.connect(action)
+	place(parent, result, rect)
+	return result
+
+
+func style_button(target: Button, kind: String) -> void:
+	for state in ["normal", "hover", "hover_pressed", "pressed", "disabled", "focus"]:
+		target.add_theme_stylebox_override(state, _button_box(kind, state))
+	var base := INK if kind == "primary" else (GOLD if kind == "selected" else IVORY)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		target.add_theme_color_override(key, base)
+
+
+func picture(parent: Node, path: String, rect: Rect2, cover := false) -> TextureRect:
+	var result := TextureRect.new()
+	result.texture = load(path)
+	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	result.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if cover else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	place(parent, result, rect)
+	return result
+
+
+func color_rect(parent: Node, rect: Rect2, color: Color) -> ColorRect:
+	var result := ColorRect.new()
+	result.color = color
+	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(parent, result, rect)
+	return result
+
+
+func shade(parent: Node, rect: Rect2, colors: Array, vertical := false) -> void:
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray(colors)
+	var offsets := PackedFloat32Array()
+	for i in colors.size():
+		offsets.append(float(i) / (colors.size() - 1))
+	gradient.offsets = offsets
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	if vertical:
+		texture.fill_to = Vector2.DOWN
+	var result := TextureRect.new()
+	result.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	result.texture = texture
+	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(parent, result, rect)
+
+
+func clear(parent: Node) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()

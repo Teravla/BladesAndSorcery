@@ -1,0 +1,38 @@
+{
+  "RingOfVigor": {
+    "displayName": "Anneau de Vigueur",
+    "unlocked": true
+  },
+  "CharmOfFocus": {
+    "displayName": "Charme de Focus",
+    "unlocked": true
+  },
+  "PebbleOfWind": {
+    "displayName": "Galet du Vent",
+    "unlocked": true
+  },
+  "AshBomb": {
+    "displayName": "Bombe cendrée",
+    "unlocked": true
+  },
+  "HeavyRing": {
+    "displayName": "Anneau de lourdeur",
+    "unlocked": true
+  },
+  "WetStone": {
+    "displayName": "Pierre ponce",
+    "unlocked": true
+  },
+  "SteadyBand": {
+    "displayName": "Bandeau lesté",
+    "unlocked": true
+  },
+  "RingOfBlades": {
+    "displayName": "Anneau acéré",
+    "unlocked": true
+  },
+  "OakLeafTalisman": {
+    "displayName": "Talisman de Chêne",
+    "unlocked": true
+  }
+}

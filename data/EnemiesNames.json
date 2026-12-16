@@ -1,0 +1,86 @@
+{
+    "Common": {
+        "Prefixes": {
+            "Female": [
+                "La féroce",
+                "La sauvage",
+                "La redoutable",
+                "La sinistre",
+                "La vorace"
+            ],
+            "Male": [
+                "Le féroce",
+                "Le sauvage",
+                "Le redoutable",
+                "Le sinistre",
+                "Le vorace"
+            ]
+        },
+        "Suffixes": {
+            "Female": [
+                "maudite",
+                "immortelle",
+                "squelettique",
+                "nécromancienne",
+                "séduisante",
+                "envoûtante",
+                "tentatrice",
+                "dangereuse",
+                "globulante",
+                "collante",
+                "gélatineuse",
+                "baveuse",
+                "siffleuse",
+                "croqueuse",
+                "chasseuse",
+                "écorcheuse",
+                "voleuse",
+                "maline",
+                "crieuse",
+                "pilleuse",
+                "silencieuse",
+                "sombre",
+                "traqueuse",
+                "perfide"
+            ],
+            "Male": [
+                "maudit",
+                "immortel",
+                "squelettique",
+                "nécromancien",
+                "séduisant",
+                "envoûtant",
+                "tentateur",
+                "dangereux",
+                "globulant",
+                "collant",
+                "gélatineux",
+                "baveux",
+                "siffleur",
+                "croqueur",
+                "chasseur",
+                "écorcheur",
+                "voleur",
+                "malin",
+                "crieur",
+                "pilleur",
+                "silencieux",
+                "sombre",
+                "traqueur",
+                "perfide"
+            ]
+        }
+    },
+    "EnemiesByGender": {
+        "Male": [
+            "Slime",
+            "Wolf",
+            "Goblin",
+            "Assassin"
+        ],
+        "Female": [
+            "Lich",
+            "Succubus"
+        ]
+    }
+}

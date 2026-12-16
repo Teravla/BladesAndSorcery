@@ -1,0 +1,116 @@
+{
+    "Standard": {
+        "description": "Just you, nothing special. Truly breathtaking in your ability to be perfectly average.",
+        "stats": {
+            "baseHP": "+0",
+            "regenHPValue": "+0",
+            "damageMin": "+0",
+            "damageMax": "+0",
+            "accuracy": "+0",
+            "agility": "+0",
+            "speed": "+0",
+            "soak": "+0",
+            "dodge": "+0",
+            "hpMultiplier": "+0",
+            "damageMultiplier": "+0",
+            "regenChance": "+0",
+            "critChance": "+0",
+            "lifeDrain": "+0"
+        }
+    },
+    "Brave": {
+        "description": "Fearless and bold - also known as 'the first to die dramatically.' But sure, charge in heroically. We'll clap.",
+        "stats": {
+            "baseHP": "+5",
+            "regenHPValue": "+1",
+            "damageMin": "+0",
+            "damageMax": "+2",
+            "accuracy": "+0.05",
+            "agility": "+0",
+            "speed": "+0.1",
+            "soak": "+1",
+            "dodge": "-0.05",
+            "hpMultiplier": "+0",
+            "damageMultiplier": "+0.1",
+            "regenChance": "+0.05",
+            "critChance": "+0.05",
+            "lifeDrain": "+0"
+        }
+    },
+    "Cautious": {
+        "description": "Careful, calculated, and constantly planning... because heaven forbid anything unexpected happens to you.",
+        "stats": {
+            "baseHP": "+2",
+            "regenHPValue": "+2",
+            "damageMin": "-1",
+            "damageMax": "+0",
+            "accuracy": "+0.1",
+            "agility": "+0.05",
+            "speed": "-0.05",
+            "soak": "+2",
+            "dodge": "+0.1",
+            "hpMultiplier": "+0.05",
+            "damageMultiplier": "-0.05",
+            "regenChance": "+0.1",
+            "critChance": "-0.05",
+            "lifeDrain": "+0"
+        }
+    },
+    "Curious": {
+        "description": "Always exploring, always poking things you really shouldn't touch. One day your curiosity will discover your cause of death.",
+        "stats": {
+            "baseHP": "+0",
+            "regenHPValue": "+0",
+            "damageMin": "+0",
+            "damageMax": "+0",
+            "accuracy": "+0.05",
+            "agility": "+0.05",
+            "speed": "+0.05",
+            "soak": "+0",
+            "dodge": "+0.05",
+            "hpMultiplier": "+0",
+            "damageMultiplier": "+0",
+            "regenChance": "+0.05",
+            "critChance": "+0",
+            "lifeDrain": "+0"
+        }
+    },
+    "Greedy": {
+        "description": "Never satisfied, always wanting more. Relax—it's not like you can take your loot to the grave. Oh wait ...",
+        "stats": {
+            "baseHP": "-1",
+            "regenHPValue": "+0",
+            "damageMin": "+0",
+            "damageMax": "+1",
+            "accuracy": "+0",
+            "agility": "+0.05",
+            "speed": "+0.05",
+            "soak": "+0",
+            "dodge": "-0.05",
+            "hpMultiplier": "-0.05",
+            "damageMultiplier": "+0.05",
+            "regenChance": "+0",
+            "critChance": "+0.05",
+            "lifeDrain": "+0"
+        }
+    },
+    "Impulsive": {
+        "description": "You act first and think... well, never. A whirlwind of chaos wrapped in bad decisions. Fun at parties, though.",
+        "stats": {
+            "baseHP": "+0",
+            "regenHPValue": "+0",
+            "damageMin": "+1",
+            "damageMax": "+3",
+            "accuracy": "-0.05",
+            "agility": "+0.05",
+            "speed": "+0.15",
+            "soak": "+0",
+            "dodge": "-0.05",
+            "hpMultiplier": "+0",
+            "damageMultiplier": "+0.2",
+            "regenChance": "+0",
+            "critChance": "+0.1",
+            "lifeDrain": "+0.05"
+        }
+    }
+}
