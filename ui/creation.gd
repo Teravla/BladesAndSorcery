@@ -3,22 +3,9 @@ extends Control
 const Kit = preload("res://ui/kit.gd")
 const Items = preload("res://core/items.gd")
 const Actors = preload("res://core/actors.gd")
-const TRAIT_INFO := {
-	"Standard": "Les caractéristiques de la classe restent inchangées.",
-	"Brave": "Plus robuste et plus puissant, mais moins habile à esquiver.",
-	"Cautious": "Bonne défense et régénération accrue, au prix de la vitesse et de la force.",
-	"Curious": "Un peu plus de précision, d’agilité, d’esquive et de régénération.",
-	"Greedy": "Rapide et incisif, mais plus fragile et moins agile en défense.",
-	"Impulsive": "Plus de puissance, de vitesse et de vol de vie, moins de précision et d’esquive.",
-}
-const CLASS_INFO := {
-	"Warrior": "Encaisse les coups et étourdit ses adversaires.",
-	"Rogue": "Esquive les attaques et joue souvent en premier.",
-	"Sorcerer": "Inflige de lourds dégâts magiques et se régénère.",
-	"Alchemist": "Prépare une potion de soin par salle.",
-	"Archer": "Attaque à distance avec 20 % de dégâts supplémentaires.",
-	"Necromancer": "Réanime un ennemi vaincu comme allié pendant trois tours.",
-}
+const ModelLoader = preload("res://models/loader.gd")
+static var TRAIT_INFO: Dictionary = Kit.TRAIT_INFO
+static var CLASS_INFO: Dictionary = Kit.CLASS_INFO
 var app
 var u: Kit
 var kind := "Warrior"
@@ -60,13 +47,13 @@ func setup(root) -> void:
 		traits[key] = u.button(form, u.TRAITS[key], _choice_rect(traits.size(), 157), _select_trait.bind(key))
 	trait_hint = u.paragraph(form, "", Rect2(33, 263, 725, 64), 18, u.MUTED)
 	u.label(form, "Artefact de départ", Rect2(32, 330, 700, 46), 23, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	var options: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/StartingArtifactsConfig.json"))
+	var options: Dictionary = ModelLoader.load_directory("res://models/starting_artifacts")
 	for id in options:
-		if not options[id].unlocked:
+		if not options[id].get("unlocked", false):
 			continue
 		if artifact.is_empty():
 			artifact = id
-		var b := u.button(form, options[id].displayName, _choice_rect(artifacts.size(), 384), _select_artifact.bind(id))
+		var b := u.button(form, Items.item(id).name, _choice_rect(artifacts.size(), 384), _select_artifact.bind(id))
 		b.add_theme_font_size_override("font_size", u.font_size(18))
 		b.tooltip_text = Items.tooltip(id)
 		artifacts[id] = b
@@ -147,7 +134,7 @@ func _refresh() -> void:
 	artifact_hint.text = Items.item(artifact).description
 	u.clear(portrait)
 	var stats: Dictionary = app.game.preview(kind, personality, artifact, app.store.rules_for(app.store.creative_mode))
-	var image := u.picture(portrait, "res://assets/characters/%s.png" % Actors.portrait(kind), Rect2(40, 140, 426, 288))
+	var image := u.picture(portrait, "res://assets/characters/%s.png" % kind, Rect2(40, 140, 426, 288))
 	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if u.access.get("TextureFilter", "original") == "original" else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 	image.add_to_group("pixel_art")
 	u.paragraph(portrait, CLASS_INFO[kind], Rect2(30, 443, 446, 55), 18, u.IVORY, u.CENTER)

@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Necromancer</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Raises a defeated enemy as a temporary ally.</value>
+  </entry>
+  <entry key="ability_name">
+    <value type="string">Reanimate</value>
+  </entry>
+  <entry key="ability_description">
+    <value type="string">Raise the last defeated enemy for three turns.</value>
+  </entry>
+</object>

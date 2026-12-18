@@ -16,17 +16,17 @@ Avant la première aventure, un tutoriel facultatif permet de s’entraîner au 
 
 Lancer **Nouvelle aventure**, saisir un nom, choisir une classe, une personnalité et un artefact. Les statistiques à gauche tiennent compte de ces choix. Les ennemis les plus rapides peuvent attaquer dès l’entrée dans une salle. La vitesse décide de l’initiative et l’agilité peut donner un tour supplémentaire.
 
-| Commande | Effet |
-| --- | --- |
-| Clic sur un ennemi ou touches 1 à 3 | Attaquer la cible numérotée |
-| Survol d’un combattant | Voir ses dégâts, ses faiblesses et ses résistances |
-| Clic sur le héros ou I | Ouvrir le sac, l’équipement et les statistiques |
-| P | Utiliser la capacité de l’Alchimiste ou du Nécromancien |
-| Clic ou glisser-déposer | Équiper, remplacer ou retirer un objet |
-| J ou F1 | Consulter le journal ou l’aide |
-| Entrée après un combat | Avancer ou terminer le donjon |
-| Échap | Fermer la fenêtre active, revenir au menu ou mettre en pause |
-| F11 | Basculer le plein écran |
+| Commande                            | Effet                                                        |
+| ----------------------------------- | ------------------------------------------------------------ |
+| Clic sur un ennemi ou touches 1 à 3 | Attaquer la cible numérotée                                  |
+| Survol d’un combattant              | Voir ses dégâts, ses faiblesses et ses résistances           |
+| Clic sur le héros ou I              | Ouvrir le sac, l’équipement et les statistiques              |
+| P                                   | Utiliser la capacité de l’Alchimiste ou du Nécromancien      |
+| Clic ou glisser-déposer             | Équiper, remplacer ou retirer un objet                       |
+| J ou F1                             | Consulter le journal ou l’aide                               |
+| Entrée après un combat              | Avancer ou terminer le donjon                                |
+| Échap                               | Fermer la fenêtre active, revenir au menu ou mettre en pause |
+| F11                                 | Basculer le plein écran                                      |
 
 Dans le sac, **À équiper** est sélectionné par défaut ; le dernier filtre et le dernier tri sont conservés pendant la session. Le tri par rareté utilise la valeur de l’objet comme indicateur, sans changer ses chances d’apparition. Survolez un objet pour comparer ses bonus à ceux des emplacements compatibles : les écarts verts sont favorables, les rouges défavorables. Les armes et les artefacts peuvent aussi être échangés ou déplacés directement entre leurs emplacements.
 
@@ -101,18 +101,27 @@ Le jeu comprend six classes, six personnalités, neuf artefacts initiaux, sept d
 
 ## Développement
 
-| Chemin | Contenu |
-| --- | --- |
-| `main.tscn`, `main.gd` | Navigation, profils, sons et fenêtres superposées |
-| `ui/` | Scènes Godot du menu, de la création, des aventures et du combat, contrôles et thème |
-| `core/actors.gd`, `core/adventure.gd` | Personnages, génération de salles, règles et tours de combat |
-| `core/items.gd`, `data/` | Catalogue, effets, équipement et paramètres des personnages |
-| `core/store.gd` | Fichiers locaux versionnés et statistiques |
-| `core/coop.gd`, `network/` | Combat coopératif, serveur, comptes et transport multijoueur |
-| `assets/` | Illustrations, audio, icônes et polices |
-| `tests/` | Tests exécutables par Godot, avec données isolées dans `.godot/` |
+| Chemin                                | Contenu                                                                              |
+| ------------------------------------- | ------------------------------------------------------------------------------------ |
+| `main.tscn`, `main.gd`                | Navigation, profils, sons et fenêtres superposées                                    |
+| `ui/`                                 | Scènes Godot du menu, de la création, des aventures et du combat, contrôles et thème |
+| `core/actors.gd`, `core/adventure.gd` | Personnages, génération de salles, règles et tours de combat                         |
+| `core/items.gd`, `models/`            | Modèles XML des personnages, ennemis, objets, effets et paramètres                   |
+| `core/store.gd`                       | Fichiers locaux versionnés et statistiques                                           |
+| `core/coop.gd`, `network/`            | Combat coopératif, serveur, comptes et transport multijoueur                         |
+| `assets/`                             | Illustrations, audio, icônes et polices                                              |
+| `tests/`                              | Tests exécutables par Godot, avec données isolées dans `.godot/`                     |
 
 ### Vérifier et exporter
+
+Les modèles de `models/` sont associés à des schémas XSD 1.1 dans `models/schema/`. Pour vérifier les documents, les assertions et les affectations conditionnelles de type, installer le paquet Python `xmlschema` puis exécuter :
+
+```sh
+python3 -m pip install 'xmlschema>=3,<5'
+python3 -m unittest discover -s tests -p test_model_schemas.py
+```
+
+Un validateur limité à XSD 1.0, tel que `xmllint`, ne vérifie pas ces règles. Godot charge les XML sans validation XSD à l'exécution ; cette vérification est destinée au développement.
 
 Depuis la racine du projet, en PowerShell, exécuter `.\Verifier.ps1` pour importer les ressources et lancer les huit suites. Ajouter `-Export` pour reconstruire l’exécutable Windows avec l’emblème du jeu comme icône. Le script accepte `-Godot <chemin>` pour cibler un autre binaire Godot standard. L’export nécessite les modèles correspondant à la version de l’éditeur.
 

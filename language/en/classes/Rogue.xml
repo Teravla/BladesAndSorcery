@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Rogue</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Dodges attacks and often acts first.</value>
+  </entry>
+</object>

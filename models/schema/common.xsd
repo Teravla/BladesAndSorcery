@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:vc="http://www.w3.org/2007/XMLSchema-versioning" vc:minVersion="1.1" version="1.1">
+
+    <xs:simpleType name="ProbabilityType">
+        <xs:restriction base="xs:decimal">
+            <xs:minInclusive value="0"/>
+            <xs:maxInclusive value="1"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="SignedProbabilityType">
+        <xs:restriction base="xs:decimal">
+            <xs:minInclusive value="-1"/>
+            <xs:maxInclusive value="1"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="NonNegativeDecimalType">
+        <xs:restriction base="xs:decimal">
+            <xs:minInclusive value="0"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:complexType name="StatsType">
+        <xs:all>
+
+            <!-- Integer statistics -->
+
+            <xs:element name="MaxHP" type="xs:positiveInteger" minOccurs="0"/>
+            <xs:element name="RegenValue" type="xs:integer" minOccurs="0"/>
+            <xs:element name="DamageMin" type="xs:nonNegativeInteger" minOccurs="0"/>
+            <xs:element name="DamageMax" type="xs:nonNegativeInteger" minOccurs="0"/>
+            <xs:element name="Soak" type="xs:integer" minOccurs="0"/>
+            <xs:element name="Score" type="xs:nonNegativeInteger" minOccurs="0"/>
+
+            <!-- Decimal statistics -->
+
+            <xs:element name="Accuracy" type="xs:decimal" minOccurs="0"/>
+            <xs:element name="Agility" type="xs:decimal" minOccurs="0"/>
+            <xs:element name="Speed" type="xs:decimal" minOccurs="0"/>
+            <xs:element name="Dodge" type="SignedProbabilityType" minOccurs="0"/>
+            <xs:element name="Stun" type="SignedProbabilityType" minOccurs="0"/>
+            <xs:element name="RegenChance" type="SignedProbabilityType" minOccurs="0"/>
+            <xs:element name="CritChance" type="SignedProbabilityType" minOccurs="0"/>
+            <xs:element name="LifeDrain" type="SignedProbabilityType" minOccurs="0"/>
+
+        </xs:all>
+
+        <xs:assert test="
+            if (exists(DamageMin) and exists(DamageMax))
+            then DamageMax ge DamageMin
+            else true()
+        "/>
+
+        <xs:assert test="
+            if (exists(RegenValue) and exists(MaxHP))
+            then RegenValue le MaxHP
+            else true()
+        "/>
+
+    </xs:complexType>
+
+    <xs:complexType name="EffectsType">
+        <xs:all>
+            <xs:element name="MaxHP" type="xs:integer" minOccurs="0"/>
+            <xs:element name="RegenValue" type="xs:integer" minOccurs="0"/>
+            <xs:element name="DamageMin" type="xs:integer" minOccurs="0"/>
+            <xs:element name="DamageMax" type="xs:integer" minOccurs="0"/>
+            <xs:element name="Soak" type="xs:integer" minOccurs="0"/>
+            <xs:element name="Score" type="xs:integer" minOccurs="0"/>
+            <xs:element name="Accuracy" type="xs:decimal" minOccurs="0"/>
+            <xs:element name="Agility" type="xs:decimal" minOccurs="0"/>
+            <xs:element name="Speed" type="xs:decimal" minOccurs="0"/>
+            <xs:element name="Dodge" type="SignedProbabilityType" minOccurs="0"/>
+            <xs:element name="Stun" type="SignedProbabilityType" minOccurs="0"/>
+            <xs:element name="RegenChance" type="SignedProbabilityType" minOccurs="0"/>
+            <xs:element name="CritChance" type="SignedProbabilityType" minOccurs="0"/>
+            <xs:element name="LifeDrain" type="SignedProbabilityType" minOccurs="0"/>
+            <xs:element name="HPMultiplier" type="xs:decimal" minOccurs="0"/>
+            <xs:element name="DamageMultiplier" type="xs:decimal" minOccurs="0"/>
+        </xs:all>
+    </xs:complexType>
+
+    <xs:complexType name="ModifiersType">
+        <xs:sequence>
+            <xs:element name="Modifier" minOccurs="1" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:attribute name="damageType" type="xs:token" use="required"/>
+                    <xs:attribute name="value" type="xs:decimal" use="required"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:assert test="count(Modifier) eq count(distinct-values(Modifier/@damageType))"/>
+    </xs:complexType>
+
+    <xs:complexType name="ConditionGroupType">
+        <xs:choice minOccurs="1" maxOccurs="unbounded">
+            <xs:element name="Condition" type="xs:string"/>
+            <xs:element name="All" type="ConditionGroupType"/>
+            <xs:element name="Any" type="ConditionGroupType"/>
+        </xs:choice>
+    </xs:complexType>
+
+</xs:schema>

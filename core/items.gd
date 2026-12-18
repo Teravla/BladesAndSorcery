@@ -2,44 +2,24 @@ extends RefCounted
 ## Les sauvegardes ne stockent que les identifiants du catalogue. Chaque
 ## occurrence d'un identifiant dans le sac représente un exemplaire.
 
-const SLOTS := {
-	"MainWeapon": "Arme principale",
-	"SideWeapon": "Arme secondaire",
-	"Armor": "Armure",
-	"Apparel": "Tenue",
-	"Artifact1": "Artefact I",
-	"Artifact2": "Artefact II",
-	"Artifact3": "Artefact III",
-}
-const COMPATIBLE := {
-	"Weapon": ["MainWeapon", "SideWeapon"],
-	"Armor": ["Armor"],
-	"Apparel": ["Apparel"],
-	"Artifact": ["Artifact1", "Artifact2", "Artifact3"],
-	"Treasure": [],
-}
-const STARTING_WEAPONS := {
-	"Warrior": "CrackedClub", "Rogue": "RustyDagger", "Sorcerer": "ApprenticeStaff",
-	"Alchemist": "ApprenticeStaff", "Archer": "HunterBow", "Necromancer": "ApprenticeStaff",
-}
-const TYPES := {
-	"Weapon": "Arme", "Armor": "Armure", "Apparel": "Tenue",
-	"Artifact": "Artefact", "Treasure": "Trésor",
-}
-const DAMAGE := {
-	"Standard": "neutres", "Blunt": "contondants", "Cut": "tranchants",
-	"Magical": "magiques", "Toxic": "toxiques", "Dark": "obscurs",
-	"Light": "lumineux", "Elemental": "élémentaires",
-}
-const FLAT_STATS := ["max_hp", "damage_min", "damage_max", "soak", "regen_value"]
-const LABELS := {
-	"max_hp": "PV max", "damage_min": "dégâts min.", "damage_max": "dégâts max.",
-	"soak": "absorption", "regen_value": "PV régénérés", "regen_chance": "régénération",
-	"life_drain": "vol de vie", "accuracy": "précision", "dodge": "esquive",
-	"speed": "vitesse", "stun": "étourdissement", "agility": "agilité", "crit_chance": "critique",
-}
+const ModelLoader = preload("res://models/loader.gd")
+const Actors = preload("res://core/actors.gd")
+static var _catalogue: Dictionary = ModelLoader.load_items("res://models/items.xml")
+static var _localized_items: Dictionary = ModelLoader.load_directory("res://language/en/items")
+static var COMPATIBLE: Dictionary = ModelLoader.load_xml("res://models/slot_compatibility.xml")
+static var SLOTS: Dictionary = _language_names("slots")
+static var TYPES: Dictionary = _language_names("item_types")
+static var DAMAGE: Dictionary = _language_names("damage_types")
+static var LABELS: Dictionary = _language_names("stats")
+static var FLAT_STATS: Array = ModelLoader.load_xml("res://models/flat_stats.xml").keys()
 
-static var _catalogue: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/items.json"))
+
+static func _language_names(category: String) -> Dictionary:
+	var entries := ModelLoader.load_directory("res://language/en/" + category)
+	var names := {}
+	for id in entries:
+		names[id] = entries[id].get("name", id)
+	return names
 
 
 static func has_item(id: String) -> bool:
@@ -47,12 +27,7 @@ static func has_item(id: String) -> bool:
 
 
 static func class_slots(kind: String) -> Array:
-	match kind:
-		"Warrior", "Rogue":
-			return ["MainWeapon", "SideWeapon", "Armor", "Apparel", "Artifact1", "Artifact2"]
-		"Sorcerer", "Alchemist", "Archer", "Necromancer":
-			return ["MainWeapon", "Armor", "Apparel", "Artifact1", "Artifact2", "Artifact3"]
-	return []
+	return Actors.HEROES.get(kind, {}).get("slots", []).duplicate()
 
 
 static func slots_for(id: String, kind := "") -> Array:
@@ -68,6 +43,7 @@ static func item(id: String) -> Dictionary:
 	if not has_item(id):
 		return {"name": "Objet inconnu", "slot": "", "description": "", "value": 0, "type": ""}
 	var data: Dictionary = _catalogue[id].duplicate(true)
+	data.merge(_localized_items.get(id, {}), true)
 	var slots := slots_for(id)
 	data.slot = "" if slots.is_empty() else slots[0]
 	data.value = int(data.value)
@@ -78,7 +54,7 @@ static func item(id: String) -> Dictionary:
 static func _effects_text(data: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
 	if data.type == "Treasure":
-		lines.append("+%d points à la collecte" % data.value)
+		lines.append("+%d points when collected" % data.value)
 	for key in data.get("effects", {}):
 		var amount: float = data.effects[key]
 		if is_zero_approx(amount):
@@ -91,7 +67,7 @@ static func _effects_text(data: Dictionary) -> PackedStringArray:
 		var amount := roundi(data.modifiers[kind] * 100)
 		lines.append("%+d %% dégâts %s reçus" % [amount, DAMAGE[kind]])
 	if lines.is_empty():
-		lines.append("Aucun bonus")
+		lines.append("No bonus")
 	return lines
 
 
@@ -99,15 +75,16 @@ static func tooltip(id: String) -> String:
 	var data := item(id)
 	if not has_item(id):
 		return data.name
-	var lines := PackedStringArray([data.name, "%s  ·  Valeur %d" % [TYPES[data.type], data.value]])
+	var lines := PackedStringArray([data.name, "%s  ·  Value %d" % [TYPES[data.type], data.value]])
 	if data.type == "Weapon":
-		lines.append("En main principale, dégâts %s" % DAMAGE[data.damage_type])
+		lines.append("Main hand damage: %s" % DAMAGE[data.damage_type])
 	lines.append_array(_effects_text(data))
 	return "\n".join(lines)
 
 
 static func starting_equipment(kind: String, artifact: String) -> Dictionary:
-	var gear := {"MainWeapon": STARTING_WEAPONS[kind], "Apparel": "RaggedCloth"}
+	var hero: Dictionary = Actors.HEROES[kind]
+	var gear := {"MainWeapon": hero.starting_weapon, "Apparel": hero.starting_apparel}
 	if "Artifact1" in slots_for(artifact):
 		gear["Artifact1"] = artifact
 	return gear

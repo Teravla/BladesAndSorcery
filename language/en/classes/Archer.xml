@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Archer</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Deals 20% more damage with ranged attacks.</value>
+  </entry>
+  <entry key="ability_name">
+    <value type="string">Ranged mastery</value>
+  </entry>
+  <entry key="ability_description">
+    <value type="string">Deal 20% more damage with ranged attacks.</value>
+  </entry>
+</object>

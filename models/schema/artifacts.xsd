@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:vc="http://www.w3.org/2007/XMLSchema-versioning" vc:minVersion="1.1" version="1.1">
+    <xs:element name="Artifacts">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="Artifact" maxOccurs="unbounded">
+                    <xs:complexType>
+                        <xs:attribute name="ref" type="xs:NCName" use="required"/>
+                        <xs:attribute name="displayName" type="xs:token" use="required"/>
+                        <xs:assert test="string-length(@displayName) gt 0"/>
+                    </xs:complexType>
+                </xs:element>
+            </xs:sequence>
+        </xs:complexType>
+        <xs:unique name="artifactRef">
+            <xs:selector xpath="Artifact"/>
+            <xs:field xpath="@ref"/>
+        </xs:unique>
+    </xs:element>
+</xs:schema>

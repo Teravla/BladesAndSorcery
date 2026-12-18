@@ -12,14 +12,24 @@ const CENTER := HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
 const TITLE := preload("res://assets/fonts/Cinzel.ttf")
 const TEXT := preload("res://assets/fonts/Lato.ttf")
-const CLASS_NAMES := {
-	"Warrior": "Guerrier", "Rogue": "Voleur", "Sorcerer": "Sorcière",
-	"Alchemist": "Alchimiste", "Archer": "Archer", "Necromancer": "Nécromancien",
-}
-const TRAITS := {
-	"Standard": "Équilibré", "Brave": "Brave", "Cautious": "Prudent",
-	"Curious": "Curieux", "Greedy": "Avide", "Impulsive": "Impulsif",
-}
+const ModelLoader = preload("res://models/loader.gd")
+static var CLASS_LANGUAGE: Dictionary = ModelLoader.load_directory("res://language/en/classes")
+static var TRAIT_LANGUAGE: Dictionary = ModelLoader.load_directory("res://language/en/personalities")
+static var CLASS_NAMES: Dictionary = _language_names(CLASS_LANGUAGE)
+static var TRAITS: Dictionary = _language_names(TRAIT_LANGUAGE)
+static var CLASS_INFO: Dictionary = _language_field(CLASS_LANGUAGE, "description")
+static var TRAIT_INFO: Dictionary = _language_field(TRAIT_LANGUAGE, "description")
+
+
+static func _language_names(entries: Dictionary) -> Dictionary:
+	return _language_field(entries, "name")
+
+
+static func _language_field(entries: Dictionary, field: String) -> Dictionary:
+	var values := {}
+	for id in entries:
+		values[id] = entries[id].get(field, id)
+	return values
 
 var theme: Theme
 var access: Dictionary

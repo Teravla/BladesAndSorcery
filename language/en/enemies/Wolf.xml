@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="label">
+    <value type="string">wolf</value>
+  </entry>
+  <entry key="prefixes">
+    <array>
+      <item>
+        <value type="string">Fierce</value>
+      </item>
+      <item>
+        <value type="string">Savage</value>
+      </item>
+      <item>
+        <value type="string">Fearsome</value>
+      </item>
+      <item>
+        <value type="string">Sinister</value>
+      </item>
+      <item>
+        <value type="string">Ravenous</value>
+      </item>
+    </array>
+  </entry>
+  <entry key="suffixes">
+    <array>
+      <item>
+        <value type="string">of Ash</value>
+      </item>
+      <item>
+        <value type="string">of the Deep</value>
+      </item>
+      <item>
+        <value type="string">of Ruin</value>
+      </item>
+      <item>
+        <value type="string">of Night</value>
+      </item>
+      <item>
+        <value type="string">of the Void</value>
+      </item>
+    </array>
+  </entry>
+  <entry key="gender">
+    <value type="string">Male</value>
+  </entry>
+</object>

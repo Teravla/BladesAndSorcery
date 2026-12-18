@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Artifacts xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/artifacts.xsd">
+
+    <Artifact ref="RingOfVigor" displayName="Anneau de Vigueur"/>
+    <Artifact ref="CharmOfFocus" displayName="Charme de Focus"/>
+    <Artifact ref="PebbleOfWind" displayName="Galet du Vent"/>
+    <Artifact ref="AshBomb" displayName="Bombe cendrée"/>
+    <Artifact ref="HeavyRing" displayName="Anneau de lourdeur"/>
+    <Artifact ref="WetStone" displayName="Pierre ponce"/>
+    <Artifact ref="SteadyBand" displayName="Bandeau lesté"/>
+    <Artifact ref="RingOfBlades" displayName="Anneau acéré"/>
+    <Artifact ref="OakLeafTalisman" displayName="Talisman de Chêne"/>
+
+</Artifacts>

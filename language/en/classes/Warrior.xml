@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Warrior</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Absorbs hits and stuns opponents.</value>
+  </entry>
+</object>

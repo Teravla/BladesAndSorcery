@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Greedy</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Quick and incisive, but less durable.</value>
+  </entry>
+</object>

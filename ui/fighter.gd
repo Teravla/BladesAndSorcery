@@ -32,7 +32,7 @@ func setup(kit: Kit, actor: Dictionary, index: int, options: Dictionary, count: 
 		shadow.draw_set_transform(Vector2(middle, 350), 0.0, Vector2(1, 0.18))
 		shadow.draw_circle(Vector2.ZERO, art_size * 0.37, Color("00000091"), true, -1.0, true)
 	)
-	sprite = u.picture(self, "res://assets/characters/%s.png" % Actors.portrait(actor.kind),
+	sprite = u.picture(self, "res://assets/characters/%s.png" % actor.kind,
 		Rect2(middle - art_size * 0.5, 358 - art_size, art_size, art_size))
 	sprite.add_to_group("pixel_art")
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if u.access.get("TextureFilter", "original") == "original" else CanvasItem.TEXTURE_FILTER_PARENT_NODE

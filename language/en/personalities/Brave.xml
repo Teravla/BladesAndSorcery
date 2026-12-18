@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Brave</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Fearless and bold, with stronger attacks and resilience.</value>
+  </entry>
+</object>

@@ -36,7 +36,7 @@ func setup(root) -> void:
 func _row(rows: VBoxContainer, game: Dictionary) -> void:
 	var row := u.panel(rows, Rect2(), "inset")
 	row.custom_minimum_size = Vector2(1150, 146)
-	u.picture(row, "res://assets/characters/%s.png" % Actors.portrait(game.hero.kind), Rect2(12, 12, 122, 122))
+	u.picture(row, "res://assets/characters/%s.png" % game.hero.kind, Rect2(12, 12, 122, 122))
 	var name_label := u.label(row, game.hero.name, Rect2(156, 11, 360, 43), 25, u.GOLD)
 	name_label.tooltip_text = game.hero.name
 	name_label.mouse_filter = MOUSE_FILTER_PASS

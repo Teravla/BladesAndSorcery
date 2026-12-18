@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Cautious</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Careful and defensive, with improved accuracy and regeneration.</value>
+  </entry>
+</object>

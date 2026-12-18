@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Sorcerer</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Deals heavy magical damage and regenerates health.</value>
+  </entry>
+</object>

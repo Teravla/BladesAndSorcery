@@ -4,9 +4,11 @@ extends RefCounted
 const Adventure = preload("res://core/adventure.gd")
 const Actors = preload("res://core/actors.gd")
 const Items = preload("res://core/items.gd")
+const ModelLoader = preload("res://models/loader.gd")
 const VERSION := 1
 const SAVE_FOLDERS := ["player", "user1", "user2", "admin"]
-const ENEMIES := ["Assassin", "Goblin", "Lich", "Slime", "Succubus", "Wolf"]
+static var ENEMIES: Array = Actors.ENEMIES.keys()
+static var UNLOCK_ORDER: Dictionary = ModelLoader.load_xml("res://models/unlock_order.xml")
 const FONT_SIZES := {"small": "Petite", "medium": "Normale", "large": "Grande", "xl": "Très grande"}
 const FONTS := {"rpg-font": "Originale", "serif": "Avec empattements", "sans-serif": "Sans empattements"}
 const RESOLUTIONS := {
@@ -14,12 +16,6 @@ const RESOLUTIONS := {
 	"1440x900": "1440 × 900", "1920x1080": "1920 × 1080", "3440x1440": "3440 × 1440",
 }
 const TEXTURE_FILTERS := {"original": "Originale", "nearest": "Nette (pixels)", "linear": "Lissée"}
-const UNLOCK_ORDER := {
-	"kind": ["Warrior", "Rogue", "Sorcerer", "Alchemist", "Archer", "Necromancer"],
-	"personality": ["Standard", "Brave", "Cautious", "Curious", "Greedy", "Impulsive"],
-	"artifact": ["RingOfVigor", "CharmOfFocus", "PebbleOfWind", "AshBomb", "HeavyRing",
-		"WetStone", "SteadyBand", "RingOfBlades", "OakLeafTalisman"],
-}
 const ACCESS := {
 	"MasterVolume": 100, "MusicVolume": 100, "SfxVolume": 100,
 	"FontSize": "medium", "FontFamily": "rpg-font", "HighContrast": false,
@@ -27,7 +23,7 @@ const ACCESS := {
 	"Fullscreen": false, "DisableAnimations": false, "Resolution": "1152x720",
 	"TextureFilter": "original", "VisualEffects": true,
 }
-const GAMEPLAY := {
+static var GAMEPLAY: Dictionary = {
 	"SaveCharacterStatsAfterFightIfHeroAttack": true,
 	"SaveCharacterStatsAfterFightIfEnemyAttack": true,
 	"EnableRoomScaling": true, "EnableExtraTurns": true,

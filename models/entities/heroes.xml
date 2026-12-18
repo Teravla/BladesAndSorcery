@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Heroes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/heroes.xsd">
+
+    <!-- ============================== -->
+    <!--        EQUIPMENT PROFILES      -->
+    <!-- ============================== -->
+
+    <EquipmentProfiles>
+
+        <EquipmentProfile id="SINGLE_WEAPON">
+            <Slot ref="MainWeapon"/>
+            <Slot ref="Armor"/>
+            <Slot ref="Apparel"/>
+            <Slot ref="Artifact1"/>
+            <Slot ref="Artifact2"/>
+            <Slot ref="Artifact3"/>
+        </EquipmentProfile>
+
+        <EquipmentProfile id="DUAL_WEAPON">
+            <Slot ref="MainWeapon"/>
+            <Slot ref="SideWeapon"/>
+            <Slot ref="Armor"/>
+            <Slot ref="Apparel"/>
+            <Slot ref="Artifact1"/>
+            <Slot ref="Artifact2"/>
+        </EquipmentProfile>
+
+        <EquipmentProfile id="NO_WEAPON">
+            <Slot ref="MainHand"/>
+            <Slot ref="SecondaryHand"/>
+            <Slot ref="Armor"/>
+            <Slot ref="Apparel"/>
+            <Slot ref="Artifact1"/>
+            <Slot ref="Artifact2"/>
+        </EquipmentProfile>
+
+    </EquipmentProfiles>
+
+    <!-- ============================== -->
+    <!--            ALCHEMIST           -->
+    <!-- ============================== -->
+
+    <Hero id="ALCHEMIST" damageType="Magical" equipmentProfile="NO_WEAPON">
+
+        <Stats>
+            <MaxHP>95</MaxHP>
+            <DamageMin>10</DamageMin>
+            <DamageMax>15</DamageMax>
+            <RegenValue>7</RegenValue>
+            <RegenChance>0.25</RegenChance>
+            <Accuracy>0.9</Accuracy>
+            <Agility>0.15</Agility>
+            <Speed>0.45</Speed>
+            <Soak>1</Soak>
+            <Dodge>0.1</Dodge>
+            <Stun>0.1</Stun>
+            <CritChance>0.08</CritChance>
+        </Stats>
+
+        <Modifiers>
+            <Modifier damageType="Toxic" value="0.7"/>
+            <Modifier damageType="Blunt" value="1.2"/>
+        </Modifiers>
+
+        <StartingEquipment>
+            <Item ref="ApprenticeStaff" slot="MainWeapon"/>
+        </StartingEquipment>
+
+        <Abilities>
+            <Ability ref="healing_potion" power="0.25" uses="1"/>
+        </Abilities>
+
+        <UnlockConditions>
+            <All>
+                <Condition> Avoir terminé un dungeon
+                </Condition>
+            </All>
+        </UnlockConditions>
+
+    </Hero>
+
+    <!-- ============================== -->
+    <!--             HUNTER             -->
+    <!-- ============================== -->
+
+    <Hero id="HUNTER" damageType="Standard" equipmentProfile="SINGLE_WEAPON">
+
+        <Stats>
+            <MaxHP>85</MaxHP>
+            <DamageMin>12</DamageMin>
+            <DamageMax>17</DamageMax>
+            <RegenValue>5</RegenValue>
+            <RegenChance>0.15</RegenChance>
+            <Accuracy>1.05</Accuracy>
+            <Agility>0.2</Agility>
+            <Speed>0.6</Speed>
+            <Soak>0</Soak>
+            <Dodge>0.15</Dodge>
+            <Stun>0.08</Stun>
+            <CritChance>0.15</CritChance>
+        </Stats>
+
+        <Modifiers>
+            <Modifier damageType="Cut" value="0.8"/>
+            <Modifier damageType="Blunt" value="1.3"/>
+        </Modifiers>
+
+        <StartingEquipment>
+            <Item ref="HunterBow" slot="MainWeapon"/>
+        </StartingEquipment>
+
+        <Abilities>
+            <Ability ref="ranged_mastery" power="1.2"/>
+        </Abilities>
+
+        <UnlockConditions>
+            <All>
+                <Condition> sum($player/Statistics/Kills/Enemy[@ref='WOLF']/@count) ge 150
+                </Condition>
+            </All>
+        </UnlockConditions>
+
+    </Hero>
+
+    <!-- ============================== -->
+    <!--           NECROMANCER          -->
+    <!-- ============================== -->
+    <Hero id="NECROMANCER" damageType="Dark" equipmentProfile="SINGLE_WEAPON">
+    </Hero>
+    <Hero id="NECROMANCER" damageType="Dark" equipmentProfile="SINGLE_WEAPON">
+
+        <Stats>
+            <MaxHP>80</MaxHP>
+            <DamageMin>11</DamageMin>
+            <DamageMax>16</DamageMax>
+            <RegenValue>6</RegenValue>
+            <RegenChance>0.2</RegenChance>
+            <Accuracy>0.9</Accuracy>
+            <Agility>0.15</Agility>
+            <Speed>0.45</Speed>
+            <Soak>0</Soak>
+            <Dodge>0.08</Dodge>
+            <Stun>0.1</Stun>
+            <CritChance>0.1</CritChance>
+        </Stats>
+
+        <Modifiers>
+            <Modifier damageType="Dark" value="0.7"/>
+            <Modifier damageType="Light" value="1.4"/>
+        </Modifiers>
+
+        <StartingEquipment>
+            <Item ref="ApprenticeStaff" slot="MainWeapon"/>
+        </StartingEquipment>
+
+        <Abilities>
+            <Ability ref="reanimate" duration="3"/>
+        </Abilities>
+
+        <UnlockConditions>
+            <All>
+                <Condition> sum($player/Statistics/Kills/Enemy[@ref='ASSASSIN']/@count) ge 100
+                </Condition>
+                <Condition> sum($player/Statistics/Kills/Enemy[@ref='GOBLIN']/@count) ge 100
+                </Condition>
+                <Condition> sum($player/Statistics/Kills/Enemy[@ref='LICH']/@count) ge 100
+                </Condition>
+                <Condition> sum($player/Statistics/Kills/Enemy[@ref='SLIME']/@count) ge 100
+                </Condition>
+                <Condition> sum($player/Statistics/Kills/Enemy[@ref='SUCCUBUS']/@count) ge 100
+                </Condition>
+                <Condition> sum($player/Statistics/Kills/Enemy[@ref='WOLF']/@count) ge 100
+                </Condition>
+
+            </All>
+        </UnlockConditions>
+
+    </Hero>
+
+    <!-- ============================== -->
+    <!--              ROGUE             -->
+    <!-- ============================== -->
+
+    <Hero id="ROGUE" damageType="Cut" equipmentProfile="DUAL_WEAPON">
+
+        <Stats>
+            <MaxHP>90</MaxHP>
+            <DamageMin>11</DamageMin>
+            <DamageMax>16</DamageMax>
+            <RegenValue>6</RegenValue>
+            <RegenChance>0.2</RegenChance>
+            <Accuracy>1.05</Accuracy>
+            <Agility>0.25</Agility>
+            <Speed>0.6</Speed>
+            <Soak>1</Soak>
+            <Dodge>0.2</Dodge>
+            <Stun>0.15</Stun>
+            <CritChance>0.1</CritChance>
+        </Stats>
+
+        <Modifiers>
+            <Modifier damageType="Blunt" value="1.3"/>
+            <Modifier damageType="Cut" value="0.7"/>
+        </Modifiers>
+
+        <StartingEquipment>
+            <Item ref="RustyDagger" slot="MainWeapon"/>
+        </StartingEquipment>
+
+        <UnlockConditions>
+            <All>
+                <Condition>
+            $player/Statistics/@completedDungeons ge 10
+                </Condition>
+
+                <Any>
+                    <Condition> sum($player/Statistics/Kills/Enemy[@ref='WOLF']/@count) ge 50
+                    </Condition>
+                    <Condition> sum($player/Statistics/Kills/Enemy[@ref='ASSASSIN']/@count) ge 50
+                    </Condition>
+                </Any>
+            </All>
+        </UnlockConditions>
+
+    </Hero>
+
+    <!-- ============================== -->
+    <!--              MAGE              -->
+    <!-- ============================== -->
+
+    <Hero id="MAGE" damageType="Magical" equipmentProfile="SINGLE_WEAPON">
+
+        <Stats>
+            <MaxHP>75</MaxHP>
+            <DamageMin>14</DamageMin>
+            <DamageMax>18</DamageMax>
+            <RegenValue>10</RegenValue>
+            <RegenChance>0.35</RegenChance>
+            <Accuracy>0.95</Accuracy>
+            <Agility>0.15</Agility>
+            <Speed>0.55</Speed>
+            <Soak>0</Soak>
+            <Dodge>0.1</Dodge>
+            <Stun>0.15</Stun>
+            <CritChance>0.1</CritChance>
+        </Stats>
+
+        <Modifiers>
+            <Modifier damageType="Cut" value="1.3"/>
+            <Modifier damageType="Magical" value="0.7"/>
+        </Modifiers>
+
+        <StartingEquipment>
+            <Item ref="ApprenticeStaff" slot="MainWeapon"/>
+        </StartingEquipment>
+
+        <UnlockConditions>
+            <Condition> sum($player/Statistics/Kills/Enemy[@ref='LICH']/@count) ge 50
+            </Condition>
+        </UnlockConditions>
+
+    </Hero>
+
+    <!-- ============================== -->
+    <!--             WARRIOR            -->
+    <!-- ============================== -->
+
+    <Hero id="WARRIOR" damageType="Blunt" equipmentProfile="DUAL_WEAPON" unlockedByDefault="true">
+
+        <Stats>
+            <MaxHP>115</MaxHP>
+            <DamageMin>12</DamageMin>
+            <DamageMax>16</DamageMax>
+            <RegenValue>8</RegenValue>
+            <RegenChance>0.2</RegenChance>
+            <Accuracy>0.9</Accuracy>
+            <Agility>0.2</Agility>
+            <Speed>0.45</Speed>
+            <Soak>3</Soak>
+            <Dodge>0.05</Dodge>
+            <Stun>0.25</Stun>
+            <CritChance>0.1</CritChance>
+        </Stats>
+
+        <Modifiers>
+            <Modifier damageType="Magical" value="1.3"/>
+            <Modifier damageType="Blunt" value="0.7"/>
+        </Modifiers>
+
+        <StartingEquipment>
+            <Item ref="CrackedClub" slot="MainWeapon"/>
+        </StartingEquipment>
+
+        <UnlockConditions>
+            <Condition></Condition>
+        </UnlockConditions>
+
+    </Hero>
+
+</Heroes>

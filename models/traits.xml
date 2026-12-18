@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Traits xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="schema/traits.xsd">
+
+    <Trait id="Standard">
+        <Description>Just you, nothing special. Truly breathtaking in your ability to be perfectly average.</Description>
+    </Trait>
+
+    <Trait id="Brave">
+        <Description>Fearless and bold - also known as 'the first to die dramatically.' But sure, charge in heroically. We'll clap.</Description>
+
+        <Effects>
+            <MaxHP>5</MaxHP>
+            <RegenValue>1</RegenValue>
+            <DamageMax>2</DamageMax>
+            <Accuracy>0.05</Accuracy>
+            <Speed>0.1</Speed>
+            <Soak>1</Soak>
+            <Dodge>-0.05</Dodge>
+            <DamageMultiplier>0.1</DamageMultiplier>
+            <RegenChance>0.05</RegenChance>
+            <CritChance>0.05</CritChance>
+        </Effects>
+
+        <UnlockConditions>
+            <All>
+                <Condition> Avoir terminé un dungeon
+                </Condition>
+            </All>
+        </UnlockConditions>
+    </Trait>
+
+    <Trait id="Cautious">
+        <Description>Careful, calculated, and constantly planning... because heaven forbid anything unexpected happens to you.</Description>
+
+        <Effects>
+            <MaxHP>2</MaxHP>
+            <RegenValue>2</RegenValue>
+            <DamageMin>-1</DamageMin>
+            <Accuracy>0.1</Accuracy>
+            <Agility>0.05</Agility>
+            <Speed>-0.05</Speed>
+            <Soak>2</Soak>
+            <Dodge>0.1</Dodge>
+            <HPMultiplier>0.05</HPMultiplier>
+            <DamageMultiplier>-0.05</DamageMultiplier>
+            <RegenChance>0.1</RegenChance>
+            <CritChance>-0.05</CritChance>
+        </Effects>
+
+        <UnlockConditions>
+            <All>
+                <Condition> Avoir terminé un dungeon
+                </Condition>
+            </All>
+        </UnlockConditions>
+    </Trait>
+
+    <Trait id="Curious">
+        <Description>Always exploring, always poking things you really shouldn't touch. One day your curiosity will discover your cause of death.</Description>
+
+        <Effects>
+            <Accuracy>0.05</Accuracy>
+            <Agility>0.05</Agility>
+            <Speed>0.05</Speed>
+            <Dodge>0.05</Dodge>
+            <RegenChance>0.05</RegenChance>
+        </Effects>
+
+        <UnlockConditions>
+            <All>
+                <Condition> Avoir terminé un dungeon
+                </Condition>
+            </All>
+        </UnlockConditions>
+    </Trait>
+
+    <Trait id="Greedy">
+        <Description>Never satisfied, always wanting more. Relax&#x2014;it's not like you can take your loot to the grave. Oh wait ...</Description>
+
+        <Effects>
+            <MaxHP>-1</MaxHP>
+            <DamageMax>1</DamageMax>
+            <Agility>0.05</Agility>
+            <Speed>0.05</Speed>
+            <Dodge>-0.05</Dodge>
+            <HPMultiplier>-0.05</HPMultiplier>
+            <DamageMultiplier>0.05</DamageMultiplier>
+            <CritChance>0.05</CritChance>
+        </Effects>
+
+        <UnlockConditions>
+            <All>
+                <Condition> Avoir terminé un dungeon
+                </Condition>
+            </All>
+        </UnlockConditions>
+    </Trait>
+
+    <Trait id="Impulsive">
+        <Description>You act first and think... well, never. A whirlwind of chaos wrapped in bad decisions. Fun at parties, though.</Description>
+
+        <Effects>
+            <DamageMin>1</DamageMin>
+            <DamageMax>3</DamageMax>
+            <Accuracy>-0.05</Accuracy>
+            <Agility>0.05</Agility>
+            <Speed>0.15</Speed>
+            <Dodge>-0.05</Dodge>
+            <DamageMultiplier>0.2</DamageMultiplier>
+            <CritChance>0.1</CritChance>
+            <LifeDrain>0.05</LifeDrain>
+        </Effects>
+        <UnlockConditions>
+            <All>
+                <Condition> Avoir terminé un dungeon
+                </Condition>
+            </All>
+        </UnlockConditions>
+    </Trait>
+
+</Traits>

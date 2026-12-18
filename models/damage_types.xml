@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DamageTypes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="schema/damage_types.xsd">
+    <DamageType id="Blunt"/>
+    <DamageType id="Cut"/>
+    <DamageType id="Elemental"/>
+    <DamageType id="Dark"/>
+    <DamageType id="Light"/>
+    <DamageType id="Magical"/>
+    <DamageType id="Standard"/>
+    <DamageType id="Toxic"/>
+</DamageTypes>

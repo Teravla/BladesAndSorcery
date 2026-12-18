@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Balanced</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Steady and dependable, with no stat changes.</value>
+  </entry>
+</object>

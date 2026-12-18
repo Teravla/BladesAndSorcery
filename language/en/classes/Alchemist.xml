@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<object>
+  <entry key="name">
+    <value type="string">Alchemist</value>
+  </entry>
+  <entry key="description">
+    <value type="string">Brews one healing potion per room.</value>
+  </entry>
+  <entry key="ability_name">
+    <value type="string">Healing potion</value>
+  </entry>
+  <entry key="ability_description">
+    <value type="string">Restore 25% of maximum health once per room.</value>
+  </entry>
+</object>
