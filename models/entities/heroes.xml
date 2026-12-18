@@ -124,8 +124,6 @@
     </Hero>
 
     <Hero id="NECROMANCER" damageType="Dark" equipmentProfile="SINGLE_WEAPON">
-    </Hero>
-    <Hero id="NECROMANCER" damageType="Dark" equipmentProfile="SINGLE_WEAPON">
 
         <Stats>
             <MaxHP>80</MaxHP>

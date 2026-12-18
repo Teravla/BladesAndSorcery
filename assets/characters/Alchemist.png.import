@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bgokrpni18k8t"
-path="res://.godot/imported/Sorcerer.png-a36ac46ce357e7f70308a4fc00702383.ctex"
+path="res://.godot/imported/Alchemist.png-1baccdb8ca6c3e8bc3a64d8d74a45b64.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/characters/Sorcerer.png"
-dest_files=["res://.godot/imported/Sorcerer.png-a36ac46ce357e7f70308a4fc00702383.ctex"]
+source_file="res://assets/characters/Alchemist.png"
+dest_files=["res://.godot/imported/Alchemist.png-1baccdb8ca6c3e8bc3a64d8d74a45b64.ctex"]
 
 [params]
 
