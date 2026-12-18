@@ -75,14 +75,17 @@ func _run() -> void:
 	var welcome_a := await _next("a", "welcome")
 	assert(welcome_a.username == alice and welcome_a.best_room == 0 and welcome_a.wallet == 0)
 	await create_timer(3.1).timeout
-	assert(clients.b.send({"type": "register", "username": bob, "password": PASSWORD}))
+	var starters := {"kind": "Necromancer", "personality": "Impulsive", "artifact": "OakLeafTalisman"}
+	assert(clients.b.send({"type": "register", "username": bob, "password": PASSWORD, "starters": starters}))
 	var welcome_b := await _next("b", "welcome")
 	assert(welcome_b.username == bob and welcome_b.best_room == 0 and welcome_b.wallet == 0)
+	assert(welcome_b.progress.starters == starters)
 	var hero := {"name": "Guerrier", "kind": "Warrior", "personality": "Standard", "artifact": "RingOfVigor"}
+	var bob_hero := {"name": "Nécromancien", "kind": "Necromancer", "personality": "Impulsive", "artifact": "OakLeafTalisman"}
 	assert(clients.a.send({"type": "create", "hero": hero}))
 	var created := await _next("a", "lobby")
 	assert(created.code.length() == 32 and created.players.size() == 1)
-	assert(clients.b.send({"type": "join", "code": created.code, "hero": hero}))
+	assert(clients.b.send({"type": "join", "code": created.code, "hero": bob_hero}))
 	var joined_a := await _next("a", "lobby")
 	var joined_b := await _next("b", "lobby")
 	assert(joined_a.players.size() == 2 and joined_b.players.size() == 2)
@@ -122,53 +125,56 @@ func _run() -> void:
 	var last_wallet_a := 0
 	var last_wallet_b := 0
 	var sold := false
+	var checked_ready := false
 	for step in 300:
 		if state.phase in ["dead", "victory"]:
 			break
 		var acting := "a" if state.active_id == alice else "b"
 		var command := {"type": "attack", "index": 0}
 		if state.phase == "cleared":
-			acting = "a" if state.heroes[0].hero.hp > 0 else "b"
+			acting = "a"
 			command = {"type": "next_room"}
+			if state.room < state.max_rooms:
+				if not checked_ready:
+					assert(clients.a.send({"type": "act", "command": command}))
+					assert(not (await _next("a", "error")).message.is_empty())
+					checked_ready = true
+				for member in state.heroes:
+					if member.hero.hp > 0 and member.id not in state.ready_votes:
+						acting = "a" if member.id == alice else "b"
+						command = {"type": "ready"}
+						break
 		assert(clients[acting].send({"type": "act", "command": command}))
 		var update_a := await _next("a", "state")
 		var update_b := await _next("b", "state")
-		while update_a.get("money_pending", false):
+		while update_a.get("money_pending", false) \
+				or (update_a.game.phase == "cleared" and update_a.get("recording", false)):
 			update_a = await _next("a", "state")
 			update_b = await _next("b", "state")
 		assert(update_a.game == update_b.game)
 		state = update_a.game
 		if state.phase == "cleared":
-			assert(update_a.wallet == last_wallet_a + int(state.gold_shares[alice]))
-			assert(update_b.wallet == last_wallet_b + int(state.gold_shares[bob]))
-			last_wallet_a = update_a.wallet
-			last_wallet_b = update_b.wallet
-			if not sold and state.heroes[0].hero.hp > 0:
-				for index in state.loot.size():
-					if state.loot[index] is String:
-						var item_id: String = state.loot[index]
-						assert(clients.a.send({"type": "act", "command": {"type": "claim", "index": index}}))
-						var claimed_a := await _next("a", "state")
-						var claimed_b := await _next("b", "state")
-						assert(claimed_a.game == claimed_b.game)
-						var bag: Array = claimed_a.game.heroes[0].inventory
-						var sale := {"type": "sell", "index": bag.size() - 1,
-							"revision": claimed_a.game.heroes[0].inventory_revision, "game": created.code,
-							"amount": 999999, "username": bob}
-						assert(clients.a.send({"type": "act", "command": sale}))
-						var pending_a := await _next("a", "state")
-						var pending_b := await _next("b", "state")
-						assert(pending_a.money_pending and pending_b.money_pending)
-						var sold_a := await _next("a", "state")
-						var sold_b := await _next("b", "state")
-						assert(not sold_a.money_pending and sold_a.game == sold_b.game)
-						last_wallet_a += int(preload("res://core/items.gd").item(item_id).value)
-						assert(sold_a.wallet == last_wallet_a and sold_b.wallet == last_wallet_b)
-						assert(clients.a.send({"type": "act", "command": sale}))
-						assert(not (await _next("a", "error")).message.is_empty())
-						state = sold_a.game
-						sold = true
-						break
+			assert(update_a.wallet == 0 and update_b.wallet == 0 and state.loot.is_empty())
+			if not sold and state.heroes[0].hero.hp > 0 and not state.shared.is_empty():
+				var bag: Array = state.shared
+				var item_id: String = bag.back()
+				var sale := {"type": "sell", "index": bag.size() - 1,
+					"revision": state.shared_revision, "game": created.code,
+					"amount": 999999, "username": bob}
+				assert(clients.a.send({"type": "act", "command": sale}))
+				var sold_a := await _next("a", "state")
+				var sold_b := await _next("b", "state")
+				assert(not sold_a.money_pending and sold_a.game == sold_b.game)
+				assert(sold_a.game.common_gold == state.common_gold + int(preload("res://core/items.gd").item(item_id).value))
+				assert(sold_a.wallet == 0 and sold_b.wallet == 0)
+				assert(clients.a.send({"type": "act", "command": sale}))
+				assert(not (await _next("a", "error")).message.is_empty())
+				state = sold_a.game
+				sold = true
+		elif state.phase in ["dead", "victory"]:
+			last_wallet_a = int(state.gold_shares[alice])
+			last_wallet_b = int(state.gold_shares[bob])
+			assert(update_a.wallet == last_wallet_a and update_b.wallet == last_wallet_b)
 		await create_timer(0.06).timeout
 	assert(state.phase in ["dead", "victory"])
 	var saved := false
@@ -191,13 +197,22 @@ func _run() -> void:
 	assert(clients.a.send({"type": "leave"}))
 	assert(clients.a.send({"type": "matchmake", "hero": hero}))
 	var public_a := await _next("a", "lobby")
-	assert(clients.b.send({"type": "matchmake", "hero": hero}))
+	assert(clients.b.send({"type": "matchmake", "hero": bob_hero}))
 	var matched_a := await _next("a", "lobby")
 	var matched_b := await _next("b", "lobby")
 	assert(public_a.code == matched_a.code and matched_a.code == matched_b.code)
 	assert(matched_a.players.size() == 2 and matched_b.players.size() == 2)
+	inbox.a.clear()
+	inbox.b.clear()
+	assert(clients.a.send({"type": "start"}))
+	assert((await _next("a", "state")).code == matched_a.code)
+	assert((await _next("b", "state")).code == matched_a.code)
+	assert(clients.a.send({"type": "abandon"}))
+	assert(not (await _next("a", "abandoned")).is_empty())
+	assert(not (await _next("b", "abandoned")).is_empty())
+	assert(clients.b.send({"type": "create", "hero": bob_hero}))
+	assert((await _next("b", "lobby")).owner == bob)
 	clients.b.close()
-	await _next("a", "lobby")
 	clients.a.close()
 	for client in clients.values():
 		client.queue_free()

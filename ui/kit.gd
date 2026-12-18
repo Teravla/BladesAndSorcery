@@ -41,6 +41,27 @@ var animated: bool
 var visual_effects: bool
 
 
+static func stat_rows(actor: Dictionary) -> Array:
+	var rows := [
+		{"key": "max_hp", "label": "Points de vie", "value": "%d / %d" % [actor.hp, actor.max_hp]},
+		{"key": "regen_value", "label": "Régénération", "value": "%d PV · %d %%" % [maxi(0, actor.regen_value), roundi(actor.regen_chance * 100)]},
+		{"key": "life_drain", "label": "Vol de vie", "value": "%d %%" % roundi(actor.life_drain * 100)},
+		{"key": "damage", "label": "Dégâts", "value": "%d – %d · %s" % [maxi(0, actor.damage_min), maxi(maxi(0, actor.damage_min), actor.damage_max), Items.DAMAGE[actor.damage_type]]},
+		{"key": "accuracy", "label": "Précision", "value": "%d %%" % roundi(actor.accuracy * 100)},
+		{"key": "crit_chance", "label": "Coup critique", "value": "%d %%" % roundi(actor.crit_chance * 100)},
+		{"key": "stun", "label": "Étourdissement", "value": "%d %%" % roundi(actor.stun * 100)},
+		{"key": "agility", "label": "Agilité", "value": "%d %%" % roundi(actor.agility * 100)},
+		{"key": "speed", "label": "Vitesse", "value": "%d %%" % roundi(actor.speed * 100)},
+		{"key": "dodge", "label": "Esquive", "value": "%d %%" % roundi(actor.dodge * 100)},
+		{"key": "soak", "label": "Absorption", "value": str(actor.soak)},
+	]
+	for kind in Items.DAMAGE:
+		var amount := roundi((maxf(0.0, actor.modifiers.get(kind, 1.0)) - 1.0) * 100)
+		rows.append({"key": "resistance", "label": "Reçu · " + Items.DAMAGE[kind],
+			"value": "%+d %%" % amount if amount != 0 else "0 %", "amount": amount})
+	return rows
+
+
 func configure(options: Dictionary) -> void:
 	access = options
 	animated = not access.get("DisableAnimations", false)
@@ -122,6 +143,12 @@ func _button_box(kind: String, state: String) -> StyleBoxFlat:
 		"primary":
 			fill = Color("ffe0a2") if active else Color("e6bc76")
 			edge = Color("fff1bf")
+		"multiplayer":
+			fill = Color("236762") if active else Color("144846")
+			edge = Color("b0f8e2") if active or high_contrast else SEA
+		"quit":
+			fill = Color("bb353b") if active else Color("98242d")
+			edge = Color("ffb5ab") if active or high_contrast else Color("f37a74")
 		"selected":
 			fill = Color("51402b") if active else Color("3b3024")
 			edge = GOLD
@@ -195,7 +222,14 @@ func button(parent: Node, text: String, rect: Rect2, action: Callable, kind := "
 func style_button(target: Button, kind: String) -> void:
 	for state in ["normal", "hover", "hover_pressed", "pressed", "disabled", "focus"]:
 		target.add_theme_stylebox_override(state, _button_box(kind, state))
-	var base := INK if kind == "primary" else (GOLD if kind == "selected" else (Color.WHITE if high_contrast else IVORY))
+	var base := Color.WHITE if high_contrast else IVORY
+	match kind:
+		"primary":
+			base = INK
+		"selected":
+			base = GOLD
+		"multiplayer", "quit":
+			base = Color.WHITE
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		target.add_theme_color_override(key, base)
 

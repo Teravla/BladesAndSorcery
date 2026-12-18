@@ -20,6 +20,11 @@ func _initialize() -> void:
 		var data := Items.item(id)
 		assert(not data.description.is_empty() and data.value > 0)
 		assert(Items.tooltip(id).contains(data.name))
+		for key in data.get("effects", {}):
+			if not is_zero_approx(float(data.effects[key])):
+				assert(Items.STAT_SYMBOLS.has(key) and data.description.contains(Items.STAT_SYMBOLS[key]))
+		if not data.get("modifiers", {}).is_empty():
+			assert(data.description.contains(Items.STAT_SYMBOLS.resistance))
 		var test := STATE.duplicate(true)
 		test.inventory = [id]
 		if data.type == "Treasure":
@@ -52,6 +57,16 @@ func _initialize() -> void:
 	var hero := Items.stats(state)
 	assert(hero.max_hp == 125 and hero.damage_min == 14 and hero.damage_max == 19)
 	assert(is_equal_approx(hero.stun, 0.28))
+	var cursed := STATE.duplicate(true)
+	cursed.equipment = {"Artifact1": "DoomCoin", "Artifact2": "DoomCoin"}
+	assert(Items.stats(cursed).damage_min == 0 and Items.stats(cursed).damage_max == 86)
+	assert(cursed.hero.damage_min == 12)
+	cursed.equipment.erase("Artifact2")
+	assert(Items.stats(cursed).damage_min == 2)
+	cursed.equipment.clear()
+	cursed.hero.damage_min = -10
+	cursed.hero.damage_max = -5
+	assert(Items.stats(cursed).damage_min == 0 and Items.stats(cursed).damage_max == 0)
 	state.hero.hp = 125
 	assert(Items.unequip(state, "Artifact1") and state.hero.hp == 115)
 	assert(Items.equip(state, 0) and state.hero.hp == 115) # Aucun soin par rééquipement.

@@ -42,7 +42,15 @@ static func hero(hero_name: String, kind: String, personality: String, settings:
 	return actor
 
 
-static func enemy(kind: String, tier: String, room: int, settings: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+static func tier_for_room(roll: float, room: int, settings: Dictionary, gradual := true) -> String:
+	var depth := mini(room, settings.get("DangerLimit", 200)) if settings.get("EnableRoomScaling", true) and gradual else 0
+	var weak := maxf(0.0, 0.3 - depth * 0.003)
+	var strong := minf(0.8, 0.2 + depth * 0.0045)
+	return "Weak" if roll < weak else ("Strong" if roll >= 1.0 - strong else "Standard")
+
+
+static func enemy(kind: String, tier: String, room: int, settings: Dictionary, rng: RandomNumberGenerator,
+		gradual := false) -> Dictionary:
 	var actor: Dictionary = ENEMIES[kind].duplicate(true)
 	actor.merge(ENEMY_DEFAULTS)
 	actor.kind = kind
@@ -51,24 +59,38 @@ static func enemy(kind: String, tier: String, room: int, settings: Dictionary, r
 	actor.modifiers.merge({"Light": 1.8, "Elemental": 1.4})
 	_apply_personality(actor, personalities.keys()[rng.randi_range(0, personalities.size() - 1)])
 	var factors: Dictionary = TIERS[tier]
-	actor.max_hp = int(actor.max_hp * factors.hp)
-	actor.damage_min = int(actor.damage_min * factors.damage)
-	actor.damage_max = int(actor.damage_max * factors.damage)
-	actor.score = int(actor.score * factors.score)
+	if not gradual:
+		actor.max_hp = int(actor.max_hp * factors.hp)
+		actor.damage_min = int(actor.damage_min * factors.damage)
+		actor.damage_max = int(actor.damage_max * factors.damage)
+		actor.score = int(actor.score * factors.score)
 	if settings.get("EnableRoomScaling", true):
-		# La vie progresse à chaque salle. Les probabilités restent bornées
-		# pour éviter les étourdissements et les soins systématiques.
 		var danger := mini(room, settings.get("DangerLimit", 200))
 		var early := mini(danger, 10)
 		var late := danger - early
-		for key in INTEGER_STATS:
-			actor[key] += early
-		actor.max_hp += late
-		actor.score += late
-		actor.damage_min += floori(late / 6.0)
-		actor.damage_max += floori(late / 6.0)
-		for key in RATES:
-			actor[key] = snappedf(actor[key] + 0.01 * early, 0.01)
+		if gradual:
+			actor.max_hp += early + floori(late * 1.5)
+			actor.score += danger
+			actor.regen_value += floori(danger / 20.0)
+			actor.soak += mini(6, floori(danger / 5.0))
+			for key in ["damage_min", "damage_max"]:
+				actor[key] += floori(early * 0.65 + late / 10.0)
+			for key in RATES:
+				actor[key] = snappedf(actor[key] + minf(0.10, danger * 0.001), 0.001)
+		else:
+			for key in INTEGER_STATS:
+				actor[key] += early
+			actor.max_hp += late
+			actor.score += late
+			actor.damage_min += floori(late / 6.0)
+			actor.damage_max += floori(late / 6.0)
+			for key in RATES:
+				actor[key] = snappedf(actor[key] + 0.01 * early, 0.01)
+	if gradual:
+		actor.max_hp = int(actor.max_hp * factors.hp)
+		actor.damage_min = int(actor.damage_min * factors.damage)
+		actor.damage_max = int(actor.damage_max * factors.damage)
+		actor.score = int(actor.score * factors.score)
 	_apply_settings(actor, "GlobalEnemy", settings)
 	return actor
 

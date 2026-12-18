@@ -3,6 +3,7 @@ extends SceneTree
 const Adventure = preload("res://core/adventure.gd")
 const Actors = preload("res://core/actors.gd")
 const Store = preload("res://core/store.gd")
+const Skills = preload("res://core/skills.gd")
 
 
 func _initialize() -> void:
@@ -41,6 +42,33 @@ func _initialize() -> void:
 				previous = next.max_hp
 			game.rng.seed = 12345
 			assert(Actors.enemy(kind, tier, 200, {"DangerLimit": 10}, game.rng).max_hp == base.max_hp + 10)
+
+	# Les nouvelles parties progressent sans rupture et respectent le plafond.
+	for kind in Actors.ENEMIES:
+		for tier in Actors.TIERS:
+			var previous := {}
+			for room in range(1, 201):
+				game.rng.seed = 12345
+				var current := Actors.enemy(kind, tier, room, {}, game.rng, true)
+				if not previous.is_empty():
+					for key in ["max_hp", "damage_min", "damage_max", "soak", "regen_value"]:
+						assert(current[key] >= previous[key])
+				previous = current
+			game.rng.seed = 12345
+			var capped := Actors.enemy(kind, tier, 200, {"DangerLimit": 10}, game.rng, true)
+			game.rng.seed = 12345
+			var at_cap := Actors.enemy(kind, tier, 10, {"DangerLimit": 10}, game.rng, true)
+			assert(capped == at_cap)
+	for room in [1, 30, 100, 200]:
+		var weak := 0
+		var strong := 0
+		for i in 10000:
+			var tier := Actors.tier_for_room((i + 0.5) / 10000.0, room, {})
+			weak += int(tier == "Weak")
+			strong += int(tier == "Strong")
+		assert(weak == roundi(maxf(0.0, 0.3 - room * 0.003) * 10000))
+		assert(strong == roundi(minf(0.8, 0.2 + room * 0.0045) * 10000))
+	assert(Actors.tier_for_room(0.1, 200, {"EnableRoomScaling": false}) == "Weak")
 
 	# Un adversaire tué en une frappe ne peut ni se régénérer ni riposter.
 	for target in 3:
@@ -238,6 +266,59 @@ func _initialize() -> void:
 	_test_classes()
 	print("OK — personnages, initiative, combat, fuite, butin, reprise et victoire en 200 salles")
 	quit(0)
+
+
+func _skill_trees() -> void:
+	for example in [[4, 0], [5, 1], [49, 9], [50, 10], [59, 10], [60, 11],
+			[149, 19], [150, 20], [164, 20], [165, 21], [200, 23]]:
+		assert(Skills.points(example[0]) == example[1])
+	assert(not Skills.valid_tree("Warrior", {"stagger": 1}, 100))
+	assert(not Skills.valid_tree("Warrior", {"vigor": 6}, 100))
+	assert(not Skills.valid_tree("Warrior", {"vigor": 1}, 4))
+	assert(not Skills.valid_profile({"skill_records": {"Warrior": 20}, "skill_trees": {"Warrior": {"guard": 5}}}))
+	for kind in Skills.TREES:
+		var nodes: Array = Skills.TREES[kind]
+		var tree := {nodes[0].id: 2, nodes[1].id: 2, nodes[2].id: 1, nodes[3].id: 1}
+		assert(not Skills.can_learn(kind, tree, 30, "active"))
+		assert(Skills.can_learn(kind, tree, 35, "active"))
+		tree["active"] = 1
+		assert(Skills.valid_tree(kind, tree, 35))
+		var game := Adventure.new()
+		var options := {"GlobalHeroTurnChance": 10.0, "EnableExtraTurns": false,
+			"SaveCharacterStatsAfterFightIfEnemyAttack": false, "MaxRooms": 3}
+		game.rng.seed = 123
+		game.start("Test", kind, "Standard", "RingOfVigor", options, false, true, tree)
+		assert(game.state.skills == tree and Adventure.is_valid(game.state))
+		var baseline := Adventure.new()
+		baseline.rng.seed = 123
+		baseline.start("Test", kind, "Standard", "RingOfVigor", options)
+		if kind == "Warrior":
+			assert(game.stats().max_hp == baseline.stats().max_hp + 12)
+			assert(game.stats().soak == baseline.stats().soak + 2)
+		game.state.enemies.resize(1)
+		game.state.enemies[0].hp = 10000
+		game.state.enemies[0].max_hp = 10000
+		game.state.enemies[0].dodge = 0.0
+		game.state.enemies[0].soak = 0
+		game.state.hero.accuracy = 100.0
+		game.state.hero.hp = 1 if kind == "Alchemist" else game.state.hero.hp
+		if kind != "Alchemist":
+			assert(not game.use_skill(-1) and not game.state.special_used)
+		game.rng.seed = 42
+		assert(game.use_skill(0))
+		if kind == "Alchemist":
+			assert(game.state.hero.hp > 1)
+		elif kind == "Rogue":
+			assert(game.events[0].hit and game.events[0].critical)
+		elif kind == "Warrior":
+			assert(game.events[0].hit and game.events[0].stunned)
+		assert(game.state.special_used and not game.use_skill(0))
+		var snapshot := game.state.duplicate(true)
+		var restored := Adventure.new()
+		assert(restored.restore(snapshot, options) and restored.state.special_used)
+		game.state.phase = "cleared"
+		game.next_room()
+		assert(not game.state.special_used)
 
 
 func _test_classes() -> void:

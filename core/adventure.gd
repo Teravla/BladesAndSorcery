@@ -4,6 +4,7 @@ extends RefCounted
 
 const Actors = preload("res://core/actors.gd")
 const Items = preload("res://core/items.gd")
+const Skills = preload("res://core/skills.gd")
 const ESCAPE_COST := 3
 const MAX_CHAIN := 3
 const ROOMS := {
@@ -24,17 +25,18 @@ var rng := RandomNumberGenerator.new()
 var events: Array = []
 
 
-func preview(kind: String, personality: String, artifact: String, options: Dictionary) -> Dictionary:
+func preview(kind: String, personality: String, artifact: String, options: Dictionary, skills: Dictionary = {}) -> Dictionary:
 	var result := Items.stats({
 		"hero": Actors.hero("", kind, personality, options),
 		"equipment": Items.starting_equipment(kind, artifact),
+		"skills": skills,
 	})
 	result.hp = result.max_hp
 	return result
 
 
 func start(hero_name: String, kind: String, personality: String, artifact: String, options: Dictionary,
-		creative := false, economy_enabled := true) -> void:
+		creative := false, economy_enabled := true, skills: Dictionary = {}) -> void:
 	events.clear()
 	settings = options
 	state = {
@@ -44,6 +46,9 @@ func start(hero_name: String, kind: String, personality: String, artifact: Strin
 		"inventory": [], "score": 0, "kills": 0, "log": [], "turn": 0, "creative": creative,
 		"gold_earned": 0, "gold_loot": 0, "economy_disabled": not economy_enabled,
 		"starting_artifact": artifact,
+		"gradual_difficulty": true,
+		"weapon_variants": true,
+		"skills": skills.duplicate(true), "special_used": false,
 		"potion_used": false, "corpse": {}, "ally": {},
 		"dungeon": _dungeon_name(), "room": 0, "max_rooms": clampi(settings.get("MaxRooms", 200), 1, 200),
 	}
@@ -66,6 +71,8 @@ func restore(data: Dictionary, options: Dictionary) -> bool:
 		state.loadout_version = 1
 	if not state.has("potion_used"):
 		state.potion_used = false
+	if not state.has("special_used"):
+		state.special_used = false
 	if not state.has("corpse"):
 		state.corpse = {}
 	if not state.has("ally"):
@@ -119,6 +126,7 @@ func _enter_room() -> void:
 	state.enemies = []
 	state.chain = 0
 	state.potion_used = false
+	state.special_used = false
 	state.corpse = {}
 	state.ally = {}
 	var available: Array = settings.get("AllowedEnemyTypes", Actors.ENEMIES.keys())
@@ -132,8 +140,8 @@ func _enter_room() -> void:
 		var tier := "Boss"
 		if not boss:
 			var roll := rng.randf()
-			tier = "Weak" if roll < 0.3 else ("Standard" if roll < 0.8 else "Strong")
-		var enemy := Actors.enemy(_pick(available), tier, state.room, settings, rng)
+			tier = Actors.tier_for_room(roll, state.room, settings, state.get("gradual_difficulty", false))
+		var enemy := Actors.enemy(_pick(available), tier, state.room, settings, rng, state.get("gradual_difficulty", false))
 		enemy.initiative = enemy.speed * rng.randf_range(1.0, 1.15)
 		state.enemies.append(enemy)
 	state.enemies.sort_custom(func(a, b): return a.initiative > b.initiative)
@@ -156,6 +164,34 @@ func attack(index: int) -> void:
 		_defeat(enemy, roster, index)
 	_ally_turn(roster)
 	_end_player_action(hero, roster)
+
+
+func use_skill(index: int) -> bool:
+	events.clear()
+	var rank := int(state.get("skills", {}).get("active", 0))
+	if state.phase != "fight" or rank <= 0 or state.get("special_used", false):
+		return false
+	var healer: bool = state.hero.kind == "Alchemist"
+	if not healer and (index < 0 or index >= state.enemies.size()):
+		return false
+	var hero := stats()
+	if healer and hero.hp >= hero.max_hp:
+		return false
+	var roster: Array = state.enemies.duplicate()
+	state.turn += 1
+	state.special_used = true
+	if healer:
+		hero.hp += mini(hero.max_hp - hero.hp, ceili(hero.max_hp * (0.15 + 0.1 * rank)))
+		events.append({"potion": true, "hero_hp": hero.hp})
+		_record("%s utilise un élixir vital." % hero.name)
+	else:
+		var enemy: Dictionary = roster[index]
+		_strike(hero, enemy, true, index, true, Skills.active_power(hero, rank))
+		if enemy.hp == 0:
+			_defeat(enemy, roster, index)
+	_ally_turn(roster)
+	_end_player_action(hero, roster)
+	return true
 
 
 func use_potion() -> bool:
@@ -209,7 +245,7 @@ func _defeat(enemy: Dictionary, roster: Array, index: int) -> void:
 		state.corpse = enemy.duplicate(true)
 	_record("%s succombe. +%d points." % [enemy.name, enemy.score])
 	if rng.randf() < 0.70:
-		state.loot.append(Items.roll_loot(rng))
+		state.loot.append(Items.roll_loot(rng, state.room, state.get("weapon_variants", false)))
 
 
 func _ally_turn(roster: Array) -> void:
@@ -347,7 +383,7 @@ func _enemy_turns(hero: Dictionary, roster: Array, entering: bool) -> void:
 		order = after + before
 
 
-func _strike(attacker: Dictionary, target: Dictionary, is_hero: bool, index: int, can_stun := true) -> void:
+func _strike(attacker: Dictionary, target: Dictionary, is_hero: bool, index: int, can_stun := true, skill_power := 1.0) -> void:
 	var initial_hp: int = attacker.hp
 	if rng.randf() < attacker.regen_chance:
 		attacker.hp = mini(attacker.max_hp, attacker.hp + maxi(attacker.regen_value, 0))
@@ -357,7 +393,7 @@ func _strike(attacker: Dictionary, target: Dictionary, is_hero: bool, index: int
 	var stunned := false
 	if hit:
 		var side := "Hero" if is_hero else "Enemy"
-		var power: float = settings.get("Global" + side + "DamageMultiplier", 1.0)
+		var power: float = settings.get("Global" + side + "DamageMultiplier", 1.0) * skill_power
 		if is_hero and attacker.kind == "Archer":
 			power *= 1.2
 		if critical:
@@ -434,6 +470,12 @@ static func _valid_actor(actor: Variant, is_hero: bool) -> bool:
 
 static func is_valid(data: Dictionary) -> bool:
 	if data.has("creative") and not data.creative is bool:
+		return false
+	if data.has("gradual_difficulty") and not data.gradual_difficulty is bool:
+		return false
+	if data.has("weapon_variants") and not data.weapon_variants is bool:
+		return false
+	if data.has("special_used") and not data.special_used is bool:
 		return false
 	if data.has("economy_disabled") and not data.economy_disabled is bool:
 		return false

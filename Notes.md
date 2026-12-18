@@ -11,13 +11,36 @@
 
 
 ### Feature
+Une fois qu'on a le butin de fin de salle, si je clique sur Ouvrir le sac commu, ca ouvre l'in,ventaire et ca doit fermer la popup de butin. Chaque joueur doit cliquer pour ouvrir l'inventaire individuellement.
+
+Mettre des symbole à côté de chaque stat dans la fiche perso, les stats quand on hover un perso ou un item et dans la comparaisons
+Hghlight les items pour la comparaison pour identifier mieux visuellement
+
+Par défaut, à l'ouverture de l'inventaire , afficher "A équiper" par défaut
+
+Quand je clique sur un aliée en multi, ca ouvre une fenetre à gauche pour voir ses stats
+
+Ajoute toutes les stats de mon perso dans la la baniière basse du jeu, en enlevant le journal et en elargissant la zone des stats
+
+Sous chaque ennemis, il y a un nom mais qui est pas le vrai nom du mob, corrige cela
+
+
+Système où chaque joueur doit mettre pret pour que l'hote puisse passer à la salle suivante
+
+Implémentation des compétences de chaque perso avec un arbre de compétence spécifique charactère
+
+Implémentation d'un système de tier sur les armes et d'un pourcentage de 1 à 5 pourcent de différence entre l'arme de base et l'arme looté (une arme de base mais on a des variantes pour intégrer de la diversité)
+
+Le système de scalling des ennemis est pas parfait en terme de stats ou de niveau de tier, a améliorer 
+
+A l'inscriptions, le joueur peut choisir un character, une personnalité et un artifact de départ au lieu que ce soit imposé.
 
 
 
 
+Limiter les dégat min des joueurs à 0 car actuellement ils peuvent avoir des valeurs négatives ce qui n'a pas de sens.
 
-
-
+Dans le butin, afficher la valeur de chaque item looté
 
 ##  To Test
 

@@ -58,6 +58,14 @@ func _finish_transaction(server) -> void:
 	server._finish_money_jobs()
 
 
+func _finish_records(server) -> void:
+	while not server.rooms.values()[0].pending_records.is_empty() and server.rooms.values()[0].record_error.is_empty():
+		server._start_record_jobs()
+		while not server.record_jobs.is_empty() and server.record_jobs[0].thread.is_alive():
+			await create_timer(0.01).timeout
+		server._finish_record_jobs()
+
+
 func _transactions() -> void:
 	var directory := "res://.account-test-" + Crypto.new().generate_random_bytes(8).hex_encode()
 	var accounts := SwitchableAccounts.new(directory, 2)
@@ -72,6 +80,7 @@ func _transactions() -> void:
 	], {}))
 	var code := "0123456789abcdef0123456789abcdef"
 	server.rooms[code] = {"code": code, "players": ["Alice", "Bob"], "game": game,
+		"heroes": {"Alice": {"kind": "Warrior"}, "Bob": {"kind": "Warrior"}}, "record_kind": "",
 		"money_pending": {}, "money_working": false, "money_error": "",
 		"record_error": "", "pending_records": [], "recording": []}
 	server.memberships = {"Alice": code, "Bob": code}
@@ -84,11 +93,11 @@ func _transactions() -> void:
 	server.wallets.clear()
 	server.wallet_versions.clear()
 	server.account_sequence = 2
-	game._state.heroes[0].inventory = ["Heartstone"]
+	game._state.shared = ["Heartstone"]
 	server._action(1, {"type": "sell", "index": 0, "revision": 0, "game": code})
 	assert(server.rooms[code].money_pending.is_empty())
-	assert(game.snapshot().heroes[0].inventory == ["Heartstone"])
-	game._state.heroes[0].inventory = []
+	assert(game.snapshot().shared == ["Heartstone"])
+	game._state.shared = []
 	game._state.enemies.resize(1)
 	game._state.enemies[0].hp = 1
 	game._state.enemies[0].score = 4
@@ -97,10 +106,39 @@ func _transactions() -> void:
 	game._state.heroes[0].hero.damage_min = 1000
 	game._state.heroes[0].hero.damage_max = 1000
 	game._state.heroes[1].hero.hp = 0
+	game._rng.seed = 12345
 	server._action(1, {"type": "attack", "index": 0})
-	assert(game.snapshot().gold_shares == {"Alice": 4, "Bob": 3})
+	assert(game.snapshot().common_gold == 7 and game.snapshot().gold_shares.is_empty())
+	assert(server.rooms[code].money_pending.is_empty())
+	assert(game.snapshot().loot.is_empty())
+	assert(server.rooms[code].pending_records.size() == 2)
+	accounts.fail_save = true
+	await _finish_records(server)
+	assert(not server.rooms[code].record_error.is_empty())
+	server._action(1, {"type": "revive", "index": 1})
+	assert(not game.snapshot().heroes[1].revived)
+	accounts.fail_save = false
+	server._message(1, {"type": "retry_record"})
+	await _finish_records(server)
+	assert(accounts.get_progress_authenticated("Alice").progress.skill_records.Warrior == 1)
+	assert(accounts.get_progress_authenticated("Bob").progress.skill_records.Warrior == 1)
+	server._action(1, {"type": "revive", "index": 1})
+	assert(game.snapshot().heroes[1].revived)
+	game._state.shared = ["Heartstone", "Heartstone"]
+	var revision: int = game.snapshot().shared_revision
+	server._action(1, {"type": "sell", "index": 0, "revision": revision, "game": "old_game"})
+	assert(server.rooms[code].money_pending.is_empty())
+	var sale := {"type": "sell", "index": 0, "revision": revision, "game": code,
+		"amount": 999999, "username": "Bob"}
+	server._action(1, sale)
+	server._action(1, sale)
+	var value: int = preload("res://core/items.gd").item("Heartstone").value
+	assert(game.snapshot().common_gold == 7 + value and game.snapshot().shared == ["Heartstone"])
+	assert(accounts.get_progress_authenticated("Alice").wallet == 0)
+	game._state.max_rooms = game._state.room
 	server._action(1, {"type": "next_room"})
-	assert(game.snapshot().phase == "cleared")
+	var share: int = (7 + value) / 2
+	assert(game.snapshot().gold_shares == {"Alice": share + (7 + value) % 2, "Bob": share})
 	accounts.fail_save = true
 	await _finish_transaction(server)
 	assert(not server.rooms[code].money_error.is_empty())
@@ -109,36 +147,33 @@ func _transactions() -> void:
 	accounts.fail_save = false
 	server._message(1, {"type": "retry_money"})
 	await _finish_transaction(server)
-	assert(accounts.get_progress_authenticated("Alice").wallet == 4)
-	assert(accounts.get_progress_authenticated("Bob").wallet == 3)
+	assert(accounts.get_progress_authenticated("Alice").wallet == share + (7 + value) % 2)
+	assert(accounts.get_progress_authenticated("Bob").wallet == share)
 	server._message(1, {"type": "retry_money"})
 	await _finish_transaction(server)
-	assert(accounts.get_progress_authenticated("Alice").wallet == 4)
-
-	game._state.heroes[0].inventory = ["Heartstone", "Heartstone"]
-	server._action(1, {"type": "sell", "index": 0, "revision": 0, "game": "old_game"})
-	assert(server.rooms[code].money_pending.is_empty())
-	var sale := {"type": "sell", "index": 0, "revision": 0, "game": code,
-		"amount": 999999, "username": "Bob"}
-	accounts.fail_save = true
-	server._action(1, sale)
-	await _finish_transaction(server)
-	assert(game.snapshot().heroes[0].inventory.size() == 2)
-	assert(accounts.get_progress_authenticated("Alice").wallet == 4)
-	assert(not server.rooms[code].money_error.is_empty())
-	accounts.fail_save = false
-	server._action(1, sale)
-	server._action(1, sale)
-	await _finish_transaction(server)
-	var value: int = preload("res://core/items.gd").item("Heartstone").value
-	assert(accounts.get_progress_authenticated("Alice").wallet == 4 + value)
-	assert(accounts.get_progress_authenticated("Bob").wallet == 3)
-	assert(game.snapshot().heroes[0].inventory == ["Heartstone"])
-	server._action(1, sale)
-	await _finish_transaction(server)
-	assert(accounts.get_progress_authenticated("Alice").wallet == 4 + value)
-	assert(game.snapshot().heroes[0].inventory == ["Heartstone"])
-	assert(Accounts.new(directory, 2).authenticate("Alice", "long password").wallet == 4 + value)
+	assert(Accounts.new(directory, 2).authenticate("Alice", "long password").wallet == share + (7 + value) % 2)
+	server.memberships.clear()
+	assert(accounts.record_skill_authenticated("Alice", "Warrior", 35).ok)
+	server._begin_skill(1, {"kind": "Warrior", "skill": "vigor", "rank": 0})
+	assert(server.skill_jobs.size() == 1)
+	while server.skill_jobs[0].thread.is_alive():
+		await create_timer(0.01).timeout
+	server._finish_skill_jobs()
+	assert(server.progress.Alice.skill_trees.Warrior.vigor == 1)
+	server._begin_skill(1, {"kind": "Warrior", "skill": "vigor", "rank": 0})
+	while server.skill_jobs[0].thread.is_alive():
+		await create_timer(0.01).timeout
+	server._finish_skill_jobs()
+	assert(accounts.get_progress_authenticated("Alice").progress.skill_trees.Warrior.vigor == 1)
+	var forged := {"name": "A", "kind": "Warrior", "personality": "Standard",
+		"artifact": "RingOfVigor", "skills": {"vigor": 5}}
+	var honest := {"name": "B", "kind": "Warrior", "personality": "Standard", "artifact": "RingOfVigor"}
+	server.rooms.other = {"code": "other", "owner": "Alice", "players": ["Alice", "Bob"],
+		"heroes": {"Alice": forged, "Bob": honest}, "game": null, "record_error": "",
+		"pending_records": [], "recording": [], "money_pending": {}, "money_error": ""}
+	server.memberships = {"Alice": "other", "Bob": "other"}
+	server._start_room(1)
+	assert(server.rooms.other.game.snapshot().heroes[0].skills.vigor == 1)
 	server.free()
 	assert(DirAccess.remove_absolute(ProjectSettings.globalize_path(directory).path_join("accounts.json")) == OK)
 	assert(DirAccess.remove_absolute(ProjectSettings.globalize_path(directory)) == OK)

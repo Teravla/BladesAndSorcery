@@ -18,6 +18,8 @@ const MAX_FILE_BYTES := 16777216
 const MAX_GAMES := 10000
 const MAX_VALUE := 1000000000
 const DATABASE := "accounts.json"
+const Store = preload("res://core/store.gd")
+const Skills = preload("res://core/skills.gd")
 
 var _directory: String
 var _iterations: int
@@ -30,10 +32,12 @@ func _init(directory: String, iterations: int = DEFAULT_ITERATIONS) -> void:
 	_iterations = iterations
 
 
-func register_account(username: String, password: String) -> Dictionary:
+func register_account(username: String, password: String, starters: Dictionary = Store.DEFAULT_STARTERS) -> Dictionary:
 	var error := _input_error(username, password)
 	if error != "":
 		return _result(error)
+	if not Store.valid_starters(starters):
+		return _result("invalid_starters")
 	var loaded := _load()
 	if not loaded.ok:
 		return loaded
@@ -48,7 +52,7 @@ func register_account(username: String, password: String) -> Dictionary:
 		return _result("crypto_error")
 	accounts[username] = {
 		"salt": salt.hex_encode(), "hash": digest.hex_encode(), "iterations": _iterations,
-		"progress": {"best_floor": 0, "games": 0, "wins": 0, "earned": {}},
+		"progress": {"best_floor": 0, "games": 0, "wins": 0, "earned": {}, "starters": starters.duplicate()},
 		"game_ids": [], "wallet": 0,
 	}
 	var saved := _save(accounts)
@@ -118,8 +122,41 @@ static func _progress_result(stored: Dictionary) -> Dictionary:
 		earned[key] = int(stored.earned[key])
 	return {"ok": true, "error": "", "progress": {
 		"best_floor": int(stored.best_floor), "games": int(stored.games),
-		"wins": int(stored.wins), "earned": earned,
+		"wins": int(stored.wins), "earned": earned, "starters": stored.get("starters", Store.DEFAULT_STARTERS).duplicate(),
+		"skill_records": stored.get("skill_records", {}).duplicate(true),
+		"skill_trees": stored.get("skill_trees", {}).duplicate(true),
 	}}
+
+
+func record_skill_authenticated(username: String, kind: String, floor: int) -> Dictionary:
+	if kind not in Skills.TREES or floor < 1 or floor > 200:
+		return _result("invalid_skill_record")
+	var loaded := _trusted_account(username)
+	if not loaded.ok:
+		return loaded
+	var progress: Dictionary = loaded.accounts[username].progress
+	if not progress.has("skill_records"):
+		progress.skill_records = {}
+	progress.skill_records[kind] = maxi(int(progress.skill_records.get(kind, 0)), floor)
+	var saved := _save(loaded.accounts)
+	return _account_result(loaded.accounts[username]) if saved.ok else saved
+
+
+func learn_skill_authenticated(username: String, kind: String, id: String, expected: int) -> Dictionary:
+	var loaded := _trusted_account(username)
+	if not loaded.ok:
+		return loaded
+	var progress: Dictionary = loaded.accounts[username].progress
+	var trees: Dictionary = progress.get("skill_trees", {})
+	var tree: Dictionary = trees.get(kind, {})
+	var record := int(progress.get("skill_records", {}).get(kind, 0))
+	if expected != int(tree.get(id, 0)) or not Skills.can_learn(kind, tree, record, id):
+		return _result("invalid_skill")
+	tree[id] = expected + 1
+	trees[kind] = tree
+	progress.skill_trees = trees
+	var saved := _save(loaded.accounts)
+	return _account_result(loaded.accounts[username]) if saved.ok else saved
 
 
 ## game_id : identifiant unique de partie, 32 caractères hexadécimaux.
@@ -270,6 +307,10 @@ func _valid_account(account: Variant) -> bool:
 	var progress: Variant = account.get("progress")
 	var ids: Variant = account.get("game_ids")
 	if not progress is Dictionary or not ids is Array or ids.size() > MAX_GAMES:
+		return false
+	if progress.has("starters") and not Store.valid_starters(progress.starters):
+		return false
+	if not Skills.valid_profile(progress):
 		return false
 	if not _valid_number(progress.get("best_floor"), MAX_VALUE) \
 			or not _valid_number(progress.get("games"), MAX_GAMES) \

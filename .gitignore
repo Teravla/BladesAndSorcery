@@ -4,4 +4,9 @@ tools/
 builds/
 *.tmp
 .env
+network/nakama_client.txt
 *.translation
+*.pfx
+*.p12
+*.key
+*.pem

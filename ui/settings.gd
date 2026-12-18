@@ -1,5 +1,7 @@
 extends Control
 
+const AccountStore = preload("res://core/account_store.gd")
+
 ## Les réglages restent dans un brouillon jusqu'au clic sur Enregistrer.
 ## Les actions sur les sauvegardes sont indépendantes de ce brouillon.
 signal preview(options: Dictionary)
@@ -447,6 +449,22 @@ func toggle_fullscreen() -> void:
 
 
 func _profile_page() -> void:
+	if _store.is_guest():
+		_section(_content, "Mode hors ligne")
+		_notice.text = "Connectez-vous depuis le menu principal pour enregistrer vos aventures et vos succès."
+		if _creative:
+			_personalities()
+		return
+	if _store is AccountStore:
+		var client = _store.session
+		_section(_content, "Mode en ligne · " + client.username)
+		var stats: Dictionary = client.profile
+		_label(_row(_content), "%d parties · %d victoires · record salle %d · %d pièces" % [
+			stats.games, stats.wins, stats.best_floor, stats.wallet])
+		var badges := "Aucun succès" if stats.games == 0 else "Première aventure"
+		if stats.wins > 0:
+			badges += " · Donjon conquis"
+		_label(_row(_content), badges)
 	var row := _row(_content)
 	_label(row, "Nom du profil", 22, GOLD)
 	var field := LineEdit.new()
