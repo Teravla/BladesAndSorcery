@@ -22,46 +22,7 @@
         </xs:restriction>
     </xs:simpleType>
 
-    <xs:complexType name="StatsType">
-        <xs:all>
-
-            <!-- Integer statistics -->
-
-            <xs:element name="MaxHP" type="xs:positiveInteger" minOccurs="0"/>
-            <xs:element name="RegenValue" type="xs:integer" minOccurs="0"/>
-            <xs:element name="DamageMin" type="xs:nonNegativeInteger" minOccurs="0"/>
-            <xs:element name="DamageMax" type="xs:nonNegativeInteger" minOccurs="0"/>
-            <xs:element name="Soak" type="xs:integer" minOccurs="0"/>
-            <xs:element name="Score" type="xs:nonNegativeInteger" minOccurs="0"/>
-
-            <!-- Decimal statistics -->
-
-            <xs:element name="Accuracy" type="xs:decimal" minOccurs="0"/>
-            <xs:element name="Agility" type="xs:decimal" minOccurs="0"/>
-            <xs:element name="Speed" type="xs:decimal" minOccurs="0"/>
-            <xs:element name="Dodge" type="SignedProbabilityType" minOccurs="0"/>
-            <xs:element name="Stun" type="SignedProbabilityType" minOccurs="0"/>
-            <xs:element name="RegenChance" type="SignedProbabilityType" minOccurs="0"/>
-            <xs:element name="CritChance" type="SignedProbabilityType" minOccurs="0"/>
-            <xs:element name="LifeDrain" type="SignedProbabilityType" minOccurs="0"/>
-
-        </xs:all>
-
-        <xs:assert test="
-            if (exists(DamageMin) and exists(DamageMax))
-            then DamageMax ge DamageMin
-            else true()
-        "/>
-
-        <xs:assert test="
-            if (exists(RegenValue) and exists(MaxHP))
-            then RegenValue le MaxHP
-            else true()
-        "/>
-
-    </xs:complexType>
-
-    <xs:complexType name="EffectsType">
+    <xs:complexType name="StatFields">
         <xs:all>
             <xs:element name="MaxHP" type="xs:integer" minOccurs="0"/>
             <xs:element name="RegenValue" type="xs:integer" minOccurs="0"/>
@@ -80,6 +41,31 @@
             <xs:element name="HPMultiplier" type="xs:decimal" minOccurs="0"/>
             <xs:element name="DamageMultiplier" type="xs:decimal" minOccurs="0"/>
         </xs:all>
+
+        <!-- Base stats require positive maximum health and non-negative damage and score. -->
+        <xs:assert test="
+            local-name(.) ne 'Stats' or (
+                (empty(MaxHP) or MaxHP gt 0) and
+                (empty(DamageMin) or DamageMin ge 0) and
+                (empty(DamageMax) or DamageMax ge 0) and
+                (empty(Score) or Score ge 0)
+            )
+        "/>
+
+        <!-- Base maximum damage cannot be lower than minimum damage. -->
+        <xs:assert test="
+            if (local-name(.) = 'Stats' and exists(DamageMin) and exists(DamageMax))
+            then DamageMax ge DamageMin
+            else true()
+        "/>
+
+        <!-- Base regeneration cannot exceed maximum health. -->
+        <xs:assert test="
+            if (local-name(.) = 'Stats' and exists(RegenValue) and exists(MaxHP))
+            then RegenValue le MaxHP
+            else true()
+        "/>
+
     </xs:complexType>
 
     <xs:complexType name="ModifiersType">
@@ -91,12 +77,28 @@
                 </xs:complexType>
             </xs:element>
         </xs:sequence>
+        <!-- Each damage type can have at most one modifier. -->
         <xs:assert test="count(Modifier) eq count(distinct-values(Modifier/@damageType))"/>
+    </xs:complexType>
+
+    <xs:complexType name="UnlockConditionType">
+        <xs:attribute name="statistic" use="required">
+            <xs:simpleType>
+                <xs:restriction base="xs:token">
+                    <xs:enumeration value="completedDungeons"/>
+                    <xs:enumeration value="enemyKills"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="minimum" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="enemy" type="xs:NCName"/>
+        <!-- Enemy kill conditions require an enemy; dungeon conditions must not specify one. -->
+        <xs:assert test="(@statistic = 'enemyKills') eq exists(@enemy)"/>
     </xs:complexType>
 
     <xs:complexType name="ConditionGroupType">
         <xs:choice minOccurs="1" maxOccurs="unbounded">
-            <xs:element name="Condition" type="xs:string"/>
+            <xs:element name="Condition" type="UnlockConditionType"/>
             <xs:element name="All" type="ConditionGroupType"/>
             <xs:element name="Any" type="ConditionGroupType"/>
         </xs:choice>

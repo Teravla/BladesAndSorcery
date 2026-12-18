@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Heroes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/heroes.xsd">
 
-    <!-- ============================== -->
-    <!--        EQUIPMENT PROFILES      -->
-    <!-- ============================== -->
+    <!--
+    Unlock conditions declared in this file:
+
+    | Hero        | Condition | |=============|===========|
+    | WARRIOR     | Available by default. |
+    | ALCHEMIST   | Complete a dungeon. |
+    | HUNTER      | Defeat 150 WOLF. |
+    | NECROMANCER | Defeat 100 enemies of each type: ASSASSIN, GOBLIN, LICH, SLIME, SUCCUBUS and WOLF. |
+    | ROGUE       | Complete 10 dungeons and defeat 50 WOLF or 50 ASSASSIN. |
+    | MAGE        | Defeat 50 LICH. |
+
+    These conditions describe the XML model; their enforcement depends on the game.
+    -->
 
     <EquipmentProfiles>
 
@@ -35,10 +45,6 @@
         </EquipmentProfile>
 
     </EquipmentProfiles>
-
-    <!-- ============================== -->
-    <!--            ALCHEMIST           -->
-    <!-- ============================== -->
 
     <Hero id="ALCHEMIST" damageType="Magical" equipmentProfile="NO_WEAPON">
 
@@ -72,16 +78,12 @@
 
         <UnlockConditions>
             <All>
-                <Condition> Avoir terminé un dungeon
-                </Condition>
+                <Condition statistic="completedDungeons" minimum="1"/>
             </All>
         </UnlockConditions>
 
     </Hero>
 
-    <!-- ============================== -->
-    <!--             HUNTER             -->
-    <!-- ============================== -->
 
     <Hero id="HUNTER" damageType="Standard" equipmentProfile="SINGLE_WEAPON">
 
@@ -115,16 +117,12 @@
 
         <UnlockConditions>
             <All>
-                <Condition> sum($player/Statistics/Kills/Enemy[@ref='WOLF']/@count) ge 150
-                </Condition>
+                <Condition statistic="enemyKills" enemy="WOLF" minimum="150"/>
             </All>
         </UnlockConditions>
 
     </Hero>
 
-    <!-- ============================== -->
-    <!--           NECROMANCER          -->
-    <!-- ============================== -->
     <Hero id="NECROMANCER" damageType="Dark" equipmentProfile="SINGLE_WEAPON">
     </Hero>
     <Hero id="NECROMANCER" damageType="Dark" equipmentProfile="SINGLE_WEAPON">
@@ -159,27 +157,17 @@
 
         <UnlockConditions>
             <All>
-                <Condition> sum($player/Statistics/Kills/Enemy[@ref='ASSASSIN']/@count) ge 100
-                </Condition>
-                <Condition> sum($player/Statistics/Kills/Enemy[@ref='GOBLIN']/@count) ge 100
-                </Condition>
-                <Condition> sum($player/Statistics/Kills/Enemy[@ref='LICH']/@count) ge 100
-                </Condition>
-                <Condition> sum($player/Statistics/Kills/Enemy[@ref='SLIME']/@count) ge 100
-                </Condition>
-                <Condition> sum($player/Statistics/Kills/Enemy[@ref='SUCCUBUS']/@count) ge 100
-                </Condition>
-                <Condition> sum($player/Statistics/Kills/Enemy[@ref='WOLF']/@count) ge 100
-                </Condition>
+                <Condition statistic="enemyKills" enemy="ASSASSIN" minimum="100"/>
+                <Condition statistic="enemyKills" enemy="GOBLIN" minimum="100"/>
+                <Condition statistic="enemyKills" enemy="LICH" minimum="100"/>
+                <Condition statistic="enemyKills" enemy="SLIME" minimum="100"/>
+                <Condition statistic="enemyKills" enemy="SUCCUBUS" minimum="100"/>
+                <Condition statistic="enemyKills" enemy="WOLF" minimum="100"/>
 
             </All>
         </UnlockConditions>
 
     </Hero>
-
-    <!-- ============================== -->
-    <!--              ROGUE             -->
-    <!-- ============================== -->
 
     <Hero id="ROGUE" damageType="Cut" equipmentProfile="DUAL_WEAPON">
 
@@ -209,24 +197,17 @@
 
         <UnlockConditions>
             <All>
-                <Condition>
-            $player/Statistics/@completedDungeons ge 10
-                </Condition>
+                <Condition statistic="completedDungeons" minimum="10"/>
 
                 <Any>
-                    <Condition> sum($player/Statistics/Kills/Enemy[@ref='WOLF']/@count) ge 50
-                    </Condition>
-                    <Condition> sum($player/Statistics/Kills/Enemy[@ref='ASSASSIN']/@count) ge 50
-                    </Condition>
+                    <Condition statistic="enemyKills" enemy="WOLF" minimum="50"/>
+                    <Condition statistic="enemyKills" enemy="ASSASSIN" minimum="50"/>
                 </Any>
             </All>
         </UnlockConditions>
 
     </Hero>
 
-    <!-- ============================== -->
-    <!--              MAGE              -->
-    <!-- ============================== -->
 
     <Hero id="MAGE" damageType="Magical" equipmentProfile="SINGLE_WEAPON">
 
@@ -255,15 +236,10 @@
         </StartingEquipment>
 
         <UnlockConditions>
-            <Condition> sum($player/Statistics/Kills/Enemy[@ref='LICH']/@count) ge 50
-            </Condition>
+            <Condition statistic="enemyKills" enemy="LICH" minimum="50"/>
         </UnlockConditions>
 
     </Hero>
-
-    <!-- ============================== -->
-    <!--             WARRIOR            -->
-    <!-- ============================== -->
 
     <Hero id="WARRIOR" damageType="Blunt" equipmentProfile="DUAL_WEAPON" unlockedByDefault="true">
 
@@ -290,10 +266,6 @@
         <StartingEquipment>
             <Item ref="CrackedClub" slot="MainWeapon"/>
         </StartingEquipment>
-
-        <UnlockConditions>
-            <Condition></Condition>
-        </UnlockConditions>
 
     </Hero>
 

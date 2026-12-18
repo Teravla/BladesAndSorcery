@@ -10,7 +10,9 @@
                         <xs:attribute name="hp" type="xs:decimal" use="required"/>
                         <xs:attribute name="damage" type="xs:decimal" use="required"/>
                         <xs:attribute name="score" type="xs:decimal" use="required"/>
+                        <!-- Tier health, damage and score multipliers must be positive. -->
                         <xs:assert test="@hp gt 0 and @damage gt 0 and @score gt 0"/>
+                        <!-- The Standard tier leaves health, damage and score unchanged. -->
                         <xs:assert test="@id ne 'Standard' or (@hp eq 1 and @damage eq 1 and @score eq 1)"/>
                     </xs:complexType>
                 </xs:element>

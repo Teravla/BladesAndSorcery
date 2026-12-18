@@ -8,14 +8,14 @@
                 <xs:element name="Defaults">
                     <xs:complexType>
                         <xs:sequence>
-                            <xs:element name="Stats" type="StatsType"/>
+                            <xs:element name="Stats" type="StatFields"/>
                         </xs:sequence>
                     </xs:complexType>
                 </xs:element>
                 <xs:element name="Enemy" maxOccurs="unbounded">
                     <xs:complexType>
                         <xs:sequence>
-                            <xs:element name="Stats" type="StatsType" minOccurs="0"/>
+                            <xs:element name="Stats" type="StatFields" minOccurs="0"/>
                             <xs:element name="Modifiers" type="ModifiersType" minOccurs="0"/>
                         </xs:sequence>
                         <xs:attribute name="id" type="xs:NCName" use="required"/>

@@ -9,7 +9,7 @@
                     <xs:complexType>
                         <xs:sequence>
                             <xs:element name="Description" type="xs:string"/>
-                            <xs:element name="Effects" type="EffectsType" minOccurs="0"/>
+                            <xs:element name="Effects" type="StatFields" minOccurs="0"/>
                             <xs:element name="UnlockConditions" type="ConditionGroupType" minOccurs="0"/>
                         </xs:sequence>
                         <xs:attribute name="id" type="xs:NCName" use="required"/>

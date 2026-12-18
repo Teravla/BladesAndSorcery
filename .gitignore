@@ -1,5 +1,6 @@
 .godot/
 .tools/
+tools/
 builds/
 *.tmp
 .env

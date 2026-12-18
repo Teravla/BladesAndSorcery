@@ -123,13 +123,18 @@ python3 -m unittest discover -s tests -p test_model_schemas.py
 
 Un validateur limité à XSD 1.0, tel que `xmllint`, ne vérifie pas ces règles. Godot charge les XML sans validation XSD à l'exécution ; cette vérification est destinée au développement.
 
-Depuis la racine du projet, en PowerShell, exécuter `.\Verifier.ps1` pour importer les ressources et lancer les huit suites. Ajouter `-Export` pour reconstruire l’exécutable Windows avec l’emblème du jeu comme icône. Le script accepte `-Godot <chemin>` pour cibler un autre binaire Godot standard. L’export nécessite les modèles correspondant à la version de l’éditeur.
+Les `UnlockConditions` des héros et des traits décrivent des règles structurées pour une future intégration : `All` exige toutes ses conditions et `Any` au moins une ; plusieurs conditions directement sous `UnlockConditions` sont également cumulatives. Chaque `Condition` compare un compteur à son seuil entier positif `minimum` : `completedDungeons` compte les donjons terminés et `enemyKills` compte les ennemis du type indiqué par `enemy`. Une absence de condition ne définit pas à elle seule une règle de déblocage. Ces données ne sont pas encore évaluées par Godot : l'intégration devra notamment enregistrer les compteurs nécessaires et décider comment les concilier avec la progression actuelle.
 
-Ajouter `-Online` pour lancer également un serveur temporaire sur l’interface locale et tester deux clients, la reconnexion, les résultats et le matchmaking. Les comptes de test sont créés dans un dossier isolé sous `.godot/`, jamais dans la base du serveur de production.
+Depuis la racine du projet, en PowerShell, exécuter `.\Build.ps1` pour valider les modèles en XSD 1.1 et la syntaxe des XML de langue avant d'importer les ressources et de lancer les huit suites. Utiliser `.\Build.ps1 -Help` pour afficher les options. Python et le paquet `xmlschema` doivent être installés avant l'exécution ; `-Python <chemin>` permet de choisir l'interpréteur. Toute erreur XML arrête le script avant Godot. Ajouter `-Export` pour reconstruire l’exécutable Windows avec l’emblème du jeu comme icône. Le script accepte `-Godot <chemin>` pour cibler un autre binaire Godot standard. Sans cette option, il utilise une installation locale ou dans le `PATH` et, à défaut, télécharge Godot 4.5.1 dans `tools/` sous Windows ou Linux x86-64. L’export nécessite les modèles correspondant à la version de l’éditeur, à installer séparément.
+
+La validation automatique s'applique à `Build.ps1` : un export direct depuis l'éditeur ou avec `godot --export-release` ne l'exécute pas. Dans ce cas, lancer les vérifications XML ci-dessous avant l'export.
+
+Le script lance également un serveur temporaire sur l’interface locale pour tester deux clients, la reconnexion, les résultats et le matchmaking. Les comptes de test sont créés dans un dossier isolé sous `.godot/`, jamais dans la base du serveur de production.
 
 Les mêmes opérations sont disponibles depuis un terminal avec Godot dans le PATH.
 
 ```sh
+python3 -m unittest discover -s tests -p test_model_schemas.py -k test_all_models_validate -k test_language_xml_well_formed
 godot --headless --path . --import
 godot --headless --path . --script res://tests/items.gd
 godot --headless --path . --script res://tests/combat.gd

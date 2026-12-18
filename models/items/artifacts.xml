@@ -1,6 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Artifacts xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/artifacts.xsd">
 
+    <!--
+    Unlock conditions declared in this file:
+
+    | Artifact        | Condition | 
+    |=================|===========|
+    | RingOfVigor     | Not specified. |
+    | CharmOfFocus    | Not specified. |
+    | PebbleOfWind    | Not specified. |
+    | AshBomb         | Not specified. |
+    | HeavyRing       | Not specified. |
+    | WetStone        | Not specified. |
+    | SteadyBand      | Not specified. |
+    | RingOfBlades    | Not specified. |
+    | OakLeafTalisman | Not specified. |
+
+    This file does not define artifact unlock rules.
+    -->
+
     <Artifact ref="RingOfVigor" displayName="Anneau de Vigueur"/>
     <Artifact ref="CharmOfFocus" displayName="Charme de Focus"/>
     <Artifact ref="PebbleOfWind" displayName="Galet du Vent"/>

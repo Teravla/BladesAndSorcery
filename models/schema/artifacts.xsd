@@ -8,6 +8,7 @@
                     <xs:complexType>
                         <xs:attribute name="ref" type="xs:NCName" use="required"/>
                         <xs:attribute name="displayName" type="xs:token" use="required"/>
+                        <!-- Artifact display names cannot be empty. -->
                         <xs:assert test="string-length(@displayName) gt 0"/>
                     </xs:complexType>
                 </xs:element>

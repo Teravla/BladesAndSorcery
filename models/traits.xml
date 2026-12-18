@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Traits xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="schema/traits.xsd">
 
+    <!--
+    Unlock conditions declared in this file:
+
+    | Trait     | Condition | |===========|===========|
+    | Standard  | Not Applicable |
+    | Brave     | Complete a dungeon. |
+    | Cautious  | Complete a dungeon. |
+    | Curious   | Complete a dungeon. |
+    | Greedy    | Complete a dungeon. |
+    | Impulsive | Complete a dungeon. |
+
+    These conditions describe the XML model; their enforcement depends on the game.
+    -->
+
     <Trait id="Standard">
         <Description>Just you, nothing special. Truly breathtaking in your ability to be perfectly average.</Description>
     </Trait>
@@ -23,8 +37,7 @@
 
         <UnlockConditions>
             <All>
-                <Condition> Avoir terminé un dungeon
-                </Condition>
+                <Condition statistic="completedDungeons" minimum="1"/>
             </All>
         </UnlockConditions>
     </Trait>
@@ -49,8 +62,7 @@
 
         <UnlockConditions>
             <All>
-                <Condition> Avoir terminé un dungeon
-                </Condition>
+                <Condition statistic="completedDungeons" minimum="1"/>
             </All>
         </UnlockConditions>
     </Trait>
@@ -68,8 +80,7 @@
 
         <UnlockConditions>
             <All>
-                <Condition> Avoir terminé un dungeon
-                </Condition>
+                <Condition statistic="completedDungeons" minimum="1"/>
             </All>
         </UnlockConditions>
     </Trait>
@@ -90,8 +101,7 @@
 
         <UnlockConditions>
             <All>
-                <Condition> Avoir terminé un dungeon
-                </Condition>
+                <Condition statistic="completedDungeons" minimum="1"/>
             </All>
         </UnlockConditions>
     </Trait>
@@ -112,8 +122,7 @@
         </Effects>
         <UnlockConditions>
             <All>
-                <Condition> Avoir terminé un dungeon
-                </Condition>
+                <Condition statistic="completedDungeons" minimum="1"/>
             </All>
         </UnlockConditions>
     </Trait>
