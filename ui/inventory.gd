@@ -38,6 +38,11 @@ var _preview_source := ""
 var _preview_target := ""
 var _gold_balance := Callable()
 var _sell_item := Callable()
+var _command := Callable()
+var _group: Dictionary
+var _shared := false
+var _header: Label
+var _deferred_refresh := false
 var _notice := ""
 var _notice_error := false
 
@@ -46,13 +51,18 @@ func setup(kit: Kit, game, options: Dictionary = {}, preferred_item := "", econo
 	u = kit
 	state = game.state
 	_gold_balance = economy.get("balance", Callable())
+	_command = economy.get("command", Callable())
+	if _command.is_valid():
+		_group = game.state
+		_shared = true
 	_sell_item = economy.get("sell", Callable())
 	_options = options
-	_filter = clampi(int(_options.get("filter", 1)), 0, FILTERS.size() - 1)
+	_filter = 1
 	_sort = clampi(int(_options.get("sort", 0)), 0, SORTS.size() - 1)
 	var preferred_slot := ""
 	if not preferred_item.is_empty():
-		if preferred_item in state.inventory:
+		var preferred_bag: Array = state.shared if _command.is_valid() else state.inventory
+		if preferred_item in preferred_bag:
 			var treasure: bool = Items.item(preferred_item).type == "Treasure"
 			if (_filter == 1 and treasure) or (_filter == 2 and not treasure):
 				_filter = 0
@@ -66,8 +76,37 @@ func setup(kit: Kit, game, options: Dictionary = {}, preferred_item := "", econo
 	_refresh(preferred_slot, preferred_item)
 
 
+func sync_group(snapshot: Dictionary) -> void:
+	var refresh: bool = _group.inventory_revision != snapshot.inventory_revision \
+			or _group.shared_revision != snapshot.shared_revision or _group.phase != snapshot.phase \
+			or _group.hero.hp != snapshot.hero.hp or _group.loot.size() != snapshot.loot.size() \
+			or _group.common_gold != snapshot.common_gold
+	_group = snapshot
+	if not refresh:
+		return
+	if get_viewport().gui_is_dragging():
+		_deferred_refresh = true
+	else:
+		_refresh()
+
+
+func notice(text: String) -> void:
+	if is_instance_valid(_header):
+		_header.text = text
+		_header.add_theme_color_override("font_color", Kit.RED)
+
+
+func _editable() -> bool:
+	return state.phase == "cleared" and state.loot.is_empty() and state.hero.hp > 0
+
+
 func _refresh(preferred_slot := "", preferred_item := "") -> void:
 	var offset := _scroll.scroll_vertical if is_instance_valid(_scroll) else 0
+	if _command.is_valid():
+		state = _group.duplicate()
+		if _shared:
+			state.inventory = _group.shared
+	_deferred_refresh = false
 	_refreshing = true
 	_drag_source = ""
 	_preview_source = ""
@@ -79,7 +118,7 @@ func _refresh(preferred_slot := "", preferred_item := "") -> void:
 	u.clear(self)
 	var panel := u.panel(self, Rect2(48, 42, 1344, 816))
 	u.label(panel, "Inventaire", Rect2(28, 12, 340, 62), 36, Kit.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	var header := "Survolez un objet du sac pour le comparer ; glissez-le pour l’équiper."
+	var header := "Cliquez pour voir les actions ; glissez un objet pour le déplacer."
 	var header_error := _notice_error
 	if _gold_balance.is_valid():
 		var balance: int = _gold_balance.call()
@@ -90,7 +129,11 @@ func _refresh(preferred_slot := "", preferred_item := "") -> void:
 			header = "Portefeuille : %d pièces d’or  ·  Vente en salle sécurisée" % balance
 			if not _notice.is_empty():
 				header = "Or : %d  ·  %s" % [balance, _notice]
-	u.label(panel, header,
+	if _command.is_valid():
+		header = "Cagnotte du groupe : %d or · Glissez un objet pour l’équiper." % _group.common_gold
+		if not _editable():
+			header = "Cagnotte du groupe : %d or · Équipement modifiable en salle sécurisée." % _group.common_gold
+	_header = u.label(panel, header,
 		Rect2(330, 18, 812, 50), 18, Kit.RED if header_error else Kit.MUTED)
 	u.button(panel, "Retour", Rect2(1164, 19, 156, 48), closed.emit)
 	_build_bag(u.panel(panel, Rect2(24, 84, 414, 482), "inset"))
@@ -118,10 +161,10 @@ func _refresh(preferred_slot := "", preferred_item := "") -> void:
 
 
 func _build_bag(panel: Panel) -> void:
-	u.label(panel, "Sac", Rect2(18, 8, 178, 40), 24, Kit.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	var count: int = state.inventory.size()
+	u.label(panel, "Sac commun" if _command.is_valid() else "Sac", Rect2(18, 8, 220, 40), 24, Kit.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	u.label(panel, "%d objet%s" % [count, "s" if count > 1 else ""],
-		Rect2(202, 10, 192, 36), 18, Kit.MUTED, Kit.RIGHT)
+		Rect2(238, 10, 156, 36), 18, Kit.MUTED, Kit.RIGHT)
 	for i in FILTERS.size():
 		var tab := u.button(panel, FILTERS[i], Rect2(12 + i * 132, 54, 126, 40),
 			_set_filter.bind(i), "selected" if i == _filter else "ghost")
@@ -246,14 +289,17 @@ func _select(button: Button, id: String, index: int, slot: String) -> void:
 			Rect2(20, 64, 808, 100), 20, Kit.MUTED)
 		return
 	var data := Items.item(id)
-	var can_sell: bool = _sell_item.is_valid() and _gold_balance.is_valid() and _gold_balance.call() >= 0 \
+	var can_sell: bool = (_sell_item.is_valid() or _command.is_valid()) and _gold_balance.is_valid() and _gold_balance.call() >= 0 \
 			and slot.is_empty() and state.phase == "cleared"
-	u.label(_details, data.name, Rect2(20, 9, 580, 42), 24, Kit.GOLD)
-	u.label(_details, "Valeur %d" % data.value, Rect2(604, 9, 224, 42), 18, Kit.MUTED, Kit.RIGHT)
+	u.label(_details, data.name, Rect2(20, 9, 410 if _command.is_valid() and slot.is_empty() else 580, 42), 24, Kit.GOLD)
+	u.label(_details, "Valeur %d" % data.value, Rect2(435 if _command.is_valid() and slot.is_empty() else 604, 9, 175, 42), 18, Kit.MUTED, Kit.RIGHT)
 	var effects: String = data.description
 	if data.type == "Weapon":
 		effects = "Dégâts %s en main principale  ·  %s" % [Items.DAMAGE[data.damage_type], effects]
 	u.paragraph(_details, effects, Rect2(20, 51, 808, 92), 18, Kit.IVORY).vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	if _command.is_valid() and not _editable():
+		u.label(_details, "Équipement modifiable après le partage par les héros en vie.", Rect2(20, 150, 808, 46), 17, Kit.MUTED)
+		return
 	if not slot.is_empty():
 		var targets := []
 		for target in Items.slots_for(id, state.hero.kind):
@@ -285,6 +331,9 @@ func _select(button: Button, id: String, index: int, slot: String) -> void:
 
 
 func _sell(index: int) -> void:
+	if _command.is_valid():
+		_command.call({"type": "sell", "index": index})
+		return
 	if not _sell_item.is_valid():
 		return
 	var result: Dictionary = _sell_item.call(index)
@@ -294,25 +343,36 @@ func _sell(index: int) -> void:
 
 
 func _equip(index: int, slot: String) -> void:
+	if _command.is_valid():
+		_command.call({"type": "equip_shared" if _shared else "equip", "index": index, "slot": slot})
+		return
 	if Items.equip(state, index, slot):
 		_refresh(slot)
 		changed.emit()
 
 
 func _remove(slot: String) -> void:
+	if _command.is_valid():
+		_command.call({"type": "unequip_shared" if _shared else "unequip", "slot": slot})
+		return
 	if Items.unequip(state, slot):
 		_refresh("", state.inventory.back())
 		changed.emit()
 
 
 func _swap(source: String, target: String) -> void:
+	if _command.is_valid():
+		_command.call({"type": "swap", "slot": source, "target": target})
+		return
 	if Items.swap(state, source, target):
 		_refresh(target)
 		changed.emit()
 
 
 func _drag(_point: Vector2, button: Button, id: String, index: int, slot: String) -> Variant:
-	if Items.slots_for(id, state.hero.kind).is_empty():
+	if _command.is_valid() and not _editable():
+		return null
+	if id.is_empty() or (not _command.is_valid() and Items.slots_for(id, state.hero.kind).is_empty()):
 		return null
 	if not slot.is_empty():
 		if is_instance_valid(_selected) and _selected != button:
@@ -327,12 +387,31 @@ func _drag(_point: Vector2, button: Button, id: String, index: int, slot: String
 	preview.size = Vector2(372, 52)
 	u.label(preview, Items.item(id).name, Rect2(12, 4, 348, 44), 18, Kit.GOLD, Kit.CENTER)
 	button.set_drag_preview(preview)
-	return {"id": id, "index": index, "slot": slot}
+	var data := {"id": id, "index": index, "slot": slot}
+	if _command.is_valid():
+		data.shared = _shared
+		data.revision = state.inventory_revision
+		data.common_revision = state.shared_revision
+	return data
+
+
+func _current(data: Dictionary) -> bool:
+	if not _command.is_valid():
+		return true
+	if not _editable() or data.get("shared") != _shared or data.get("revision") != _group.inventory_revision:
+		return false
+	if _shared and data.get("common_revision") != _group.shared_revision:
+		return false
+	if data.slot != "":
+		return _group.equipment.get(data.slot) == data.id
+	return data.index >= 0 and data.index < state.inventory.size() and state.inventory[data.index] == data.id
 
 
 func _can_drop(_point: Vector2, data: Variant, target: String) -> bool:
 	if not data is Dictionary or not data.has_all(["id", "index", "slot"]) \
 			or not data.id is String or not data.index is int or not data.slot is String:
+		return false
+	if not _current(data):
 		return false
 	if target.is_empty():
 		if not _drag_source.is_empty() and _drag_source == data.slot:
@@ -348,6 +427,8 @@ func _can_drop(_point: Vector2, data: Variant, target: String) -> bool:
 
 
 func _drop(_point: Vector2, data: Variant, target: String) -> void:
+	if not _can_drop(_point, data, target):
+		return
 	if target.is_empty():
 		_remove(data.slot)
 	elif not data.slot.is_empty():
@@ -357,6 +438,8 @@ func _drop(_point: Vector2, data: Variant, target: String) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_END and _deferred_refresh:
+		_refresh.call_deferred()
 	if what == NOTIFICATION_DRAG_END and not _drag_source.is_empty():
 		_drag_source = ""
 		_clear_preview()
@@ -394,7 +477,11 @@ func _clear_preview() -> void:
 func _render_equipment(display: Dictionary, source := "") -> void:
 	for slot in _slots:
 		var id: String = display.equipment.get(slot, "")
-		_slot_names[slot].text = Items.item(id).name if not id.is_empty() else "Emplacement libre"
+		if slot == source and id.is_empty():
+			_slot_names[slot].text = "Retrait prévu · " + Items.item(state.equipment[slot]).name
+		else:
+			_slot_names[slot].text = Items.item(id).name if not id.is_empty() else "Emplacement libre"
+		_slot_names[slot].tooltip_text = "Aperçu uniquement : confirmez avec Retirer ou déposez l’objet." if slot == source else ""
 		var highlighted: bool = _slots[slot] == _selected or (not source.is_empty() and Items.can_swap(state, source, slot))
 		u.style_button(_slots[slot], "selected" if highlighted else "ghost")
 	u.clear(_stats_panel)
@@ -422,6 +509,12 @@ func _show_comparison(id: String) -> void:
 	var column_width := 686.0 / columns.size()
 	_comparison.position = Vector2(492, 100)
 	_comparison.size = Vector2(880, height)
+	for i in columns.size():
+		var background := u.panel(_comparison, Rect2(column_start + i * column_width - 5, 35, column_width - 3, height - 42), "inset")
+		background.mouse_filter = MOUSE_FILTER_IGNORE
+		background.add_theme_stylebox_override("panel", u.box(
+			Color("37301e") if i == 0 else Color("152e30"),
+			Kit.GOLD if i == 0 else Kit.SEA, 2, 0, 3))
 	u.label(_comparison, "Comparaison  ·  Δ si l’objet du sac remplace l’objet équipé",
 		Rect2(14, 6, 852, 29), 16, Kit.GOLD)
 	for i in columns.size():
@@ -438,7 +531,7 @@ func _show_comparison(id: String) -> void:
 	u.label(_comparison, "Bonus / effets", Rect2(14, 92, 160, 29), 16, Kit.MUTED)
 	var y := 122
 	if weapon:
-		u.label(_comparison, "Dégâts principaux", Rect2(14, y, 160, 24), 15, Kit.IVORY)
+		u.label(_comparison, Items.STAT_SYMBOLS.damage + " Dégâts principaux", Rect2(14, y, 160, 24), 15, Kit.IVORY)
 		for i in columns.size():
 			var data: Dictionary = columns[i].item
 			var damage: String = Items.DAMAGE.get(data.get("damage_type", ""), "—")
@@ -449,7 +542,8 @@ func _show_comparison(id: String) -> void:
 		u.label(_comparison, "+%d" % candidate.value, Rect2(column_start, y, column_width - 5, 24), 15, GOOD)
 		y += 24
 	for row in rows:
-		u.label(_comparison, row.label, Rect2(14, y, 160, 24), 15, Kit.IVORY)
+		var symbol: String = Items.STAT_SYMBOLS.resistance if row.modifier else Items.STAT_SYMBOLS[row.key]
+		u.label(_comparison, symbol + " " + row.label, Rect2(14, y, 160, 24), 15, Kit.IVORY)
 		var section := "modifiers" if row.modifier else "effects"
 		var value: float = candidate.get(section, {}).get(row.key, 0)
 		u.label(_comparison, _bonus_text(value, row.key, row.modifier),
@@ -480,7 +574,7 @@ static func _bonus_text(value: float, key: String, modifier: bool) -> String:
 		return "0"
 	if not modifier and key in Items.FLAT_STATS:
 		return "%+d" % roundi(value)
-	return "%+d %%" % roundi(value * 100)
+	return Items.percent_text(value) + " %"
 
 
 static func _bonus_color(value: float, modifier: bool) -> Color:
@@ -496,25 +590,13 @@ func _build_stats(panel: Panel, display: Dictionary, preview := false) -> void:
 	u.label(panel, "APERÇU" if preview else "Score %d" % state.score, Rect2(270, 49, 146, 28), 17, Kit.GOLD, Kit.RIGHT)
 	u.color_rect(panel, Rect2(18, 88, 398, 7), Color("36242a"))
 	u.color_rect(panel, Rect2(18, 88, 398.0 * hero.hp / hero.max_hp, 7), Kit.RED)
-	var minimum := maxi(0, hero.damage_min)
-	var maximum := maxi(minimum, hero.damage_max)
-	var rows := {
-		"Points de vie": "%d / %d" % [hero.hp, hero.max_hp],
-		"Régénération": "%d PV  ·  %s" % [maxi(0, hero.regen_value), _rate(hero.regen_chance)],
-		"Vol de vie": _rate(hero.life_drain),
-		"Dégâts": "%d – %d  ·  %s" % [minimum, maximum, Items.DAMAGE[hero.damage_type]],
-		"Précision": _rate(hero.accuracy),
-		"Coup critique": _rate(hero.crit_chance),
-		"Étourdissement": _rate(hero.stun),
-		"Agilité": _rate(hero.agility),
-		"Vitesse": _rate(hero.speed),
-		"Esquive": _rate(hero.dodge),
-		"Absorption": "%d" % hero.soak,
-	}
+	var rows := Kit.stat_rows(hero)
 	var y := 104
-	for key in rows:
-		u.label(panel, key, Rect2(18, y, 180, 32), 18, Kit.MUTED)
-		u.label(panel, rows[key], Rect2(176, y, 240, 32), 18, Kit.IVORY, Kit.RIGHT)
+	for row in rows:
+		if row.key == "resistance":
+			continue
+		u.label(panel, Items.STAT_SYMBOLS[row.key] + " " + row.label, Rect2(18, y, 180, 32), 18, Kit.MUTED)
+		u.label(panel, row.value, Rect2(176, y, 240, 32), 18, Kit.IVORY, Kit.RIGHT)
 		y += 34
 	u.color_rect(panel, Rect2(18, 490, 398, 1), Color("665035"))
 	u.label(panel, "Dégâts reçus", Rect2(18, 500, 398, 36), 21, Kit.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
@@ -525,13 +607,9 @@ func _build_stats(panel: Panel, display: Dictionary, preview := false) -> void:
 		var value := "%+d %%" % amount if amount != 0 else "0 %"
 		var x := 18 + (i % 2) * 208
 		y = 542 + floori(i / 2.0) * 37
-		u.label(panel, Items.DAMAGE[kind].capitalize(), Rect2(x, y, 128, 34), 16, Kit.IVORY)
+		u.label(panel, Items.STAT_SYMBOLS.resistance + " " + Items.DAMAGE[kind].capitalize(), Rect2(x, y, 128, 34), 16, Kit.IVORY)
 		u.label(panel, value, Rect2(x + 124, y, 66, 34), 16, color, Kit.RIGHT)
 		i += 1
-
-
-static func _rate(value: float) -> String:
-	return "%d %%" % roundi(value * 100)
 
 
 class GearGlyph extends Control:

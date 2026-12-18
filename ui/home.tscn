@@ -120,11 +120,23 @@ clip_text = true
 [node name="NewGame" type="Button" parent="."]
 layout_mode = 0
 offset_left = 96
-offset_top = 534
+offset_top = 520
 offset_right = 528
-offset_bottom = 602
+offset_bottom = 584
 mouse_default_cursor_shape = 2
 text = "Nouvelle aventure"
+clip_text = true
+theme_override_fonts/font = ExtResource("3")
+theme_override_font_sizes/font_size = 22
+
+[node name="Multiplayer" type="Button" parent="."]
+layout_mode = 0
+offset_left = 96
+offset_top = 596
+offset_right = 528
+offset_bottom = 660
+mouse_default_cursor_shape = 2
+text = "Multijoueur"
 clip_text = true
 theme_override_fonts/font = ExtResource("3")
 theme_override_font_sizes/font_size = 22
@@ -132,9 +144,9 @@ theme_override_font_sizes/font_size = 22
 [node name="History" type="Button" parent="."]
 layout_mode = 0
 offset_left = 96
-offset_top = 619
+offset_top = 672
 offset_right = 528
-offset_bottom = 683
+offset_bottom = 726
 mouse_default_cursor_shape = 2
 text = "Mes aventures"
 clip_text = true

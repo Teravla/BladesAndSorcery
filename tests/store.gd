@@ -21,12 +21,45 @@ class FailingStore extends Store:
 		return super.save_settings()
 
 
+class FakeSession extends RefCounted:
+	var username := "Test"
+	var profile := {"wallet": 1000000005, "best_floor": 0, "games": 0, "wins": 0, "earned": {}, "solo": {}}
+	var adventures := {}
+
+	func save_profile(_batch: Dictionary) -> bool:
+		return true
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
 
 func _run() -> void:
 	quit(1)
+	var account_store = preload("res://core/account_store.gd").new()
+	var session := FakeSession.new()
+	account_store.attach(session)
+	var account_game := Adventure.new()
+	account_game.start("Test", "Warrior", "Standard", "RingOfVigor", {})
+	account_game.state.gold_earned = 7
+	assert(account_store.save(account_game.state))
+	assert(session.profile.wallet == 1000000012)
+	assert(account_store.save(account_game.state) and session.profile.wallet == 1000000012)
+	account_game.state.room = 5
+	assert(account_store.save(account_game.state) and account_store.skill_record("Warrior") == 0)
+	account_game.state.enemies.clear()
+	account_game.state.phase = "cleared"
+	assert(account_store.save(account_game.state) and account_store.skill_record("Warrior") == 5)
+	assert(account_store.learn_skill("Warrior", "vigor"))
+	assert(not account_store.learn_skill("Warrior", "vigor"))
+	assert(account_store.skill_tree("Warrior").vigor == 1 and account_game.state.skills.is_empty())
+	assert(account_store.save(account_game.state) and account_store.skill_record("Warrior") == 5)
+	var creative_game := Adventure.new()
+	creative_game.start("Créatif", "Warrior", "Standard", "RingOfVigor", {}, true)
+	creative_game.state.room = 50
+	creative_game.state.phase = "cleared"
+	creative_game.state.enemies.clear()
+	assert(account_store.save(creative_game.state) and account_store.skill_record("Warrior") == 5)
 	var temp := "res://.godot/test-store-" + Crypto.new().generate_random_bytes(8).hex_encode()
 	var store := Store.new(temp)
 	store.load_settings()

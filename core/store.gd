@@ -20,6 +20,7 @@ const UNLOCK_ORDER := {
 	"artifact": ["RingOfVigor", "CharmOfFocus", "PebbleOfWind", "AshBomb", "HeavyRing",
 		"WetStone", "SteadyBand", "RingOfBlades", "OakLeafTalisman"],
 }
+const DEFAULT_STARTERS := {"kind": "Warrior", "personality": "Standard", "artifact": "RingOfVigor"}
 const ACCESS := {
 	"MasterVolume": 100, "MusicVolume": 100, "SfxVolume": 100,
 	"FontSize": "medium", "FontFamily": "rpg-font", "HighContrast": false,
@@ -205,12 +206,46 @@ func artifact_unlocked(id: String) -> bool:
 	return id in UNLOCK_ORDER.artifact and (creative_mode or _is_unlocked("artifact", id))
 
 
+static func valid_starters(value: Variant) -> bool:
+	if not value is Dictionary or value.size() != UNLOCK_ORDER.size():
+		return false
+	for category in UNLOCK_ORDER:
+		if value.get(category) not in UNLOCK_ORDER[category]:
+			return false
+	return true
+
+
+static func profile_choice_unlocked(category: String, id: String, profile: Dictionary) -> bool:
+	if category not in UNLOCK_ORDER or id not in UNLOCK_ORDER[category]:
+		return false
+	var order: Array = UNLOCK_ORDER[category]
+	var starter: String = profile.get("starters", DEFAULT_STARTERS).get(category, DEFAULT_STARTERS[category])
+	var previous: String = order[posmod(order.find(id) - 1, order.size())]
+	return id == starter or int(profile.get("earned", {}).get(category + "_" + previous, 0)) >= 2
+
+
+func starting_choice(category: String) -> String:
+	return DEFAULT_STARTERS[category]
+
+
+func skill_record(_kind: String) -> int:
+	return 0
+
+
+func skill_tree(_kind: String) -> Dictionary:
+	return {}
+
+
+func learn_skill(_kind: String, _id: String) -> bool:
+	return false
+
+
 func unlock_progress(category: String, id: String) -> int:
 	var order: Array = UNLOCK_ORDER[category]
 	var index := order.find(id)
-	if index <= 0:
+	if index < 0 or id == starting_choice(category):
 		return 0
-	var previous: String = order[index - 1]
+	var previous: String = order[posmod(index - 1, order.size())]
 	var count := 0
 	for record in _progress.values():
 		if record.get(category) == previous:
@@ -220,7 +255,7 @@ func unlock_progress(category: String, id: String) -> int:
 
 func _is_unlocked(category: String, id: String) -> bool:
 	var index: int = UNLOCK_ORDER[category].find(id)
-	return index == 0 or (index > 0 and unlock_progress(category, id) >= 2)
+	return index >= 0 and (id == starting_choice(category) or unlock_progress(category, id) >= 2)
 
 
 func _remember_progress(state: Dictionary) -> void:
@@ -234,6 +269,10 @@ func _remember_progress(state: Dictionary) -> void:
 		artifact = ""
 	_progress[key] = {"kind": state.hero.kind, "personality": state.hero.personality, "artifact": artifact}
 	_progress_dirty = true
+
+
+func is_guest() -> bool:
+	return false
 
 
 func gold() -> int:

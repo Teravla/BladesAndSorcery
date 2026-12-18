@@ -19,6 +19,11 @@ func _initialize() -> void:
 		var data := Items.item(id)
 		assert(not data.description.is_empty() and data.value > 0)
 		assert(Items.tooltip(id).contains(data.name))
+		for key in data.get("effects", {}):
+			if not is_zero_approx(float(data.effects[key])):
+				assert(Items.STAT_SYMBOLS.has(key) and data.description.contains(Items.STAT_SYMBOLS[key]))
+		if not data.get("modifiers", {}).is_empty():
+			assert(data.description.contains(Items.STAT_SYMBOLS.resistance))
 		var test := STATE.duplicate(true)
 		test.inventory = [id]
 		if data.type == "Treasure":
@@ -32,6 +37,37 @@ func _initialize() -> void:
 				assert(Items.is_valid(test))
 				assert(Items.unequip(test, slot))
 				assert(test.inventory == [id] and test.equipment.is_empty())
+
+	for id in ["RustyDagger~0", "RustyDagger~+0", "RustyDagger~+6", "RustyDagger~+01", "RingOfVigor~+1", "Missing~-1"]:
+		assert(not Items.has_item(id))
+	var better := Items.item("RustyDagger~+1")
+	var worse := Items.item("RustyDagger~-5")
+	assert(better.effects.damage_min == 2 and better.effects.damage_max == 3)
+	assert(worse.effects.damage_min == 0 and worse.effects.damage_max == 1)
+	assert(is_equal_approx(better.effects.agility, 0.0303))
+	assert(better.name.contains("T1 (+1 %)") and Items.tooltip("RustyDagger~+1").contains("+3.03"))
+	var variant_state := STATE.duplicate(true)
+	variant_state.inventory = ["RustyDagger~+1"]
+	assert(Items.equip(variant_state, 0, "MainWeapon") and Items.is_valid(variant_state))
+	assert(is_equal_approx(Items.stats(variant_state).agility, 0.0303))
+	assert(Items.unequip(variant_state, "MainWeapon") and variant_state.inventory == ["RustyDagger~+1"])
+	var counts := []
+	for room in [1, 200]:
+		var random := RandomNumberGenerator.new()
+		random.seed = 111
+		var weapons := 0
+		var high := 0
+		var signs := {}
+		for i in 20000:
+			var id := Items.roll_loot(random, room, true)
+			if Items.item(id).type == "Weapon":
+				weapons += 1
+				var tier := Items.variant_percent(id)
+				signs[signi(tier)] = true
+				high += int(absi(tier) >= 4)
+		assert(weapons > 1000 and signs.has_all([-1, 1]))
+		counts.append(float(high) / weapons)
+	assert(counts[0] < 0.01 and counts[1] > 0.2)
 
 	var starters: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/StartingArtifactsConfig.json"))
 	for kind in ["Warrior", "Rogue", "Sorcerer", "Alchemist", "Archer", "Necromancer"]:
@@ -51,6 +87,16 @@ func _initialize() -> void:
 	var hero := Items.stats(state)
 	assert(hero.max_hp == 125 and hero.damage_min == 14 and hero.damage_max == 19)
 	assert(is_equal_approx(hero.stun, 0.28))
+	var cursed := STATE.duplicate(true)
+	cursed.equipment = {"Artifact1": "DoomCoin", "Artifact2": "DoomCoin"}
+	assert(Items.stats(cursed).damage_min == 0 and Items.stats(cursed).damage_max == 86)
+	assert(cursed.hero.damage_min == 12)
+	cursed.equipment.erase("Artifact2")
+	assert(Items.stats(cursed).damage_min == 2)
+	cursed.equipment.clear()
+	cursed.hero.damage_min = -10
+	cursed.hero.damage_max = -5
+	assert(Items.stats(cursed).damage_min == 0 and Items.stats(cursed).damage_max == 0)
 	state.hero.hp = 125
 	assert(Items.unequip(state, "Artifact1") and state.hero.hp == 115)
 	assert(Items.equip(state, 0) and state.hero.hp == 115) # Aucun soin par rééquipement.

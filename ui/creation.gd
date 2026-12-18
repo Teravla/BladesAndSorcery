@@ -42,6 +42,9 @@ func set_background_bounds(bounds: Rect2) -> void:
 func setup(root) -> void:
 	app = root
 	u = app.u
+	kind = app.store.starting_choice("kind")
+	personality = app.store.starting_choice("personality")
+	artifact = app.store.starting_choice("artifact")
 	$Back.pressed.connect(app.home)
 	$Heading.add_theme_font_override("font", u.heading)
 	u.label(self, app.store.player_name, Rect2(1160, 40, 214, 55), 19, u.IVORY, u.RIGHT)
@@ -103,7 +106,7 @@ func _select_class(key: String) -> void:
 		return
 	kind = key
 	if not app.store.unlocked(kind, personality):
-		personality = "Standard"
+		personality = app.store.starting_choice("personality")
 	_refresh()
 
 
@@ -146,7 +149,8 @@ func _refresh() -> void:
 	trait_hint.text = TRAIT_INFO[personality]
 	artifact_hint.text = Items.item(artifact).description
 	u.clear(portrait)
-	var stats: Dictionary = app.game.preview(kind, personality, artifact, app.store.rules_for(app.store.creative_mode))
+	var stats: Dictionary = app.game.preview(kind, personality, artifact, app.store.rules_for(app.store.creative_mode),
+		app.store.skill_tree(kind))
 	var image := u.picture(portrait, "res://assets/characters/%s.png" % Actors.portrait(kind), Rect2(40, 140, 426, 288))
 	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if u.access.get("TextureFilter", "original") == "original" else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 	image.add_to_group("pixel_art")
@@ -169,7 +173,7 @@ func _refresh() -> void:
 
 func _unlock_hint(category: String, id: String) -> String:
 	var order: Array = app.store.UNLOCK_ORDER[category]
-	var previous: String = order[order.find(id) - 1]
+	var previous: String = order[posmod(order.find(id) - 1, order.size())]
 	var names: Dictionary = u.CLASS_NAMES if category == "kind" else (u.TRAITS if category == "personality" else {})
 	var name: String = names.get(previous, Items.item(previous).name)
 	return "Atteignez la salle 30 dans deux parties avec %s (%d / 2)." % [

@@ -20,6 +20,7 @@ var memberships := {}
 var auth_jobs: Array = []
 var record_jobs: Array = []
 var money_jobs: Array = []
+var skill_jobs: Array = []
 var progress := {}
 var wallets := {}
 var progress_versions := {}
@@ -65,6 +66,7 @@ func _process(_delta: float) -> bool:
 	_finish_auth_jobs()
 	_finish_record_jobs()
 	_finish_money_jobs()
+	_finish_skill_jobs()
 	_start_record_jobs()
 	_start_money_jobs()
 	for id in peers.keys():
@@ -146,6 +148,9 @@ func _message(id: int, data: Dictionary) -> void:
 		return
 	match type:
 		"create", "join", "matchmake":
+			if skill_jobs.any(func(job): return job.account == account):
+				_error(id, "Attendez l’enregistrement de la compétence.")
+				return
 			if memberships.has(account):
 				_error(id, "Vous êtes déjà dans une partie.")
 				return
@@ -166,6 +171,8 @@ func _message(id: int, data: Dictionary) -> void:
 				_matchmake(id, hero)
 		"start":
 			_start_room(id)
+		"learn_skill":
+			_begin_skill(id, data)
 		"act":
 			_action(id, data.get("command"))
 		"retry_money":
@@ -181,6 +188,37 @@ func _message(id: int, data: Dictionary) -> void:
 				if not room.record_error.is_empty():
 					room.record_error = ""
 					_broadcast_room(room.code)
+		"abandon", "depart", "transfer":
+			if not memberships.has(account):
+				return
+			var room: Dictionary = rooms[memberships[account]]
+			if room.game == null or room.game.snapshot().phase in ["dead", "victory"] \
+					or room.money_working or not room.money_pending.is_empty() \
+					or not room.pending_records.is_empty() or not room.recording.is_empty():
+				_error(id, "Impossible d’abandonner pendant une transaction ou en fin de partie.")
+				return
+			if room.players.size() > 2 and (account != room.owner or type != "abandon"):
+				var next: Variant = data.get("index", -1)
+				if (account == room.owner and (type != "transfer" or not _all_online(room))) \
+						or (account != room.owner and type != "depart") \
+						or not room.game.act(account, {"type": "depart", "index": next}):
+					_error(id, "Départ ou transfert refusé.")
+					return
+				room.players.erase(account)
+				room.heroes.erase(account)
+				memberships.erase(account)
+				room.owner = room.game.snapshot().host
+				_send(id, {"type": "welcome", "reason": ""})
+				if room.game.snapshot().phase == "dead":
+					room.record_kind = "game"
+					room.pending_records = room.players.duplicate()
+				_broadcast_room(room.code)
+				return
+			for member in room.players:
+				memberships.erase(member)
+				if connected_accounts.has(member):
+					_send(connected_accounts[member], {"type": "abandoned"})
+			rooms.erase(room.code)
 		"leave":
 			_leave_room(account)
 		_:
@@ -197,6 +235,10 @@ func _begin_auth(id: int, data: Dictionary) -> void:
 	if not user is String or not password is String or user.length() > 32 or password.length() > 128:
 		_error(id, "Identifiants invalides.")
 		return
+	var starters: Variant = data.get("starters", Store.DEFAULT_STARTERS)
+	if data.type == "register" and not Store.valid_starters(starters):
+		_error(id, "Choix de départ invalides.")
+		return
 	var now := Time.get_ticks_msec()
 	for old_ip in last_auth.keys():
 		if now - int(last_auth[old_ip]) > 60000:
@@ -208,7 +250,7 @@ func _begin_auth(id: int, data: Dictionary) -> void:
 	last_auth[ip] = now
 	var thread := Thread.new()
 	peer.auth_pending = true
-	var error := thread.start(_authenticate.bind(data.type, user, password))
+	var error := thread.start(_authenticate.bind(data.type, user, password, starters))
 	if error != OK:
 		peer.auth_pending = false
 		_error(id, "Authentification indisponible.")
@@ -216,9 +258,9 @@ func _begin_auth(id: int, data: Dictionary) -> void:
 	auth_jobs.append({"thread": thread, "peer": id, "username": user})
 
 
-func _authenticate(type: String, username: String, password: String) -> Dictionary:
+func _authenticate(type: String, username: String, password: String, starters: Dictionary = Store.DEFAULT_STARTERS) -> Dictionary:
 	account_lock.lock()
-	var result: Dictionary = accounts.register_account(username, password) if type == "register" \
+	var result: Dictionary = accounts.register_account(username, password, starters) if type == "register" \
 		else accounts.authenticate(username, password)
 	if result.ok:
 		account_sequence += 1
@@ -244,6 +286,7 @@ func _finish_auth_jobs() -> void:
 				"invalid_password": "Le mot de passe doit comporter au moins 8 octets.",
 				"invalid_credentials": "Identifiant ou mot de passe incorrect.",
 				"account_exists": "Cet identifiant existe déjà.",
+				"invalid_starters": "Choix de départ invalides.",
 				"storage_error": "Stockage des comptes indisponible.",
 				"corrupt_storage": "Stockage des comptes illisible.",
 			}
@@ -273,6 +316,49 @@ func _valid_hero(hero: Variant) -> bool:
 		and hero.get("artifact") in Store.UNLOCK_ORDER.artifact
 
 
+func _begin_skill(id: int, data: Dictionary) -> void:
+	var account: String = peers[id].account
+	var kind: Variant = data.get("kind")
+	var skill: Variant = data.get("skill")
+	var expected: Variant = data.get("rank")
+	if memberships.has(account) or skill_jobs.size() >= 2 \
+			or skill_jobs.any(func(job): return job.account == account) \
+			or not kind is String or not skill is String or not (expected is int or expected is float) \
+			or not is_finite(expected) or expected != floor(expected) or expected < 0 or expected > 5:
+		_error(id, "Achat de compétence indisponible.")
+		return
+	var thread := Thread.new()
+	if thread.start(_learn_skill.bind(account, kind, skill, int(expected))) != OK:
+		_error(id, "Impossible d’enregistrer la compétence.")
+		return
+	skill_jobs.append({"thread": thread, "account": account})
+
+
+func _learn_skill(account: String, kind: String, skill: String, rank: int) -> Dictionary:
+	account_lock.lock()
+	var result: Dictionary = accounts.learn_skill_authenticated(account, kind, skill, rank)
+	if result.ok:
+		account_sequence += 1
+		result.sequence = account_sequence
+	account_lock.unlock()
+	return result
+
+
+func _finish_skill_jobs() -> void:
+	for job in skill_jobs.duplicate():
+		var thread: Thread = job.thread
+		if thread.is_alive():
+			continue
+		var result: Dictionary = thread.wait_to_finish()
+		skill_jobs.erase(job)
+		if result.ok:
+			_apply_account_result(job.account, result)
+			if connected_accounts.has(job.account):
+				_send(connected_accounts[job.account], {"type": "skill_progress", "progress": progress[job.account]})
+		elif connected_accounts.has(job.account):
+			_error(connected_accounts[job.account], "Achat refusé ou enregistrement impossible. Réessayez.")
+
+
 func _create_room(id: int, hero: Dictionary, public: bool) -> void:
 	if rooms.size() >= MAX_ROOMS:
 		_error(id, "Le serveur ne peut pas créer d’autre partie.")
@@ -288,7 +374,7 @@ func _create_room(id: int, hero: Dictionary, public: bool) -> void:
 	var account: String = peers[id].account
 	rooms[code] = {"code": code, "owner": account, "players": [account], "heroes": {account: hero.duplicate(true)},
 		"public": public, "game": null, "level": _best_room(account), "pending_records": [],
-		"recording": [], "record_error": "", "money_pending": {}, "money_working": false,
+		"recording": [], "record_error": "", "record_kind": "", "money_pending": {}, "money_working": false,
 		"money_error": ""}
 	memberships[account] = code
 	_broadcast_room(code)
@@ -350,6 +436,7 @@ func _start_room(id: int) -> void:
 	for player in room.players:
 		var hero: Dictionary = room.heroes[player].duplicate(true)
 		hero.id = player
+		hero.skills = progress.get(player, {}).get("skill_trees", {}).get(hero.kind, {}).duplicate(true)
 		players.append(hero)
 	var game := Coop.new()
 	if not game.start(players, Store.GAMEPLAY.duplicate(true)):
@@ -374,7 +461,13 @@ func _action(id: int, command: Variant) -> void:
 	if room.money_working or not room.money_pending.is_empty():
 		_error(id, "Transaction d’or en attente ; réessayez après son enregistrement.")
 		return
+	if not room.pending_records.is_empty() or not room.recording.is_empty():
+		_error(id, "Enregistrement de la progression en cours ; réessayez.")
+		return
 	room.money_error = ""
+	if command.get("type") == "depart" or command.get("room", room.game.snapshot().room) != room.game.snapshot().room:
+		_error(id, "Commande périmée ou non autorisée.")
+		return
 	if command.get("type") == "sell":
 		if command.get("game") != room.code:
 			_error(id, "Vente périmée.")
@@ -383,8 +476,9 @@ func _action(id: int, command: Variant) -> void:
 		if quote.is_empty():
 			_error(id, "Vente impossible : objet, sac ou salle invalide.")
 			return
-		room.money_pending = {"kind": "sale", "account": account, "quote": quote,
-			"credits": {account: quote.value}}
+		if not room.game.complete_sale(account, quote):
+			_error(id, "Vente impossible : le sac a changé.")
+			return
 		_broadcast_room(room.code)
 		return
 	var previous_phase: String = room.game.snapshot().phase
@@ -393,8 +487,12 @@ func _action(id: int, command: Variant) -> void:
 		return
 	var state: Dictionary = room.game.snapshot()
 	if previous_phase == "fight" and state.phase == "cleared":
+		room.record_kind = "skill"
+		room.pending_records = room.players.duplicate()
+	if previous_phase not in ["dead", "victory"] and state.phase in ["dead", "victory"]:
 		room.money_pending = {"kind": "reward", "credits": state.gold_shares.duplicate()}
 	if state.phase in ["dead", "victory"] and room.pending_records.is_empty() and room.recording.is_empty():
+		room.record_kind = "game"
 		room.pending_records = room.players.duplicate()
 	_broadcast_room(room.code)
 
@@ -417,7 +515,7 @@ func _broadcast_room(code: String) -> void:
 			players.append({"name": account, "online": connected_accounts.has(account)})
 		data = {"type": "lobby", "code": code, "owner": room.owner, "players": players}
 	else:
-		data = {"type": "state", "code": code, "game": room.game.snapshot(), "paused": not _all_online(room),
+		data = {"type": "state", "code": code, "game": room.game.snapshot(), "events": room.game.events, "paused": not _all_online(room),
 			"record_error": room.record_error, "recording": not room.pending_records.is_empty() or not room.recording.is_empty(),
 			"money_pending": not room.money_pending.is_empty(), "money_error": room.money_error,
 			"money_retry": not room.money_pending.is_empty() and room.money_pending.kind != "fatal"}
@@ -438,7 +536,8 @@ func _disconnect(id: int) -> void:
 		var code: String = memberships[account]
 		var room: Dictionary = rooms[code]
 		if room.game == null or (room.game.snapshot().phase in ["dead", "victory"] \
-				and room.pending_records.is_empty() and room.recording.is_empty()):
+				and room.pending_records.is_empty() and room.recording.is_empty() \
+				and room.money_pending.is_empty() and not room.money_working):
 			_leave_room(account)
 		else:
 			_broadcast_room(code)
@@ -450,7 +549,8 @@ func _leave_room(account: String) -> void:
 	var code: String = memberships[account]
 	var room: Dictionary = rooms[code]
 	if room.game != null and (room.game.snapshot().phase not in ["dead", "victory"] \
-			or not room.pending_records.is_empty() or not room.recording.is_empty()):
+			or not room.pending_records.is_empty() or not room.recording.is_empty() \
+			or not room.money_pending.is_empty() or room.money_working):
 		if connected_accounts.has(account):
 			_error(connected_accounts[account], "Une partie commencée ne peut pas être quittée sans la mettre en pause.")
 		return
@@ -471,14 +571,7 @@ func _best_room(account: String) -> int:
 
 
 func _unlocked(account: String, category: String, value: String) -> bool:
-	var order: Array = Store.UNLOCK_ORDER[category]
-	var index := order.find(value)
-	if index < 0:
-		return false
-	if index == 0:
-		return true
-	var earned: Dictionary = progress.get(account, {}).get("earned", {})
-	return int(earned.get(category + "_" + order[index - 1], 0)) >= 2
+	return Store.profile_choice_unlocked(category, value, progress.get(account, {}))
 
 
 func _start_record_jobs() -> void:
@@ -496,7 +589,9 @@ func _start_record_jobs() -> void:
 			for category in ["kind", "personality", "artifact"]:
 				earned[category + "_" + hero[category]] = 1
 		var thread := Thread.new()
-		var error := thread.start(_record_game.bind(account, code, int(state.room), state.phase == "victory", earned))
+		var job := _record_skill.bind(account, room.heroes[account].kind, int(state.room)) \
+			if room.record_kind == "skill" else _record_game.bind(account, code, int(state.room), state.phase == "victory", earned)
+		var error := thread.start(job)
 		if error != OK:
 			room.pending_records.push_front(account)
 			room.record_error = "Impossible d’enregistrer les résultats multijoueur."
@@ -511,6 +606,16 @@ func _record_game(account: String, code: String, floor: int, won: bool, earned: 
 	var result: Dictionary = accounts.record_authenticated(account, code, floor, won, earned)
 	if result.get("error") == "game_already_recorded":
 		result = accounts.get_progress_authenticated(account)
+	if result.ok:
+		account_sequence += 1
+		result.sequence = account_sequence
+	account_lock.unlock()
+	return result
+
+
+func _record_skill(account: String, kind: String, floor: int) -> Dictionary:
+	account_lock.lock()
+	var result: Dictionary = accounts.record_skill_authenticated(account, kind, floor)
 	if result.ok:
 		account_sequence += 1
 		result.sequence = account_sequence
@@ -536,7 +641,8 @@ func _finish_record_jobs() -> void:
 			room.pending_records.push_back(job.account)
 			room.record_error = "Échec de l’enregistrement des résultats. Réessayez."
 		_broadcast_room(job.code)
-		if room.pending_records.is_empty() and room.recording.is_empty():
+		if room.pending_records.is_empty() and room.recording.is_empty() \
+				and room.game.snapshot().phase in ["dead", "victory"]:
 			for account in room.players.duplicate():
 				if not connected_accounts.has(account):
 					_leave_room(account)
@@ -595,23 +701,15 @@ func _finish_money_jobs() -> void:
 		if result.ok:
 			for account in result.balances:
 				_apply_wallet(account, int(result.balances[account]), result.sequence)
-			if room.money_pending.kind == "sale":
-				var completed: bool = room.game.complete_sale(room.money_pending.account, room.money_pending.quote)
-				if not completed:
-					push_error("Incohérence critique après crédit d’une vente.")
-					room.money_pending = {"kind": "fatal"}
-					room.money_error = "Incohérence après crédit : partie bloquée, contactez le serveur."
-					_broadcast_room(job.code)
-					continue
 			room.money_pending = {}
 			room.money_error = ""
 		else:
-			if room.money_pending.kind == "sale":
-				room.money_pending = {}
-				room.money_error = "Échec de la vente : objet conservé, aucun crédit (" + str(result.error) + ")."
-			else:
-				room.money_error = "Échec de l’enregistrement de l’or (" + str(result.error) + "). Réessayez."
+			room.money_error = "Échec de l’enregistrement de l’or (" + str(result.error) + "). Réessayez."
 		_broadcast_room(job.code)
+		if room.money_pending.is_empty() and room.pending_records.is_empty() and room.recording.is_empty():
+			for account in room.players.duplicate():
+				if not connected_accounts.has(account):
+					_leave_room(account)
 
 
 func _send(id: int, data: Dictionary) -> void:

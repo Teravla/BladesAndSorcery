@@ -6,6 +6,8 @@ const Store = preload("res://core/store.gd")
 const Actors = preload("res://core/actors.gd")
 const Inventory = preload("res://ui/inventory.gd")
 const Coop = preload("res://core/coop.gd")
+const CoopScene = preload("res://ui/coop_battle.tscn")
+const Kit = preload("res://ui/kit.gd")
 
 var app
 var directory := "res://.godot/test-game-" + Crypto.new().generate_random_bytes(8).hex_encode()
@@ -58,25 +60,144 @@ func _run() -> void:
 	_launch()
 	await process_frame
 	assert(app.screen.name == "Home")
-	app.screen._online()
+	_click(312, 628)
 	assert(app.overlay.visible)
 	var online = app.overlay.get_child(0)
-	assert(online.password.secret)
+	assert(online.password.secret and not online.local and online.email != null)
+	online._authenticate(false)
+	assert(not online.username.visible and online.email.has_focus())
+	for button in online.panel.find_children("*", "Button", true, false):
+		if button.text == "Créer un compte":
+			button.pressed.emit()
+	assert(online.username.visible)
+	online._signup_choices.kind.select(5)
+	assert(online._starters().kind == "Necromancer")
+	online._signup_choices.kind.select(0)
+	online.username.text = "Alice"
+	online._authenticate(true)
+	assert(online.email.has_focus() and "e-mail" in online.status.text and "passe" not in online.status.text)
+	online.email.text = "alice@example.invalid"
+	online._authenticate(true)
+	assert(online.password.has_focus() and "Choisissez un mot de passe" in online.status.text)
+	online.password.text = "court"
+	online._authenticate(true)
+	assert("8 caractères" in online.status.text)
+	online.password.text = "huitmots"
+	online.username.clear()
+	online._authenticate(true)
+	assert(online.username.has_focus() and "pseudo" in online.status.text)
+	online._use_server(true)
+	assert(online.password.secret and online.local)
+	online._use_server(false)
 	online._received({"type": "welcome", "username": "Alice", "best_room": 0,
 		"progress": {"games": 0, "wins": 0, "best_floor": 0, "earned": {}}})
 	assert(online.kind.is_item_disabled(1) and not online.kind.is_item_disabled(0))
+	online.profile_progress["skill_trees"] = {"Warrior": {"vigor": 1}}
+	var online_hero: Dictionary = online._hero()
+	assert(online_hero == JSON.parse_string(JSON.stringify(online_hero)))
+	online._skills()
+	assert(is_instance_valid(online.skill_view))
+	assert(online.skill_view.find_children("*", "Button", true, false).any(func(button): return button.text == "Apprendre"))
+	for index in 6:
+		var selector: OptionButton = online.skill_view.find_children("*", "OptionButton", true, false)[0]
+		selector.select(index)
+		selector.item_selected.emit(index)
+		assert(not online.skill_view.selected.is_empty())
+	online.skill_view.closed.emit()
+	assert(online.skill_view == null)
 	var cooperative = Coop.new()
 	assert(cooperative.start([{"id": "Alice", "name": "Alice", "kind": "Warrior",
-		"personality": "Standard", "artifact": "RingOfVigor"}], {}))
+		"personality": "Standard", "artifact": "RingOfVigor"},
+		{"id": "Bob", "name": "Bob", "kind": "Warrior", "personality": "Standard", "artifact": "RingOfVigor"}], {}))
 	var game_state: Dictionary = cooperative.snapshot()
-	game_state.phase = "cleared"
-	game_state.loot = [null, "RingOfVigor"]
-	game_state.heroes[0].inventory = ["RingOfVigor"]
-	online._received({"type": "state", "game": game_state, "paused": false})
-	online._inventory()
-	online._equip_slots(0)
-	assert(online.panel != null)
+	online._received({"type": "state", "code": "test", "game": game_state, "paused": false})
+	assert(app.screen.name == "CoopBattle" and not app.overlay.visible)
+	assert(app.screen.hero != null and not app.screen.enemies.is_empty())
+	var footer_nodes: Array = app.screen.get_node("HUD").find_children("*", "Label", false, false)
+	var footer_labels: Array = footer_nodes.map(func(label): return label.text)
+	for row in Kit.stat_rows(app.game.stats()):
+		var title: String = Inventory.Items.STAT_SYMBOLS[row.key] + " " + row.label
+		assert(footer_labels.has(title) and footer_labels.has(row.value))
+		for label in footer_nodes.filter(func(node): return node.text == title or node.text == row.value):
+			var font: Font = label.get_theme_font("font")
+			assert(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= label.size.x)
+	assert(not app.screen.hero_commands.find_children("*", "Button", true, false).any(func(button): return "Journal" in button.text))
+	var enemy = app.screen.enemies[0]
+	assert(enemy.find_children("*", "Label", true, false).any(func(label): return game_state.enemies[0].name in label.text))
+	assert(enemy.target.tooltip_text.contains(Inventory.Items.STAT_SYMBOLS.accuracy + " Précision"))
+	app.screen._members.Bob.target.pressed.emit()
+	assert(app.screen._inspect_id == "Bob" and not app.overlay.visible)
+	assert(app.screen._inspect_panel.find_children("*", "Label", true, false).any(func(label): return label.text == "Bob"))
+	game_state.heroes[1].hero.hp = 0
+	app.nakama.message_received.emit({"type": "state", "code": "test", "game": game_state})
+	var fallen = app.screen._members.Bob
+	assert(not fallen.sprite.visible and fallen.death_mark.visible and not fallen.target.disabled)
+	assert(app.screen._inspect_id == "Bob")
+	assert(app.screen._inspect_panel.find_children("*", "Label", true, false).any(func(label): return label.text.begins_with("0 /")))
+	app.screen._close_ally_stats()
+	await process_frame
+	var center: Vector2 = fallen.death_mark.global_position
+	_click(center.x, center.y)
+	assert(app.screen._inspect_id == "Bob" and not app.overlay.visible)
+	var revive: Array = app.screen._inspect_panel.find_children("*", "Button", true, false).filter(func(button): return button.text == "Ressusciter")
+	assert(revive.size() == 1)
+	revive[0].pressed.emit()
+	assert(app.overlay.visible)
 	app.close_modal()
+	game_state.heroes[1].revived = true
+	app.nakama.message_received.emit({"type": "state", "code": "test", "game": game_state})
+	assert(not app.screen._members.Bob.target.disabled and not app.screen._members.Bob.sprite.visible)
+	assert(not app.screen._inspect_panel.find_children("*", "Button", true, false).any(func(button): return button.text == "Ressusciter"))
+	app.screen._close_ally_stats()
+	game_state.phase = "cleared"
+	game_state.enemies = []
+	game_state.loot = []
+	game_state.shared = ["RingOfVigor"]
+	game_state.recent_loot = ["RingOfVigor"]
+	app.nakama.message_received.emit({"type": "state", "code": "test", "game": game_state, "paused": false})
+	assert(app.screen.find_children("*", "Button", true, false).any(func(button): return button.text == "Ouvrir le sac commun"))
+	assert(app.screen.hero_commands.get_child(1).disabled)
+	assert(app.screen.hero_commands.find_children("*", "Button", true, false).any(func(button): return button.text == "Je suis prêt"))
+	game_state.ready_votes = ["Alice"]
+	app.nakama.message_received.emit({"type": "state", "code": "test", "game": game_state, "paused": false})
+	assert(not app.screen.hero_commands.get_child(1).disabled)
+	assert(app.screen.hero_commands.find_children("*", "Button", true, false).any(func(button): return button.text == "Annuler · prêt"))
+	var observer = CoopScene.instantiate()
+	root.add_child(observer)
+	observer.hide()
+	observer.u = app.u
+	observer.state = game_state.duplicate(true)
+	observer._loot()
+	var unchanged: Dictionary = game_state.duplicate(true)
+	var loot_item: Button = app.screen._loot_scroll.find_children("*", "Button", true, false)[0]
+	assert(loot_item.find_children("*", "Label", true, false).any(
+		func(label): return label.text == "Valeur %d" % Inventory.Items.item("RingOfVigor").value))
+	loot_item.pressed.emit()
+	assert(not app.screen._loot_panel.visible and observer._loot_panel.visible and game_state == unchanged)
+	var group_bag = app.overlay.get_child(0)
+	assert(group_bag is Inventory and group_bag._command.is_valid())
+	assert(group_bag._shared and group_bag.state.inventory == ["RingOfVigor"])
+	assert(group_bag._selected == group_bag._bag_buttons.RingOfVigor)
+	assert(not group_bag.find_children("*", "Button", true, false).any(
+		func(button): return button.text.begins_with("Mon sac") or button.text.begins_with("Commun (")))
+	group_bag._equip(0, "Artifact2")
+	assert(group_bag.state.inventory == ["RingOfVigor"])
+	app.close_modal()
+	app.nakama.message_received.emit({"type": "state", "code": "test", "game": game_state, "paused": false})
+	assert(not app.screen.find_children("*", "Button", true, false).any(func(button): return button.text == "Ouvrir le sac commun"))
+	assert(observer._loot_panel.visible)
+	game_state.room += 1
+	app.nakama.message_received.emit({"type": "state", "code": "test", "game": game_state, "paused": false})
+	assert(app.screen._loot_panel.visible)
+	var open_bag: Array = app.screen._loot_panel.find_children("*", "Button", true, false).filter(func(button): return button.text == "Ouvrir le sac commun")
+	open_bag[0].pressed.emit()
+	assert(not app.screen._loot_panel.visible and app.overlay.visible and observer._loot_panel.visible)
+	app.close_modal()
+	observer.free()
+	app.screen.back()
+	assert(app.overlay.visible)
+	app.nakama.message_received.emit({"type": "welcome", "reason": ""})
+	assert(app.screen.name == "Home" and not app.overlay.visible)
 	_click(135, 80)
 	assert(app.overlay.visible)
 	var field = app.preferences_view.find_children("*", "LineEdit", true, false)[0]
@@ -185,6 +306,8 @@ func _run() -> void:
 	var loot_buttons: Array = app.screen.get_node("HUD").find_children("*", "Button", true, false)
 	var treasure_button: Button = loot_buttons.filter(func(button): return button.text.begins_with("Pièce Ancienne"))[0]
 	assert(treasure_button.get_children().any(func(child): return child is Inventory.GearGlyph and child.kind == "Treasure"))
+	assert(treasure_button.find_children("*", "Label", true, false).any(
+		func(label): return label.text == "Valeur %d" % Inventory.Items.item("AncientCoin").value))
 	treasure_button.pressed.emit()
 	assert(app.screen.tutorial_step == 2 and app.overlay.visible)
 	var tutorial_inventory = app.overlay.get_child(0)
@@ -194,9 +317,11 @@ func _run() -> void:
 	loot_buttons = app.screen.get_node("HUD").find_children("*", "Button", true, false)
 	var artifact_button: Button = loot_buttons.filter(func(button): return button.text.begins_with("Pierre-Cœur"))[0]
 	assert(artifact_button.get_children().any(func(child): return child is Inventory.GearGlyph and child.kind == "Artifact"))
+	assert(artifact_button.find_children("*", "Label", true, false).any(
+		func(label): return label.text == "Valeur %d" % Inventory.Items.item("Heartstone").value))
 	artifact_button.pressed.emit()
 	tutorial_inventory = app.overlay.get_child(0)
-	assert(tutorial_inventory._filter == 0 and tutorial_inventory._selected == tutorial_inventory._bag_buttons.Heartstone)
+	assert(tutorial_inventory._filter == 1 and tutorial_inventory._selected == tutorial_inventory._bag_buttons.Heartstone)
 	tutorial_inventory._equip(0, "Artifact2")
 	assert(app.game.state.equipment.Artifact2 == "CharmOfFocus")
 	app.close_modal()
@@ -263,7 +388,7 @@ func _run() -> void:
 	_key(KEY_ESCAPE)
 	assert(not app.overlay.visible)
 	_key(KEY_I)
-	assert(app.overlay.get_child(0)._filter == 2)
+	assert(app.overlay.get_child(0)._filter == 1)
 	_key(KEY_ESCAPE)
 	_key(KEY_1)
 	assert(state.turn == 2)
@@ -284,7 +409,7 @@ func _run() -> void:
 	assert(app.screen.get_node("NewGame").get_theme_font_size("font_size") == 29)
 	assert(app.screen.get_node("NewGame").get_theme_font("font") is SystemFont)
 	assert(app.screen.get_node("Shade").visible)
-	_click(280, 641)
+	_click(280, 699)
 	await process_frame
 	await process_frame
 	assert(app.screen.name == "History")
@@ -307,7 +432,7 @@ func _run() -> void:
 	assert(store.saves().front().phase == "victory")
 	_click(506, 718)
 	assert(app.screen.name == "Home")
-	_click(287, 644)
+	_click(287, 699)
 	await process_frame
 	await process_frame
 	_click(1182, 221)

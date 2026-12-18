@@ -10,10 +10,14 @@ const PAGES := {
 	"creation": preload("res://ui/creation.tscn"),
 	"history": preload("res://ui/history.tscn"),
 	"battle": preload("res://ui/battle.tscn"),
+	"coop": preload("res://ui/coop_battle.tscn"),
 }
 
 var u := Kit.new()
-var store := Store.new()
+const AccountStore = preload("res://core/account_store.gd")
+const Nakama = preload("res://network/nakama.gd")
+var store: Store = AccountStore.new()
+var nakama: Nakama
 var game := Adventure.new()
 var preferences_view: Settings
 var inventory_options := {"filter": 1, "sort": 0}
@@ -34,12 +38,44 @@ var _preview_fullscreen := false
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	store.load_settings()
+	_new_session()
 	configure()
 	screen = $Screen/Home
 	screen.setup(self)
 	resized.connect(_extend_background)
 	_extend_background.call_deferred()
 	soundtrack("launch_menu")
+
+
+func _new_session() -> void:
+	if is_instance_valid(nakama):
+		nakama.close()
+		remove_child(nakama)
+		nakama.queue_free()
+	nakama = Nakama.new()
+	add_child(nakama)
+	nakama.authenticated.connect(func(): store.attach(nakama))
+	nakama.disconnected.connect(func(_reason): store.detach())
+
+
+func flush_profile() -> bool:
+	return await store.flush() if store is AccountStore else true
+
+
+func logout() -> void:
+	if not await flush_profile():
+		message("Synchronisation impossible", "Les dernières modifications ne sont pas sur Nakama. Vous pouvez réessayer ou les abandonner.", _logout_now, "Abandonner")
+		return
+	_logout_now()
+
+
+func _logout_now() -> void:
+	store.detach()
+	nakama.sign_out()
+	nakama = null
+	_new_session()
+	game = Adventure.new()
+	home()
 
 
 func configure() -> void:
@@ -99,12 +135,20 @@ func sound(effect: String) -> void:
 	player.play()
 
 
-func navigate(page: String, song: String) -> void:
+func group_battle(client, account: String, message: Dictionary) -> void:
+	tutorial = false
+	game = Adventure.new()
+	navigate("coop", "fight_room", {"client": client, "account": account, "message": message})
+
+
+func navigate(page: String, song: String, group := {}) -> void:
 	close_modal()
 	u.clear($Screen)
 	soundtrack(song)
 	screen = PAGES[page].instantiate()
 	$Screen.add_child(screen)
+	if not group.is_empty():
+		screen.bind_group(group)
 	screen.setup(self)
 	_extend_background()
 
@@ -212,7 +256,8 @@ func begin(hero_name: String, kind: String, personality: String, artifact: Strin
 		return
 	game = Adventure.new()
 	tutorial = false
-	game.start(hero_name, kind, personality, artifact, store.rules_for(store.creative_mode), store.creative_mode)
+	game.start(hero_name, kind, personality, artifact, store.rules_for(store.creative_mode), store.creative_mode,
+		not store.is_guest(), store.skill_tree(kind))
 	navigate("battle", "fight_room")
 
 
@@ -308,13 +353,30 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		shutdown()
+		if is_instance_valid(screen) and screen.has_method("request_quit"):
+			screen.request_quit()
+		else:
+			shutdown()
 
 
 func shutdown() -> void:
 	if _closing:
 		return
 	_closing = true
+	if store is AccountStore and store.syncing:
+		message("Synchronisation", "Enregistrement de votre aventure sur Nakama…")
+	if not await flush_profile():
+		_closing = false
+		message("Synchronisation impossible", "Les dernières modifications ne sont pas sur Nakama. Quitter malgré tout ?", _quit, "Quitter")
+		return
+	_quit()
+
+
+func _quit() -> void:
+	_closing = true
+	while nakama.busy:
+		await get_tree().process_frame
+	nakama.close()
 	music.stop()
 	$Effects.stop()
 	# Laisser au mixeur le temps de libérer les flux avant la fermeture.
