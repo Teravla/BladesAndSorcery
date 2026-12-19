@@ -36,7 +36,7 @@ static func load_items(path: String) -> Dictionary:
 	while parser.read() == OK:
 		if parser.get_node_type() != XMLParser.NODE_ELEMENT or parser.get_node_name() != "Item":
 			continue
-		var id := parser.get_attribute_value("id")
+		var id := parser.get_named_attribute_value("id")
 		while parser.read() == OK:
 			if parser.get_node_type() == XMLParser.NODE_ELEMENT and parser.get_node_name() == "object":
 				result[id] = _read_value(parser)
@@ -53,7 +53,7 @@ static func _read_value(parser: XMLParser) -> Variant:
 				if parser.get_node_type() == XMLParser.NODE_ELEMENT_END and parser.get_node_name() == name:
 					return result
 				if parser.get_node_type() == XMLParser.NODE_ELEMENT and parser.get_node_name() == "entry":
-					var key := parser.get_attribute_value("key")
+					var key := parser.get_named_attribute_value("key")
 					result[key] = _read_child_value(parser)
 			return result
 		"array":
@@ -79,7 +79,7 @@ static func _read_child_value(parser: XMLParser) -> Variant:
 
 
 static func _read_scalar(parser: XMLParser) -> Variant:
-	var value_type := parser.get_attribute_value("type")
+	var value_type := parser.get_named_attribute_value("type")
 	var text := ""
 	if not parser.is_empty():
 		while parser.read() == OK:

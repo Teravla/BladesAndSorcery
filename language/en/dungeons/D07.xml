@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="name"><value type="string">The Iron Bastion</value></entry>
+  <entry key="environment"><value type="string">Military fortress</value></entry>
+  <entry key="boss_name"><value type="string">The Iron Tyrant</value></entry>
+  <entry key="mechanic_name"><value type="string">Reinforcements</value></entry>
+  <entry key="description"><value type="string">Enemy reinforcements arrive after several rounds.</value></entry>
+  <entry key="condition_1"><value type="string">Complete {target}</value></entry>
+  <entry key="condition_2"><value type="string">Complete {minimum} expeditions with all four heroes alive</value></entry>
+</object>

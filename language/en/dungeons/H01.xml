@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="name"><value type="string">Infernum</value></entry>
+  <entry key="environment"><value type="string">Infernal realm</value></entry>
+  <entry key="boss_name"><value type="string">Cyclic bosses</value></entry>
+  <entry key="mechanic_name"><value type="string">Infernal Corruption</value></entry>
+  <entry key="description"><value type="string">Enemies scale infinitely, curses accumulate, and the nine circles of Hell follow one another.</value></entry>
+  <entry key="condition_1"><value type="string">Complete all {minimum} dungeons</value></entry>
+  <entry key="condition_2"><value type="string">Defeat {minimum} Assassins</value></entry>
+  <entry key="condition_3"><value type="string">Defeat {minimum} Goblins</value></entry>
+  <entry key="condition_4"><value type="string">Defeat {minimum} Liches</value></entry>
+  <entry key="condition_5"><value type="string">Defeat {minimum} Slimes</value></entry>
+  <entry key="condition_6"><value type="string">Defeat {minimum} Succubi</value></entry>
+  <entry key="condition_7"><value type="string">Defeat {minimum} Wolves</value></entry>
+  <entry key="condition_8"><value type="string">Unlock {minimum} heroes</value></entry>
+  <entry key="condition_9"><value type="string">Own a +{minimum} weapon</value></entry>
+  <entry key="condition_10"><value type="string">Own +{minimum} armor</value></entry>
+  <entry key="condition_11"><value type="string">Earn {minimum} Gold from selling treasure</value></entry>
+  <entry key="condition_12"><value type="string">Complete {minimum} expeditions with all four heroes alive</value></entry>
+  <entry key="condition_13"><value type="string">Defeat The Hollow King with all four heroes alive</value></entry>
+</object>

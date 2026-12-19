@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="available"><value type="string">Available by default.</value></entry>
+  <entry key="any_joiner"><value type="string"> OR </value></entry>
+  <entry key="all_joiner"><value type="string"> AND </value></entry>
+</object>

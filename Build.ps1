@@ -31,6 +31,16 @@ if ($RemainingArguments) {
 }
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'network\configure_nakama.ps1')
+$clientKeyReady = Initialize-NakamaClientKey `
+    -KeyFile (Join-Path $PSScriptRoot 'network\nakama_client.txt') `
+    -ConfigPath (Join-Path $PSScriptRoot '.env') `
+    -EnvironmentKey ([string]$env:NAKAMA_SERVER_KEY)
+if ($Export -and -not $clientKeyReady) {
+    throw 'Clé client Nakama manquante : configurer NAKAMA_SERVER_KEY ou server_key dans .env avant export.'
+}
+& (Join-Path $PSScriptRoot 'tests\nakama_client_config.ps1')
+
 Write-Output 'Validation XML des modeles (XSD 1.1) et des traductions'
 & $Python -m unittest discover -s (Join-Path $PSScriptRoot 'tests') -p 'test_model_schemas.py' `
     -k 'test_all_models_validate' -k 'test_language_xml_well_formed'
@@ -109,7 +119,9 @@ function Invoke-ProjectGodot {
 }
 
 Invoke-ProjectGodot -Arguments @('--import')
-foreach ($suite in @('items', 'combat', 'store', 'inventory', 'game', 'coop', 'accounts', 'server_rules')) {
+foreach ($suite in @('items', 'combat', 'store', 'inventory', 'game', 'multiplayer_only', 'coop', 'accounts', 'server_rules',
+        'v3_models', 'v3_combat', 'expedition_v3', 'v3_ui', 'nakama_v3_relay', 'nakama_client_key',
+        'character_uids', 'dungeons', 'nakama_storage_format')) {
     Write-Output "Test $suite"
     Invoke-ProjectGodot -Arguments @('--script', "res://tests/$suite.gd")
 }

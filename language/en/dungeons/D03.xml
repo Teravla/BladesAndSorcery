@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="name"><value type="string">The Forsaken Mines</value></entry>
+  <entry key="environment"><value type="string">Underground mines</value></entry>
+  <entry key="boss_name"><value type="string">The Goblin Warlord</value></entry>
+  <entry key="mechanic_name"><value type="string">Collapsing Tunnels</value></entry>
+  <entry key="description"><value type="string">Some passages collapse after being crossed.</value></entry>
+  <entry key="condition_1"><value type="string">Complete {target}</value></entry>
+  <entry key="condition_2"><value type="string">Defeat {minimum} Wolves</value></entry>
+  <entry key="condition_3"><value type="string">Collect {minimum} Leather</value></entry>
+</object>

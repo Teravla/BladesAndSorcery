@@ -2,24 +2,37 @@ extends RefCounted
 ## Les sauvegardes ne stockent que les identifiants du catalogue. Chaque
 ## occurrence d'un identifiant dans le sac représente un exemplaire.
 
-const ModelLoader = preload("res://models/loader.gd")
 const Actors = preload("res://core/actors.gd")
-static var _catalogue: Dictionary = ModelLoader.load_items("res://models/items.xml")
-static var _localized_items: Dictionary = ModelLoader.load_directory("res://language/en/items")
-static var COMPATIBLE: Dictionary = ModelLoader.load_xml("res://models/slot_compatibility.xml")
-static var SLOTS: Dictionary = _language_names("slots")
-static var TYPES: Dictionary = _language_names("item_types")
-static var DAMAGE: Dictionary = _language_names("damage_types")
-static var LABELS: Dictionary = _language_names("stats")
-static var FLAT_STATS: Array = ModelLoader.load_xml("res://models/flat_stats.xml").keys()
-
-
-static func _language_names(category: String) -> Dictionary:
-	var entries := ModelLoader.load_directory("res://language/en/" + category)
-	var names := {}
-	for id in entries:
-		names[id] = entries[id].get("name", id)
-	return names
+const LegacyCatalog = preload("res://core/legacy_catalog.gd")
+const Skills = preload("res://core/skills.gd")
+const STAT_SYMBOLS := {
+	"max_hp": "+", "regen_value": "↗", "regen_chance": "↗", "life_drain": "◊",
+	"damage_min": "×", "damage_max": "×", "damage": "×", "accuracy": "○",
+	"crit_chance": "☀", "stun": "!", "agility": "↔", "speed": "↑",
+	"dodge": "↙", "soak": "□", "resistance": "●",
+}
+static var _catalogue: Dictionary = LegacyCatalog.data.items
+static var COMPATIBLE: Dictionary = LegacyCatalog.data.compatible_slots
+const SLOTS := {
+	"MainWeapon": "Arme principale", "SideWeapon": "Arme secondaire", "Armor": "Armure",
+	"Apparel": "Tenue", "Artifact1": "Artefact I", "Artifact2": "Artefact II", "Artifact3": "Artefact III",
+}
+const TYPES := {
+	"Weapon": "Arme", "Armor": "Armure", "Apparel": "Tenue",
+	"Artifact": "Artefact", "Treasure": "Trésor",
+}
+const DAMAGE := {
+	"Standard": "neutres", "Blunt": "contondants", "Cut": "tranchants",
+	"Magical": "magiques", "Toxic": "toxiques", "Dark": "obscurs",
+	"Light": "lumineux", "Elemental": "élémentaires",
+}
+const LABELS := {
+	"max_hp": "PV max", "damage_min": "dégâts min.", "damage_max": "dégâts max.",
+	"soak": "absorption", "regen_value": "PV régénérés", "regen_chance": "régénération",
+	"life_drain": "vol de vie", "accuracy": "précision", "dodge": "esquive",
+	"speed": "vitesse", "stun": "étourdissement", "agility": "agilité", "crit_chance": "critique",
+}
+static var FLAT_STATS: Array = LegacyCatalog.data.flat_stats
 
 
 static func has_item(id: String) -> bool:
@@ -55,8 +68,21 @@ static func slots_for(id: String, kind := "") -> Array:
 static func item(id: String) -> Dictionary:
 	if not has_item(id):
 		return {"name": "Objet inconnu", "slot": "", "description": "", "value": 0, "type": ""}
-	var data: Dictionary = _catalogue[id].duplicate(true)
-	data.merge(_localized_items.get(id, {}), true)
+	var base_id := _base_id(id)
+	var data: Dictionary = _catalogue[base_id].duplicate(true)
+	var percent := variant_percent(id)
+	if percent != 0:
+		data.name += " · T%d (%+d %%)" % [absi(percent), percent]
+		data.variant_percent = percent
+		for key in data.get("effects", {}):
+			var amount: float = data.effects[key]
+			if key in FLAT_STATS and not is_zero_approx(amount):
+				var difference := maxi(1, roundi(absf(amount) * absi(percent) / 100.0))
+				data.effects[key] = int(amount) + signi(percent) * signi(int(amount)) * difference
+			else:
+				data.effects[key] = snappedf(amount * (1.0 + percent / 100.0), 0.0001)
+		for kind in data.get("modifiers", {}):
+			data.modifiers[kind] = snappedf(float(data.modifiers[kind]) * (1.0 + percent / 100.0), 0.0001)
 	var slots := slots_for(id)
 	data.slot = "" if slots.is_empty() else slots[0]
 	data.value = int(data.value)

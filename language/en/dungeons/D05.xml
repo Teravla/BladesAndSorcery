@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="name"><value type="string">The Crimson Court</value></entry>
+  <entry key="environment"><value type="string">Decadent aristocratic palace</value></entry>
+  <entry key="boss_name"><value type="string">The Blood Countess</value></entry>
+  <entry key="mechanic_name"><value type="string">Blood Curse</value></entry>
+  <entry key="description"><value type="string">Healing received by heroes is reduced by 25%.</value></entry>
+  <entry key="condition_1"><value type="string">Complete {target}</value></entry>
+  <entry key="condition_2"><value type="string">Defeat {minimum} Assassins</value></entry>
+  <entry key="condition_3"><value type="string">Defeat {minimum} Liches</value></entry>
+</object>

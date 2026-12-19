@@ -1,6 +1,10 @@
 # Blades and Sorcery VII
 
-Jeu de donjon au tour par tour en français. Le projet utilise **Godot 4.5.1 standard et GDScript**. Le solo fonctionne hors ligne. Le mode **Multijoueur** se connecte par défaut à [Nakama](https://nakama.techops.tf) en HTTPS et WSS. L’ancien serveur local reste accessible séparément.
+Jeu de donjon multijoueur au tour par tour en français. Le projet utilise **Godot 4.5.1 standard et GDScript** et se connecte à [Nakama](https://nakama.techops.tf) en HTTPS et WSS.
+
+Le parcours principal utilise les catalogues XML dans `models/` et un moteur exécuté sur le client hôte. Nakama gère les comptes et les salons relayés : aucun moteur de jeu n'est déployé sur Nakama.
+
+Les expéditions réunissent un à quatre joueurs connectés à Nakama. L'Aventurier est débloqué dès le début ; les autres héros attendent des règles de déblocage. L'hôte exécute les combats et les votes ; aucun module Nakama n'est requis. Les joueurs présents à la fin calculent leur part et l'enregistrent sur leur profil Nakama. Cette implémentation ne protège pas contre la triche et ne conserve pas l'état des expéditions.
 
 ## Jouer ou modifier le jeu
 
@@ -10,134 +14,47 @@ Jeu de donjon au tour par tour en français. Le projet utilise **Godot 4.5.1 sta
 
 ## Première partie
 
-Le jeu démarre en **mode hors ligne**. Vous pouvez jouer en solo et suivre le tutoriel, sans sauvegarde, succès, déblocages ni portefeuille. Connectez-vous **avant** de lancer une aventure pour la conserver. Les préférences graphiques et sonores restent sur l’appareil.
+Une connexion est nécessaire pour rejoindre une aventure, même seul ; les préférences graphiques et sonores restent sur l’appareil.
 
-Cliquez sur **Connexion** en haut à gauche ou passez par **Multijoueur**. La session Nakama reste active dans les menus, en solo et en coopération, jusqu’à **Déconnexion** ou à la fermeture du jeu. Le jeu ne conserve aucun mot de passe ni jeton sur disque. En cas de coupure, il tente de se reconnecter.
+Cliquez sur **Connexion** en haut à gauche ou sur **Enter in the univers**. Créez un compte avec votre adresse e-mail, un mot de passe d’au moins huit caractères et un pseudo, ou connectez-vous à votre compte existant. Le lobby présente le forgeron, le marché noir, le marchand et l'auberge. La session Nakama reste active jusqu’à **Déconnexion** ou à la fermeture du jeu ; le jeu ne conserve ni mot de passe ni jeton sur disque.
 
-Cliquez sur votre nom pour consulter les résultats, les succès et l’or du compte. Le nom du profil est initialisé avec le pseudo Nakama. Vous pouvez modifier ce nom dans **Options → Profil** sans changer votre identifiant de connexion. Il est synchronisé avec vos aventures.
+Les trois boutiques affichent les objets et les coûts du catalogue. Seules les ressources peuvent être achetées pour le moment : elles sont conservées sur le profil Nakama et ne sont pas encore utilisables, car la fabrication n'est pas implémentée. L'achat d'équipement reste désactivé tant que son utilisation en combat n'est pas disponible. Le catalogue ne fournit pas de consommables ni de règles de prix ou d'effets pour les améliorations. Si un achat n'est pas confirmé, réessayez le même objet ; après une déconnexion, vérifiez la quantité possédée avant de réessayer.
 
-Avant la première aventure, un tutoriel facultatif permet de s’entraîner au combat et à l’équipement. Il est rejouable depuis le menu principal et peut être quitté à tout moment. Cette partie indépendante n’est pas sauvegardée et ne compte ni dans les statistiques ni pour les déblocages.
+## Expédition en coopération
 
-Lancer **Nouvelle aventure**, saisir un nom, choisir une classe, une personnalité et un artefact. Les statistiques à gauche tiennent compte de ces choix. Les ennemis les plus rapides peuvent attaquer dès l’entrée dans une salle. La vitesse décide de l’initiative et l’agilité peut donner un tour supplémentaire.
+1. Choisissez un donjon puis lancez **Rechercher un groupe**. Vous rejoignez ou ouvrez un salon Nakama ; jusqu'à trois autres joueurs choisissant le même donjon peuvent vous rejoindre. Seul D01 est accessible au départ ; survolez un donjon verrouillé pour voir ses conditions.
+2. Pendant 20 secondes, l'écran commun affiche les joueurs, leurs héros et leur état **Ready**. L'Aventurier est sélectionné au début ; les autres héros sont verrouillés tant que leurs conditions ne sont pas définies. Vous pouvez confirmer ou annuler **Ready** et voter pour le chef. La partie démarre à la fin du délai, même seul, ou plus tôt si quatre joueurs sont prêts.
+3. Pendant votre tour, cliquez sur un ennemi ou utilisez une capacité disponible. Les touches **1**, **2** et **3** ciblent également les ennemis. Après une salle, le chef peut passer à la suivante. Le groupe peut également voter pour l’extraction.
+4. Ouvrez **Inventaire** ou appuyez sur **I** pour consulter les trésors accumulés, leur salle et leur valeur. Les ressources ne sont pas affichées dans cet inventaire. Quitter la préparation ou l'expédition ramène à l'auberge sans déconnecter le compte ; revenir depuis l'auberge ouvre le lobby.
 
-| Commande                            | Effet                                                        |
-| ----------------------------------- | ------------------------------------------------------------ |
-| Clic sur un ennemi ou touches 1 à 3 | Attaquer la cible numérotée                                  |
-| Survol d’un combattant              | Voir ses dégâts, ses faiblesses et ses résistances           |
-| Clic sur le héros ou I              | Ouvrir le sac, l’équipement et les statistiques              |
-| P                                   | Utiliser la capacité de l’Alchimiste ou du Nécromancien      |
-| Clic ou glisser-déposer             | Équiper, remplacer ou retirer un objet                       |
-| J ou F1                             | Consulter le journal ou l’aide                               |
-| Entrée après un combat              | Avancer ou terminer le donjon                                |
-| Échap                               | Fermer la fenêtre active, revenir au menu ou mettre en pause |
-| F11                                 | Basculer le plein écran                                      |
+À la fin d'une expédition, les trésors sont convertis en or et partagés également entre les participants. Un héros mort reçoit 70 % de sa part pour les trésors des salles atteintes avant sa mort ; les fractions sont arrondies à l'entier inférieur. Chaque client présent enregistre sa propre part une seule fois dans le portefeuille Nakama. Un joueur absent à la clôture ne reçoit pas automatiquement sa récompense ; réessayez en cas d'échec d'enregistrement. Les scores des ennemis ne sont pas de la monnaie. Le portrait de l'Aventurier utilise provisoirement l'image du Guerrier.
 
-Dans le sac, **À équiper** est sélectionné à chaque ouverture ; le dernier tri est conservé pendant la session. Le tri par rareté utilise la valeur de l’objet comme indicateur, sans changer ses chances d’apparition. Survolez un objet pour comparer ses bonus à ceux des emplacements compatibles : les écarts verts sont favorables, les rouges défavorables. Les armes et les artefacts peuvent aussi être échangés ou déplacés directement entre leurs emplacements.
+Les conditions sont définies dans `models/dungeons.xml` et contrôlées individuellement avant la recherche. Ce contrôle est local et ne peut pas empêcher un client modifié de rejoindre une file verrouillée. Les noms et descriptions en anglais sont dans `language/en/dungeons/` ; les textes communs aux conditions sont dans `language/en/dungeon_conditions.xml`. Dans les libellés, `{minimum}` et `{target}` reprennent les valeurs de la condition. Les éliminations personnelles et les victoires sont enregistrées localement pour chaque compte ; D02 exige une victoire en D01 et 20 Slimes éliminés. Les expéditions terminées ou extraites avec les quatre héros vivants sont aussi comptabilisées. Cette progression reste sur l'appareil : elle n'est pas synchronisée par Nakama et ne peut pas être récupérée sur un autre appareil.
 
-Le butin de fin de salle affiche la valeur de chaque objet. Les dégâts effectifs du héros ne descendent pas sous zéro, même avec des malus d’équipement.
+Le nombre de salles et les ennemis proviennent du catalogue. Les boss et les mécaniques spécifiques ne sont pas encore implémentés : actuellement, la victoire est accordée après la dernière salle normale. Les autres fonctionnalités des hubs, l'équipement, la fabrication et la distribution aux joueurs absents restent à développer ; leurs conditions de déblocage restent donc non satisfaites. La reprise d'une expédition après une coupure n'est pas garantie.
 
-Les armes trouvées ont un tier de 1 à 5 et une variation de −1 % à +5 % (hors zéro) sur leurs effets. Un effet entier non nul varie d’au moins un point, même lorsque cela dépasse le pourcentage indiqué ; les effets exprimés en pourcentage conservent leurs décimales. Une variation positive amplifie aussi les éventuels malus. Les tiers élevés deviennent plus fréquents en profondeur ; les armes de départ restent inchangées.
-
-Le Guerrier et le Voleur disposent de deux emplacements d’arme et de deux d’artefact ; les autres classes disposent d’une arme et de trois artefacts. Toutes conservent une armure et une tenue. Les compétences de classe ne sont pas des objets équipables. Sélectionner ou déplacer un objet équipé montre un **aperçu** de son retrait, indiqué « Retrait prévu » sur son emplacement ; le survol d’un emplacement compatible pendant le déplacement montre l’échange. Les statistiques et emplacements affichés sont provisoires : seul un dépôt ou un bouton d’action confirme le changement. Un glisser-déposer annulé ne modifie pas l’équipement.
-
-À la reprise d’une ancienne partie dont la classe n’a plus d’arme secondaire, cette arme est transférée dans le sac sans être perdue. La migration est conservée à la prochaine sauvegarde de la partie.
-
-La fuite coûte 3 PV et fait perdre le butin de la salle. Elle est impossible dans la dernière salle. Une victoire transfère le butin dans le sac. Le coffre affiche une icône par type d’objet : cliquer sur un butin le sélectionne dans l’inventaire, en passant à **Tout** si le filtre courant le masque. Un objet déjà équipé est sélectionné dans son emplacement. Les trésors ajoutent leur valeur au score. Les parties terminées restent consultables dans **Mes aventures**.
-
-## Déblocages et classes
-
-À l’inscription, choisissez librement une classe, une personnalité et un artefact de départ. Dans chaque catégorie, deux parties normales distinctes atteignant la salle 30 avec un choix débloquent le suivant dans l’ordre du catalogue, qui reboucle après le dernier ; les salles au-delà de 100 comptent aussi. Les progressions des classes, personnalités et artefacts sont indépendantes. Les comptes existants et les invités conservent leurs choix initiaux précédents. Les parties créatives ne comptent pas, mais donnent accès aux classes et artefacts ; leurs personnalités restent configurables dans les options créatives. Les déblocages obtenus persistent même après suppression d’une aventure.
-
-Les anciens profils locaux restent sur disque. Aucune sauvegarde locale n’est attribuée automatiquement à un compte Nakama.
-
-Chaque classe possède un arbre permanent accessible depuis **Compétences** dans le menu principal ou dans le menu multijoueur. Sécuriser une nouvelle salle record avec une classe fait progresser son propre compteur : un point tous les 5 records jusqu’à 10 points, puis tous les 10 jusqu’à 20, puis tous les 15, etc. Refaire une salle, fuir, jouer en invité, dans le tutoriel ou en mode créatif ne donne pas de point. Les profils Nakama partagent leur progression solo et coop ; les comptes du serveur local ont une progression séparée.
-
-Chaque arbre comprend quatre talents passifs et une compétence active, avec des prérequis. Les talents choisis sont figés au début d’une aventure : les achats suivants s’appliquent aux nouvelles aventures. En combat, la compétence active coûte un tour et est utilisable une fois par salle ; cliquez sur son bouton puis sur une cible, sauf pour l’élixir de l’Alchimiste. Les capacités habituelles de classe restent disponibles.
-
-- **Alchimiste** : une potion de soin par salle, utilisable si des PV manquent ; elle restaure 25 % des PV maximum et coûte un tour. Elle soigne le héros qui la consomme.
-- **Archer** : ses attaques à distance infligent 20 % de dégâts supplémentaires, sans munitions.
-- **Nécromancien** : P réanime le dernier ennemi vaincu ; l’allié attaque automatiquement pendant trois actions, au maximum jusqu’à la fin de la salle. Il peut être ciblé et vaincu par les ennemis. Un seul allié est actif à la fois.
-
-Les portraits des nouvelles classes réutilisent provisoirement des illustrations existantes.
-
-## Monnaie et revente
-
-Le solo et la coopération partagent le portefeuille du compte Nakama. En solo, les ennemis laissent un nombre de pièces égal aux points qu’ils rapportent. L’or de la salle est récupéré lorsqu’elle est sécurisée et perdu en cas de fuite ou de défaite avant sa sécurisation.
-
-Dans une salle sécurisée, sélectionnez un objet du sac puis **Vendre** pour obtenir sa valeur en pièces. Les objets équipés doivent d’abord être retirés. Vendre un trésor ne retire pas les points déjà obtenus à sa collecte. Le score reste distinct du portefeuille. Il n’y a pas encore de boutique ; la monnaie est désactivée en mode Créatif et dans le tutoriel.
-
-En multijoueur, l’or des ennemis rejoint la cagnotte commune lorsque la salle est sécurisée ; celui de la salle en cours est perdu en cas de fuite ou de défaite. Le prix de vente d’un objet du sac commun rejoint également la cagnotte. À la victoire ou à la défaite, celle-ci est divisée entre les membres encore dans le groupe, héros morts compris ; le chef reçoit tout le reste. Un joueur parti avant la fin ne reçoit pas de part. Dissoudre le groupe avant la fin abandonne la cagnotte non répartie. Le serveur local limite chaque portefeuille à un milliard de pièces et signale tout dépassement lors du versement.
-
-## Coopération en ligne avec Nakama
-
-1. Ouvrez **Multijoueur**. Pour vous inscrire, sélectionnez **Créer un compte**, renseignez votre adresse e-mail, un mot de passe d’au moins huit caractères et votre pseudo public, puis cliquez sur **Créer mon compte**. Pour vous reconnecter, utilisez l’onglet **Connexion** avec votre adresse e-mail et votre mot de passe.
-2. Choisissez le nom, la classe, la personnalité et l’artefact de votre héros. Les parties en ligne utilisent les règles normales du donjon. Le mode créatif reste réservé au solo.
-3. Sélectionnez **Créer une partie privée** puis **Copier** pour partager le code. Vos amis le collent dans **Code d’invitation** et choisissent **Rejoindre**. Pour un groupe public, choisissez **Trouver une partie**. Nakama recherche de deux à quatre joueurs dont les records en ligne diffèrent d’au plus dix salles. La recherche peut être annulée.
-4. L’hôte choisit **Commencer**. Le cadre doré indique qui joue. Cliquez sur un ennemi pour attaquer ou utilisez **P** pour la capacité de classe. Les repères **Attaque** et **Cible** identifient les combattants pendant l’action. Cliquez sur un allié pour voir ses statistiques. Une croix rouge remplace chaque héros mort : quand elle est entourée d’or, cliquez dessus puis sur **Ressusciter** pour le relever avec 50 % de ses PV maximum. Pendant le combat, cette action prend votre tour et le héros rejoue à partir du prochain tour du groupe. En salle sécurisée, tout allié vivant peut le relever. Chaque héros peut être ressuscité une seule fois par aventure, même après reconnexion.
-5. Seul l’hôte peut proposer la fuite. Le combat attend l’accord de tous. Un refus annule le vote sans perte de PV. Une fuite acceptée coûte 3 PV par survivant dans les salles 1 à 9, 8 dans les salles 10 à 19 et 13 dans les salles 20 à 29. Le coût augmente ensuite de 5 PV toutes les dix salles. La fuite reste impossible dans la dernière salle.
-6. Tous les objets de la salle sécurisée rejoignent automatiquement le sac commun, sans sélection ni vote. L’écran de butin permet de les consulter. Chaque joueur peut ouvrir le sac depuis cet écran, ce qui le ferme uniquement pour lui jusqu’à la salle suivante.
-7. Appuyez sur **I** pour ouvrir le sac commun. Faites glisser un objet sur un emplacement pour vous équiper ; l’ancien équipement revient dans ce même sac. Un membre vivant peut vendre un objet du sac en salle sécurisée. Chaque héros vivant doit cliquer sur **Je suis prêt** avant que l’hôte puisse passer à la salle suivante avec **Entrée**. Il peut annuler sa confirmation ; un héros ressuscité doit aussi confirmer. La partie reste en pause si un joueur est déconnecté.
-8. Ouvrez **Pause** avec **Échap**. À trois ou quatre, un invité peut quitter la partie. L’hôte peut dissoudre le groupe ou transférer son rôle à un joueur présent lorsque le groupe est synchronisé. Les objets et l’équipement du joueur qui part rejoignent le sac commun. À deux, tout départ définitif dissout le groupe et abandonne la cagnotte.
-9. En cas de coupure, la partie est suspendue et le jeu tente de se reconnecter. Si nécessaire, reconnectez-vous et choisissez **Reprendre avec le groupe**. Une dissolution est détectée même à la reconnexion.
-
-Le compte conserve plusieurs aventures solo et une aventure coopérative à la fois. Les déblocages, la meilleure salle, les succès et les résultats sont communs. Deux parties terminées à partir de la salle 30 avec le même choix débloquent le suivant dans sa catégorie. Les anciens comptes du serveur local restent sur celui-ci.
-
-### Fonctionnement et limites
-
-Dans un [match relayé Nakama](https://heroiclabs.com/docs/nakama/concepts/multiplayer/relayed/), le chef ordonne les commandes. Chaque client exécute les règles de `core/coop.gd` avec la même graine et compare l’empreinte du combat avec celle du chef. Utilisez la même version du jeu dans le groupe. Nakama conserve pour chaque compte un objet privé `bas7_v1/profile` avec sa progression et le journal des commandes. Le jeu attend la sauvegarde de tous les membres à chaque action. La version de l’objet protège contre les écritures concurrentes.
-
-Le journal conserve les actions et les changements d’hôte. Les opérations sur le sac commun sont validées avec son numéro de révision : si deux personnes tentent d’utiliser le même objet, seule la première commande valide est appliquée. Les anciennes parties sont rejouées avec leurs règles d’origine, puis leurs sacs personnels et leur butin en attente sont transférés dans le sac commun ; les pièces déjà versées ne sont pas créditées une seconde fois. En cas de départ, Nakama enregistre la décision dans le stockage du joueur sous une clé dérivée de l’empreinte du code d’invitation. Les autres comptes peuvent lire cette décision et, lors d’un transfert, la place du successeur et le numéro de l’action. Les données détaillées du profil restent privées.
-
-Ce mode convient à la coopération. Un client modifié peut falsifier son propre profil et le chef contrôle l’ordre des actions. Une compétition avec une économie protégée nécessiterait de déployer les règles dans un module autoritaire sur le serveur.
+Tous les participants doivent utiliser la même version du jeu. Les anciens modes et leurs données sont conservés pour compatibilité, mais ne sont plus accessibles depuis le menu principal.
 
 ### Configuration pour le développement
 
-L’exécutable généré contient la clé client Nakama. Pour une nouvelle copie du dépôt, définissez la variable d’environnement `NAKAMA_SERVER_KEY` puis lancez `.\Verifier.ps1`. Le script peut aussi lire la ligne YAML `server_key` du fichier local `.env`. Il écrit uniquement cette clé dans `network/nakama_client.txt`, ignoré par Git et inclus dans l’export. La clé client est récupérable dans le jeu distribué. Gardez les clés de signature et les identifiants de console et de base de données hors de ce fichier. Le nom du serveur est défini dans `network/nakama_api.gd`.
-
-## Ancien serveur local
-
-Pour utiliser ce mode, sélectionnez **Multijoueur → Serveur local**.
-
-Ce menu permet de créer un compte propre au serveur, de rejoindre une partie privée avec son code ou de rechercher une salle publique. La recherche associe des joueurs dont la meilleure salle multijoueur diffère d’au plus 10. Le créateur démarre la partie lorsqu’au moins deux joueurs sont présents ; quatre joueurs maximum contrôlent chacun leur héros. Le serveur calcule les combats et adapte le nombre d’ennemis ou la puissance du boss à la taille du groupe.
-
-Le butin, le sac commun et la cagnotte suivent les mêmes règles que dans le mode Nakama. Le serveur local ne permet pas de départ définitif individuel pendant une partie. En cas de coupure, le joueur peut se reconnecter avec son compte pour reprendre la partie. Le serveur conserve les parties en cours **en mémoire uniquement** : un arrêt ou un redémarrage du serveur les perd, ainsi que leur cagnotte non répartie.
-
-Les comptes, résultats, succès affichés et déblocages multijoueurs sont distincts du profil solo. Une partie terminée à partir de la salle 30 compte pour les déblocages de sa classe, sa personnalité et son artefact de départ. Les résultats sont écrits à la fin de la partie. Il n’y a pas de récupération de mot de passe.
-
-**Attention : cette connexion n’est pas chiffrée. Les mots de passe et les données de jeu peuvent être interceptés ou modifiés sur le réseau.** Utilisez des mots de passe uniques pour ce jeu, et limitez l’accès au serveur aux personnes et réseaux de confiance. Restreindre l’accès à l’adresse et au port ne protège pas contre une interception sur le trajet.
-
-Pour héberger le serveur avec Godot 4.5.1 standard et les fichiers du projet :
-
-```powershell
-& .\.tools\Godot_v4.5.1-stable_win64_console.exe --headless --path . --script 'res://network/server.gd' -- --port=24680
-```
-
-Le port TCP 24680 est utilisé par défaut. Depuis un autre ordinateur, saisir `ws://adresse-du-serveur:24680` dans le jeu. L’accès depuis Internet nécessite une configuration adaptée de la box et du pare-feu. Les comptes sont stockés sous `user://online_server` sur la machine serveur ; l’option `--data=<chemin>` choisit un dossier privé différent. Protégez et sauvegardez ce dossier. Le serveur ne stocke pas les mots de passe en clair, mais cela ne protège pas leur transmission.
+L’exécutable généré contient la clé client Nakama. Définissez `NAKAMA_SERVER_KEY` ou renseignez la ligne YAML `server_key` dans le fichier local `.env`, puis lancez `.\Build.ps1`. Le script écrit uniquement cette clé dans `network/nakama_client.txt`, ignoré par Git et inclus dans les exports. La clé client est récupérable dans le jeu distribué. Gardez les clés de signature et les identifiants de console et de base de données hors de ce fichier. Le nom du serveur est défini dans `network/nakama_api.gd`.
 
 ## Sauvegardes et réglages
 
-Avec un compte connecté, chaque tour et chaque changement d’équipement déclenchent une sauvegarde privée sur Nakama. Le jeu écrit ensemble le profil et les aventures modifiées dans la collection `bas7_v1`. Une écriture en attente est conservée en mémoire. En cas d’échec, réessayez depuis la pause avant de fermer le jeu. La pause permet aussi de sauvegarder manuellement. Pour reprendre une aventure, choisir **Mes aventures → Reprendre**. La reprise restaure les ennemis, le tour, l’équipement, le journal et l’état du générateur aléatoire.
+Les anciennes sauvegardes restent sur disque ou sur le compte. Le solde et les récompenses déjà créditées sont enregistrés sur le profil Nakama ; les expéditions elles-mêmes ne sont pas persistées. Les compteurs de déblocage, dont l'or gagné grâce aux trésors, sont enregistrés localement.
 
 Godot utilise `user://`, soit habituellement `%APPDATA%\Godot\app_userdata\Blades and Sorcery VII\` sous Windows. Dans l’éditeur, **Projet → Ouvrir le dossier de données utilisateur** permet de le retrouver.
 
 - `settings.json` contient les préférences locales. **Options → Graphismes** propose le plein écran, la résolution de la fenêtre, dont 3440 × 1440, le filtrage des textures (original, net ou lissé) et les effets visuels des impacts. Sur les écrans ultralarges, les décors, ombrages et bandeaux remplissent la largeur, tandis que les commandes restent centrées. En plein écran, la résolution du bureau est utilisée. Le filtrage modifie le rendu, pas les fichiers ou la résolution des textures. La désactivation des animations reste indépendante dans **Interface**. Les modifications sont prévisualisées lorsque c’est possible, conservées avec **Enregistrer** et annulées en quittant sans enregistrer.
 - `saves/player/`, `saves/user1/`, `saves/user2/` et `saves/admin/` contiennent les anciennes sauvegardes locales.
-- **Options → Profil** permet de renommer le profil, de gérer les personnalités et d’exporter les aventures en CSV.
+- `dungeon_progress/` contient un fichier de progression des donjons par compte. Sauvegardez ce dossier si vous souhaitez conserver cette progression.
+- **Options → Profil** permet notamment de renommer le profil du compte.
 
-### Mode Créatif
+Les réglages créatifs historiques ne modifient pas les parties multijoueur.
 
-Activez **Mode Créatif (OP)** dans **Options → Interface**, puis enregistrez pour l’utiliser. Ce mode donne accès aux réglages du donjon, du héros, des ennemis, du bestiaire et des personnalités. Les parties créées dans ce mode sont identifiées dans le menu, en combat et dans l’historique ; leur progression reste sauvegardée, mais elles ne comptent ni pour le record ni dans l’export statistique.
+## Archives
 
-Le mode d’une aventure reste fixé à sa création. Une partie normale utilise toujours les règles et personnalités normales ; une partie créative reprise utilise les réglages créatifs courants, même si le mode a depuis été désactivé. Les anciennes sauvegardes sans indication de mode sont considérées normales et conservent leurs données existantes.
-
-## Portage
-
-Le jeu comprend six classes, six personnalités, neuf artefacts initiaux, sept décors de salle, six familles d’ennemis, quatre rangs et 121 objets. Les images et les sons proviennent du projet d’origine. Les trois copies de bruitages WAV dont la taille RIFF était erronée ont été corrigées pour l’import Godot.
-
-- Les donjons comptent 200 salles par défaut. Les ennemis gagnent des points de vie à chaque salle jusqu’à la limite réglée dans **Options → Donjon**, et leurs dégâts augmentent progressivement. Les probabilités sont plafonnées dans leur progression après la salle 10 ; les enchaînements restent limités à trois tours supplémentaires. Le type et le rang des ennemis restent aléatoires : chaque rencontre n’est donc pas nécessairement plus difficile que la précédente. L’ancien plafond par défaut de 10 est relevé à 200 à la première lecture des anciens réglages.
-- En mode Créatif, l’accès aux personnalités est modifiable par classe dans **Options → Profil**. La personnalité équilibrée reste disponible.
-- Nakama gère les comptes et les sauvegardes. Les anciens comptes et les sauvegardes PostgreSQL ne sont pas importés. Les services existants n’ont pas besoin d’être démarrés.
-- [Archives/](Archives/) contient l’ancienne solution, ses ressources, les tests, les scripts, les notes et le [README d’origine](Archives/README.md). Le fichier `.gdignore` écarte ce dossier de l’import Godot. Ne pas distribuer les fichiers de configuration locaux de l’archive avec le jeu.
+[Archives/](Archives/) contient l’ancienne solution et ses ressources. Le fichier `.gdignore` écarte ce dossier de l’import Godot. Ne pas distribuer les fichiers de configuration locaux de l’archive avec le jeu.
 
 ## Développement
 
@@ -145,10 +62,12 @@ Le jeu comprend six classes, six personnalités, neuf artefacts initiaux, sept d
 | ------------------------------------- | ------------------------------------------------------------------------------------ |
 | `main.tscn`, `main.gd`                | Navigation, profils, sons et fenêtres superposées                                    |
 | `ui/`                                 | Scènes Godot du menu, de la création, des aventures et du combat, contrôles et thème |
-| `core/actors.gd`, `core/adventure.gd` | Personnages, génération de salles, règles et tours de combat                         |
-| `core/items.gd`, `models/`            | Modèles XML des personnages, ennemis, objets, effets et paramètres                   |
+| `core/expedition_v3.gd`, `core/combat_v3.gd` | Règles des expéditions et combats côté client                                |
+| `models/`                             | Modèles XML des donjons, personnages, ennemis, objets, effets et paramètres         |
+| `core/dungeons.gd`, `core/dungeon_progress.gd` | Conditions et progression locale des donjons                              |
 | `core/store.gd`                       | Fichiers locaux versionnés et statistiques                                           |
-| `core/coop.gd`, `network/`            | Combat coopératif, serveur, comptes et transport multijoueur                         |
+| `network/`                            | Comptes, matchmaking et transport multijoueur ; ancien serveur conservé             |
+| `legacy_models/`, `core/coop.gd`      | Données et règles du mode historique                                                  |
 | `assets/`                             | Illustrations, audio, icônes et polices                                              |
 | `tests/`                              | Tests exécutables par Godot, avec données isolées dans `.godot/`                     |
 
@@ -182,11 +101,11 @@ Un validateur limité à XSD 1.0, tel que `xmllint`, ne vérifie pas ces règles
 
 Les `UnlockConditions` des héros et des traits décrivent des règles structurées pour une future intégration : `All` exige toutes ses conditions et `Any` au moins une ; plusieurs conditions directement sous `UnlockConditions` sont également cumulatives. Chaque `Condition` compare un compteur à son seuil entier positif `minimum` : `completedDungeons` compte les donjons terminés et `enemyKills` compte les ennemis du type indiqué par `enemy`. Une absence de condition ne définit pas à elle seule une règle de déblocage. Ces données ne sont pas encore évaluées par Godot : l'intégration devra notamment enregistrer les compteurs nécessaires et décider comment les concilier avec la progression actuelle.
 
-Depuis la racine du projet, en PowerShell, exécuter `.\Build.ps1` pour valider les modèles en XSD 1.1 et la syntaxe des XML de langue avant d'importer les ressources et de lancer les huit suites. Utiliser `.\Build.ps1 -Help` pour afficher les options. Python et le paquet `xmlschema` doivent être installés avant l'exécution ; `-Python <chemin>` permet de choisir l'interpréteur. Toute erreur XML arrête le script avant Godot. Ajouter `-Export` pour reconstruire l’exécutable Windows avec l’emblème du jeu comme icône. Le script accepte `-Godot <chemin>` pour cibler un autre binaire Godot standard. Sans cette option, il utilise une installation locale ou dans le `PATH` et, à défaut, télécharge Godot 4.5.1 dans `tools/` sous Windows ou Linux x86-64. L’export nécessite les modèles correspondant à la version de l’éditeur, à installer séparément.
+Depuis la racine du projet, en PowerShell, exécuter `.\Build.ps1` pour valider les modèles en XSD 1.1 et la syntaxe des XML de langue avant d'importer les ressources et de lancer les suites de tests. Utiliser `.\Build.ps1 -Help` pour afficher les options. Python et le paquet `xmlschema` doivent être installés avant l'exécution ; `-Python <chemin>` permet de choisir l'interpréteur. Toute erreur XML arrête le script avant Godot. Ajouter `-Export` pour reconstruire l’exécutable Windows avec l’emblème du jeu comme icône. Le script accepte `-Godot <chemin>` pour cibler un autre binaire Godot standard. Sans cette option, il utilise une installation locale ou dans le `PATH` et, à défaut, télécharge Godot 4.5.1 dans `tools/` sous Windows ou Linux x86-64. L’export nécessite les modèles correspondant à la version de l’éditeur, à installer séparément.
 
 La validation automatique s'applique à `Build.ps1` : un export direct depuis l'éditeur ou avec `godot --export-release` ne l'exécute pas. Dans ce cas, lancer les vérifications XML ci-dessous avant l'export.
 
-Le script lance également un serveur temporaire sur l’interface locale pour tester deux clients, la reconnexion, les résultats et le matchmaking. Les comptes de test sont créés dans un dossier isolé sous `.godot/`, jamais dans la base du serveur de production.
+Le script lance également l'ancien serveur de test sur l’interface locale pour ses tests de compatibilité. Ce n'est pas une instance Nakama. Les comptes de test sont créés dans un dossier isolé sous `.godot/`, jamais dans la base du serveur de production.
 
 Les mêmes opérations sont disponibles depuis un terminal avec Godot dans le PATH.
 
@@ -198,6 +117,11 @@ godot --headless --path . --script res://tests/combat.gd
 godot --headless --path . --script res://tests/store.gd
 godot --headless --path . --script res://tests/inventory.gd
 godot --headless --path . --script res://tests/game.gd
+godot --headless --path . --script res://tests/multiplayer_only.gd
+godot --headless --path . --script res://tests/dungeons.gd
+godot --headless --path . --script res://tests/expedition_v3.gd
+godot --headless --path . --script res://tests/nakama_v3_relay.gd
+godot --headless --path . --script res://tests/nakama_storage_format.gd
 godot --headless --path . --script res://tests/coop.gd
 godot --headless --path . --script res://tests/accounts.gd
 godot --headless --path . --script res://tests/server_rules.gd

@@ -37,6 +37,27 @@ class ModelSchemasTest(unittest.TestCase):
             with self.subTest(path=path):
                 ET.parse(path)
 
+    def test_dungeon_catalog_rejects_invalid_requirements_and_rooms(self):
+        schema, root = load_model("dungeons.xml")
+        self.assertEqual(len(root.findall("Dungeon")), 11)
+        self.assertEqual(root.find("Dungeon[@id='D01']").get("rooms"), "8")
+        self.assertEqual(root.find("Dungeon[@id='H01']").get("rooms"), "infinite")
+        self.assertEqual(len(root.findall("Dungeon[@id='D03']/UnlockConditions/Any/Condition")), 2)
+        for path, attribute, value in (
+            ("Dungeon[@id='D01']", "rooms", "0"),
+            ("Dungeon[@id='H01']", "rooms", "10"),
+            ("Dungeon[@id='D02']/UnlockConditions/Condition[@type='enemyKills']", "target", "DRAGON"),
+            ("Dungeon[@id='D02']/UnlockConditions/Condition[@type='enemyKills']", "minimum", "0"),
+            ("Dungeon[@id='D04']/UnlockConditions/Condition[@type='crafted']", "target", "shield"),
+        ):
+            with self.subTest(path=path, attribute=attribute):
+                candidate = deepcopy(root)
+                candidate.find(path).set(attribute, value)
+                self.assertFalse(schema.is_valid(candidate))
+        candidate = deepcopy(root)
+        del candidate.find("Dungeon[@id='D02']/UnlockConditions/Condition[@type='dungeonCompleted']").attrib["target"]
+        self.assertFalse(schema.is_valid(candidate))
+
     def test_weapon_requires_damage_type(self):
         schema, root = load_model("items/items.xml")
         weapon = root.find("Item[@type='Weapon']")

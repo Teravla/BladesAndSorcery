@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="name"><value type="string">The Forgotten Sewers</value></entry>
+  <entry key="environment"><value type="string">Abandoned sewers</value></entry>
+  <entry key="boss_name"><value type="string">The Slime King</value></entry>
+  <entry key="mechanic_name"><value type="string">Toxic Waters</value></entry>
+  <entry key="description"><value type="string">Some rooms periodically deal Toxic damage.</value></entry>
+</object>

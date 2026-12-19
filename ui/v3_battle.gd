@@ -1,0 +1,552 @@
+extends Control
+
+const Dungeons = preload("res://core/dungeons.gd")
+const DungeonProgress = preload("res://core/dungeon_progress.gd")
+const Loader = preload("res://models/v3_loader.gd")
+const Fighter = preload("res://ui/fighter.gd")
+const Inventory = preload("res://ui/inventory.gd")
+const Store = preload("res://core/store.gd")
+const Rewards = preload("res://core/expedition_rewards.gd")
+const HERO_NAMES := {
+	"ADVENTURER": "Aventurier", "WARRIOR": "Guerrier", "ROGUE": "Voleur",
+	"HUNTER": "Chasseur", "MAGE": "Mage", "NECROMANCER": "Nécromancien",
+	"ALCHEMIST": "Alchimiste",
+}
+const HERO_ART := {
+	"ADVENTURER": "Warrior", "WARRIOR": "Warrior", "ROGUE": "Rogue",
+	"HUNTER": "Archer", "MAGE": "Sorcerer", "NECROMANCER": "Necromancer",
+	"ALCHEMIST": "Alchemist",
+}
+const ENEMY_ART := {
+	"ASSASSIN": "Assassin", "GOBLIN": "Goblin", "LICH": "Lich",
+	"SLIME": "Slime", "SUCCUBUS": "Succubus", "WOLF": "Wolf",
+}
+
+var app
+var u
+var client
+var state: Dictionary = {}
+var dungeons: Dictionary = {}
+var progress := DungeonProgress.new()
+var progress_error := ""
+var unlocked_heroes: Array[String] = []
+var _run_id := ""
+var _lost := false
+var dynamic: Control
+var dungeon_choice: OptionButton
+var dungeon_help: Label
+var search_button: Button
+var cancel_button: Button
+var selection_countdown: Label
+var _selection_deadline := 0
+var _inventory_panel: Panel
+var _frame_layers: Array[Control] = []
+var return_button: Button
+var _reward_pending := false
+var _reward_error := ""
+var _reward_run_id := ""
+var _reward_amount := 0
+
+
+func setup(root) -> void:
+	app = root
+	u = app.u
+	app.modal_back = leave
+	var title = u.label(self, "Blades & Sorcery · Taverne", Rect2(250, 25, 940, 50), 28, u.GOLD, u.CENTER, true)
+	title.name = "Title"
+	var status = u.label(self, "Choisissez un donjon pour rechercher un groupe.", Rect2(70, 75, 1300, 38), 18, u.SEA, u.CENTER)
+	status.name = "Status"
+	dungeon_choice = OptionButton.new()
+	dungeons = Dungeons.load_catalog()
+	var heroes_root := Loader.read_document(Loader.HERO_PATH)
+	for hero in Loader.children(heroes_root, "Hero"):
+		if hero.attributes.get("unlockedByDefault") == true:
+			unlocked_heroes.append(str(hero.attributes.id))
+	if dungeons.is_empty():
+		progress_error = "Impossible de charger le catalogue des donjons."
+	elif heroes_root.is_empty() or unlocked_heroes.is_empty():
+		progress_error = "Impossible de charger les héros disponibles."
+	else:
+		progress_error = progress.load_account(app.dungeon_progress_directory, app.nakama.uid)
+	_refresh_dungeons()
+	u.place(self, dungeon_choice, Rect2(410, 125, 400, 48))
+	dungeon_help = u.label(self, "Survolez un donjon verrouillé pour voir ses conditions.",
+		Rect2(410, 180, 720, 36), 16, u.MUTED)
+	search_button = u.button(self, "Rechercher un groupe", Rect2(830, 125, 300, 48),
+		_search_selected, "primary")
+	if not progress_error.is_empty():
+		status.text = progress_error
+		search_button.disabled = true
+	cancel_button = u.button(self, "Annuler", Rect2(1150, 125, 160, 48), func(): client.cancel(), "ghost")
+	dynamic = Control.new()
+	dynamic.name = "AdventureContent"
+	add_child(dynamic)
+
+	client = preload("res://network/nakama_v3.gd").new()
+	add_child(client)
+	client.start(app.nakama)
+	app.nakama.lost.connect(_connection_lost)
+	client.search_started.connect(func():
+		status.text = "Recherche d'un salon…"
+		search_button.disabled = true
+		dungeon_choice.disabled = true
+		cancel_button.disabled = false
+	)
+	client.search_stopped.connect(func():
+		status.text = "Recherche annulée."
+		search_button.disabled = false
+		dungeon_choice.disabled = false
+	)
+	client.joining.connect(func():
+		status.text = "Connexion à un salon…"
+		search_button.disabled = true
+		dungeon_choice.disabled = true
+		cancel_button.disabled = false
+	)
+	client.match_error.connect(func(message):
+		status.text = str(message)
+		if state.is_empty():
+			search_button.disabled = false
+			dungeon_choice.disabled = false
+			cancel_button.disabled = false
+			cancel_button.show()
+		elif client.match_id.is_empty():
+			_disable_actions()
+	)
+	client.matched.connect(func():
+		status.text = "Salon relayé rejoint ; le jeu tourne sur l'hôte."
+		search_button.disabled = true
+		dungeon_choice.disabled = true
+		cancel_button.hide()
+	)
+	client.state_received.connect(func(next_state): _state(next_state))
+	return_button = u.button(self, "Retour", Rect2(1180, 835, 180, 45), leave, "ghost")
+	return_button.name = "Return"
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(app.nakama) and app.nakama.lost.is_connected(_connection_lost):
+		app.nakama.lost.disconnect(_connection_lost)
+	if is_instance_valid(client):
+		client.stop()
+
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(selection_countdown):
+		var remaining := maxi(0, _selection_deadline - Time.get_ticks_msec())
+		selection_countdown.text = "Temps restant : %d s" % ceili(float(remaining) / 1000.0)
+
+
+func leave() -> void:
+	if _reward_pending:
+		$Status.text = "Enregistrement de la récompense en cours…"
+		return
+	if state.get("phase") == "ended" and not _reward_error.is_empty():
+		app.message("Récompense non enregistrée",
+			"Quitter maintenant peut vous faire perdre la récompense. Réessayez ou quittez malgré tout.",
+			_leave_now, "Quitter")
+		return
+	_leave_now()
+
+
+func _leave_now() -> void:
+	if state.is_empty():
+		app.navigate("lobby", "start_menu")
+	else:
+		app.navigate("adventure", "start_menu")
+
+
+func back() -> void:
+	leave()
+
+
+func shortcut(key: Key) -> void:
+	if state.get("phase") not in ["combat", "reward", "ended"]:
+		return
+	if key == KEY_I:
+		inventory()
+	elif key >= KEY_1 and key <= KEY_3 and _can_attack():
+		var index := int(key) - int(KEY_1)
+		if index < state.enemies.size() and int(state.enemies[index].hp) > 0:
+			client.attack(str(state.enemies[index].id))
+
+
+func set_background_bounds(bounds: Rect2) -> void:
+	$Tint.position = bounds.position
+	$Tint.size = bounds.size
+	for layer in _frame_layers:
+		if is_instance_valid(layer):
+			layer.position.x = bounds.position.x
+			layer.size.x = bounds.size.x
+			if layer is ColorRect:
+				layer.size.y = bounds.end.y - layer.position.y
+
+
+func _search_selected() -> void:
+	if not progress_error.is_empty() or dungeon_choice.selected < 0:
+		$Status.text = progress_error if not progress_error.is_empty() else "Aucun donjon disponible."
+		return
+	var dungeon: String = dungeon_choice.get_item_metadata(dungeon_choice.selected)
+	var model := Dungeons.by_transport(dungeons, dungeon)
+	if model.is_empty() or not Dungeons.is_unlocked(model, progress.summary()):
+		$Status.text = "Ce donjon est verrouillé."
+		return
+	if not client.nakama.is_socket_ready():
+		$Status.text = "Connexion à Nakama indisponible. Attendez la reconnexion puis réessayez."
+		return
+	client.search(dungeon)
+
+
+func _connection_lost() -> void:
+	_lost = true
+	client.stop()
+	search_button.disabled = true
+	dungeon_choice.disabled = true
+	cancel_button.hide()
+	_disable_actions()
+	$Status.text = progress_error + " Connexion perdue." if not progress_error.is_empty() \
+		else "Connexion perdue. Retournez au menu puis réessayez après reconnexion."
+
+
+func _disable_actions() -> void:
+	for button in dynamic.find_children("*", "Button", true, false):
+		if button.name not in ["RetrySave", "RetryReward"]:
+			button.disabled = true
+
+
+func _refresh_dungeons() -> void:
+	dungeon_choice.clear()
+	for dungeon in dungeons.values():
+		var unlocked: bool = progress_error.is_empty() and Dungeons.is_unlocked(dungeon, progress.summary())
+		var index := dungeon_choice.item_count
+		dungeon_choice.add_item("%s · %s%s" % [dungeon.id, dungeon.name, "" if unlocked else " (verrouillé)"])
+		dungeon_choice.set_item_metadata(index, dungeon.transport)
+		dungeon_choice.set_item_disabled(index, not unlocked)
+		dungeon_choice.get_popup().set_item_tooltip(index, Dungeons.describe_conditions(dungeon))
+
+
+func _clear_dynamic() -> void:
+	u.clear(dynamic)
+	_frame_layers.clear()
+
+
+func _state(next_state: Dictionary) -> void:
+	var refresh_inventory: bool = is_instance_valid(_inventory_panel) and _inventory_panel.is_inside_tree() and app.overlay.visible
+	var was_selection: bool = state.get("phase") == "selection"
+	state = next_state
+	if state.phase == "selection":
+		var deadline := Time.get_ticks_msec() + clampi(int(state.get("selectionRemainingMs", 0)), 0, 20000)
+		_selection_deadline = mini(_selection_deadline, deadline) if was_selection else deadline
+	else:
+		_selection_deadline = 0
+	dungeon_choice.hide()
+	dungeon_help.hide()
+	search_button.hide()
+	cancel_button.hide()
+	selection_countdown = null
+	_clear_dynamic()
+	var status := get_node("Status") as Label
+	var dungeon := Dungeons.by_transport(dungeons, str(state.dungeon))
+	status.text = "Salle %d · %s" % [int(state.room), str(dungeon.get("name", state.dungeon))]
+	$Title.text = "Blades & Sorcery · Préparation" if state.phase == "selection" else "Blades & Sorcery · Expédition"
+	$Tint.color.a = 0.82 if state.phase == "selection" else 0.25
+	return_button.position = Vector2(1150, 835) if state.phase == "selection" else Vector2(1150, 25)
+	return_button.size.x = 230
+	return_button.text = "Retour à la taverne"
+	var run_id: Variant = state.get("runId")
+	_run_id = run_id if run_id is String else ""
+	if dungeon.is_empty():
+		progress_error = "Impossible d'enregistrer la progression : donjon inconnu."
+	else:
+		var treasure_gold := _reward_amount if _reward_run_id == _run_id and not _run_id.is_empty() else -1
+		progress_error = progress.record(_run_id, dungeon.id, state, app.nakama.uid, treasure_gold)
+	if state.phase == "selection":
+		_selection(status)
+	else:
+		_expedition(status)
+	if not progress_error.is_empty():
+		status.text = progress_error
+		var retry: Button = u.button(dynamic, "Réessayer la sauvegarde", Rect2(520, 745, 350, 50),
+			func(): _state(state), "primary")
+		retry.name = "RetrySave"
+	if _lost:
+		_disable_actions()
+		status.text = progress_error + " Connexion perdue." if not progress_error.is_empty() \
+			else "Connexion perdue. Retournez au menu puis réessayez après reconnexion."
+	if state.phase == "ended" and (_run_id.is_empty() or _reward_run_id != _run_id):
+		if _reward_pending:
+			status.text = "Enregistrement de la récompense sur Nakama…"
+		elif not _reward_error.is_empty():
+			status.text = _reward_error
+			var retry_reward: Button = u.button(dynamic, "Réessayer la récompense", Rect2(1110, 825, 270, 44),
+				_retry_reward, "primary")
+			retry_reward.name = "RetryReward"
+		else:
+			_settle_reward()
+	if refresh_inventory:
+		inventory()
+
+
+func _retry_reward() -> void:
+	_reward_error = ""
+	_settle_reward()
+
+
+func _settle_reward() -> void:
+	if _reward_pending:
+		return
+	var result := Rewards.calculate(state, app.nakama.uid)
+	if _run_id.is_empty() or result.has("error"):
+		_reward_error = str(result.get("error", "Identifiant d'expédition invalide."))
+		_state(state)
+		return
+	var run_id := _run_id
+	var amount: int = result.amount
+	_reward_pending = true
+	$Status.text = "Enregistrement de la récompense sur Nakama…"
+	var error: String = await app.store.credit_expedition(run_id, amount)
+	_reward_pending = false
+	if not is_inside_tree() or run_id != _run_id:
+		return
+	if error.is_empty():
+		_reward_run_id = run_id
+		_reward_amount = amount
+	else:
+		_reward_error = error
+	_state(state)
+
+
+func _expedition(status: Label) -> void:
+	var bottom: TextureRect = u.shade(dynamic, Rect2(0, 445, 1440, 240),
+		[Color("080e1400"), Color("070b12e6")], true)
+	var footer: ColorRect = u.color_rect(dynamic, Rect2(0, 685, 1440, 215), Color("0e141e"))
+	_frame_layers.assign([bottom, footer])
+	set_background_bounds(app.background_bounds())
+	var count: int = state.players.size()
+	for i in count:
+		var player: Dictionary = state.players[i]
+		var hero_id := str(player.hero)
+		if not HERO_ART.has(hero_id):
+			push_error("Portrait de héros inconnu : " + hero_id)
+			continue
+		var name: String = HERO_NAMES.get(hero_id, hero_id)
+		name += " · vous" if player.userId == app.nakama.uid else " · " + str(player.get("username", player.userId))
+		var actor := _actor(player, HERO_ART[hero_id], name)
+		actor.placeholder_art = hero_id == "ADVENTURER"
+		actor.active = state.currentTurn == "P:" + str(player.userId)
+		var fighter := _place_fighter(actor, -1, i, count, mini(2, count), 23.0, 568.0)
+		fighter.name = "Hero" + str(i)
+		if player.dead:
+			fighter.mark_fallen("Mort", false)
+		elif player.userId == app.nakama.uid:
+			fighter.chosen.connect(inventory)
+		else:
+			fighter.target.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	count = state.enemies.size()
+	for i in count:
+		var enemy: Dictionary = state.enemies[i]
+		var enemy_id := str(enemy.type)
+		if not ENEMY_ART.has(enemy_id):
+			push_error("Portrait d'ennemi inconnu : " + enemy_id)
+			continue
+		var actor := _actor(enemy, ENEMY_ART[enemy_id], enemy_id.capitalize())
+		var columns := 3 if count in [5, 6] else mini(4, count)
+		var fighter := _place_fighter(actor, i, i, count, columns, 616.0, 802.0)
+		fighter.name = "Enemy" + str(i)
+		fighter.chosen.connect(func(id = str(enemy.id)): client.attack(id))
+		if int(enemy.hp) <= 0:
+			fighter.mark_fallen("Vaincu", false)
+		else:
+			fighter.target.disabled = not _can_attack()
+
+	_hero_stats()
+	var bag: Button = u.button(dynamic, "Inventaire · I", Rect2(1110, 705, 270, 44), inventory, "primary")
+	bag.name = "Inventory"
+	if state.phase == "combat":
+		_combat(status)
+	elif state.phase == "reward":
+		_reward(status)
+	elif state.phase == "ended":
+		u.label(dynamic, "Fin : " + str(state.endReason), Rect2(620, 710, 450, 45), 22, u.GOLD, u.CENTER, true)
+		if _reward_run_id == _run_id and not _run_id.is_empty():
+			u.label(dynamic, "Récompense : %d or" % _reward_amount, Rect2(620, 755, 450, 40), 18, u.SEA, u.CENTER)
+		u.button(dynamic, "Retour à la taverne", Rect2(1110, 765, 270, 50), leave, "primary")
+	var log_y := 825
+	for entry in state.log.slice(maxi(0, state.log.size() - 2)):
+		u.label(dynamic, str(entry), Rect2(600, log_y, 480, 25), 13, u.MUTED)
+		log_y += 26
+
+
+func _actor(entity: Dictionary, art: String, caption: String) -> Dictionary:
+	return {"kind": art, "name": caption, "hp": int(entity.hp), "max_hp": int(entity.maxHp),
+		"tier": "Standard", "combat_stats": entity.get("stats", {}),
+		"damage_type": entity.get("damageType", "")}
+
+
+func _place_fighter(actor: Dictionary, index: int, i: int, count: int, columns: int, left: float, width: float) -> Fighter:
+	var rows := ceili(float(count) / columns)
+	var row := floori(float(i) / columns)
+	var w := minf(380, width / columns)
+	var h := minf(451, 518.0 / rows)
+	var n := mini(columns, count - row * columns)
+	var x := left + (width - n * w) / 2.0 + (i % columns) * w
+	var fighter := Fighter.new()
+	u.place(dynamic, fighter, Rect2(x, 660 - (rows - row) * h, w, h - 5))
+	fighter.setup(u, actor, index, Store.GAMEPLAY, count, rows > 1 or columns > 1)
+	return fighter
+
+
+func _can_attack() -> bool:
+	return not _lost and state.get("phase") == "combat" and state.get("currentTurn") == "P:" + app.nakama.uid
+
+
+func _hero_stats() -> void:
+	var own = _own_player()
+	if own == null:
+		return
+	var stats: Dictionary = own.get("stats", {})
+	u.label(dynamic, HERO_NAMES.get(str(own.hero), str(own.hero)), Rect2(35, 698, 500, 32), 20, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	if stats.is_empty():
+		return
+	var rows := [
+		"Dégâts : %d–%d · %s" % [int(stats.DamageMin), int(stats.DamageMax), str(own.damageType)],
+		"Précision : %d %%" % int(stats.Accuracy),
+		"Vitesse : %d" % int(stats.Speed),
+		"Absorption : %d" % int(stats.Soak),
+		"Esquive : %d %%" % int(stats.Dodge),
+		"Critique : %d %%" % int(stats.CritChance),
+	]
+	for i in rows.size():
+		u.label(dynamic, rows[i], Rect2(35 + (i % 2) * 265, 735 + int(i / 2) * 34, 260, 30), 16, u.IVORY)
+
+
+func _selection(status: Label) -> void:
+	status.text = "Préparation du groupe · " + str(state.dungeon)
+	u.label(dynamic, "Équipe · %d/4" % state.players.size(), Rect2(70, 145, 500, 45), 22, u.GOLD)
+	var y := 205
+	for player in state.players:
+		var hero: String = str(player.get("hero", ""))
+		var hero_name: String = HERO_NAMES.get(hero, "Aventurier par défaut")
+		var name: String = str(player.get("username", player.userId))
+		if player.userId == app.nakama.uid:
+			name += " (vous)"
+		u.label(dynamic, name, Rect2(70, y, 300, 32), 19, u.IVORY)
+		u.label(dynamic, "Ready" if player.get("ready", false) else "En attente",
+			Rect2(390, y, 155, 32), 17, u.SEA if player.get("ready", false) else u.MUTED)
+		u.label(dynamic, hero_name, Rect2(70, y + 34, 330, 32), 16, u.MUTED)
+		u.button(dynamic, "Voter chef", Rect2(390, y + 33, 155, 32),
+			func(id = str(player.userId)): client.vote_leader(id), "ghost")
+		y += 100
+
+	u.label(dynamic, "Choisissez votre héros", Rect2(620, 145, 500, 45), 22, u.GOLD)
+	selection_countdown = u.label(dynamic, "", Rect2(1120, 145, 250, 45), 19, u.SEA, u.CENTER)
+	selection_countdown.name = "SelectionCountdown"
+	_process(0.0)
+	var own = _own_player()
+	var selected := str(own.get("hero", "")) if own else ""
+	var index := 0
+	for hero in HERO_NAMES:
+		var x := 620 + (index % 3) * 235
+		var hero_y := 225 + int(index / 3) * 65
+		var button: Button = u.button(dynamic, HERO_NAMES[hero], Rect2(x, hero_y, 215, 50),
+			func(h = hero): client.select_hero(h), "selected" if selected == hero else "normal")
+		button.name = "Hero" + hero
+		button.disabled = own == null or hero not in unlocked_heroes
+		if hero not in unlocked_heroes:
+			button.tooltip_text = "Héros verrouillé : déblocage non défini."
+		index += 1
+	u.label(dynamic, "L'Aventurier est disponible dès le début.", Rect2(620, 445, 700, 35), 16, u.MUTED)
+	var is_ready: bool = own != null and own.get("ready", false)
+	var ready_button: Button = u.button(dynamic, "Annuler Ready" if is_ready else "Ready",
+		Rect2(820, 505, 260, 55), func(): client.ready(not is_ready), "primary")
+	ready_button.name = "Ready"
+	ready_button.disabled = own == null
+
+
+func _combat(status: Label) -> void:
+	if _can_attack():
+		u.label(dynamic, "À votre tour · cliquez sur un ennemi", Rect2(600, 700, 490, 38), 18, u.SEA, u.CENTER, true)
+		var own = _own_player()
+		var actions: Array[Dictionary] = []
+		if own and own.ability == "healing_potion" and not own.potionUsed:
+			actions.append({"label": "Potion", "action": func(): client.potion()})
+			for player in state.players:
+				if player.userId != app.nakama.uid and not player.dead and int(player.hp) < int(player.maxHp):
+					actions.append({"label": "Soigner " + str(player.get("username", player.userId)),
+						"action": func(id = str(player.userId)): client.potion(id)})
+		if own and own.ability == "reanimate" and not own.reanimateUsed:
+			actions.append({"label": "Réanimer", "action": func(): client.reanimate()})
+		if own and own.ability == "bodyguard" and not own.bodyguardUsed:
+			for player in state.players:
+				if player.userId != app.nakama.uid and not player.dead:
+					actions.append({"label": "Protéger " + str(player.get("username", player.userId)),
+						"action": func(id = str(player.userId)): client.bodyguard(id)})
+		for i in actions.size():
+			u.button(dynamic, actions[i].label, Rect2(600 + (i % 2) * 245, 745 + int(i / 2) * 40, 235, 38),
+				actions[i].action, "ghost")
+	else:
+		u.label(dynamic, "En attente du tour d'un autre joueur", Rect2(600, 700, 490, 38), 18, u.MUTED, u.CENTER)
+	_escape_buttons()
+
+
+func _reward(status: Label) -> void:
+	u.label(dynamic, "Salle sécurisée", Rect2(600, 700, 490, 45), 22, u.GOLD, u.CENTER)
+	if state.leader == app.nakama.uid:
+		var next_button: Button = u.button(dynamic, "Salle suivante", Rect2(600, 755, 235, 44), func(): client.next_room(), "primary")
+		next_button.name = "NextRoom"
+	_escape_buttons()
+
+
+func _escape_buttons() -> void:
+	var own = _own_player()
+	if own == null or own.dead:
+		return
+	var pending: bool = not state.get("escapeVotes", {}).is_empty()
+	var vote: Button = u.button(dynamic, "Voter extraction" if pending else "Proposer extraction",
+		Rect2(1110, 755, 270, 44), func(): client.escape(true), "ghost")
+	vote.name = "EscapeVote"
+	if pending:
+		var reject: Button = u.button(dynamic, "Continuer", Rect2(1110, 805, 270, 44), func(): client.escape(false), "ghost")
+		reject.name = "ContinueVote"
+
+
+func inventory() -> void:
+	if state.get("phase") not in ["combat", "reward", "ended"]:
+		return
+	var overlay = app.modal(app.close_modal)
+	_inventory_panel = u.panel(overlay, Rect2(350, 130, 740, 620))
+	_inventory_panel.name = "TreasureInventory"
+	u.label(_inventory_panel, "Inventaire · Trésors", Rect2(40, 25, 660, 50), 26, u.GOLD, u.CENTER, true)
+	u.label(_inventory_panel, "Trésors accumulés pendant cette expédition", Rect2(40, 85, 660, 35), 17, u.MUTED, u.CENTER)
+	var treasures: Array = state.get("runLoot", []).filter(
+		func(item): return item is Dictionary and item.get("type") == "Treasure")
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	u.place(_inventory_panel, scroll, Rect2(45, 135, 650, 390))
+	var content := Control.new()
+	content.custom_minimum_size = Vector2(620, maxf(1, treasures.size() * 62))
+	scroll.add_child(content)
+	if treasures.is_empty():
+		u.label(content, "Aucun trésor pour le moment.", Rect2(0, 15, 620, 45), 18, u.MUTED, u.CENTER)
+	for i in treasures.size():
+		var item: Dictionary = treasures[i]
+		var row: Panel = u.panel(content, Rect2(0, i * 62, 610, 56), "inset")
+		var glyph := Inventory.GearGlyph.new()
+		glyph.kind = "Treasure"
+		glyph.modulate = Inventory.COLORS.Treasure
+		u.place(row, glyph, Rect2(15, 12, 30, 30))
+		u.label(row, "Trésor · salle %d" % int(item.room), Rect2(60, 5, 350, 46), 18, u.IVORY)
+		u.label(row, "%d or" % int(item.value), Rect2(430, 5, 155, 46), 18, u.GOLD, u.RIGHT)
+	var note := "Trésors en attente : partage à la fin de l'expédition."
+	if state.phase == "ended":
+		note = "Récompense enregistrée : %d or." % _reward_amount if not _run_id.is_empty() and _reward_run_id == _run_id \
+			else "Récompense en attente d'enregistrement."
+	u.label(_inventory_panel, note, Rect2(40, 535, 660, 25), 14, u.MUTED, u.CENTER)
+	u.button(_inventory_panel, "Fermer", Rect2(250, 565, 240, 40), app.close_modal, "ghost")
+
+
+func _own_player():
+	for player in state.get("players", []):
+		if player.userId == app.nakama.uid:
+			return player
+	return null

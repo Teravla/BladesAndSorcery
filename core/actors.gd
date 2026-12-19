@@ -3,17 +3,21 @@ extends RefCounted
 ## Les multiplicateurs représentent les dégâts reçus (0,7 = résistance de 30 %).
 
 const ModelLoader = preload("res://models/loader.gd")
-static var HEROES: Dictionary = ModelLoader.load_directory("res://models/heroes")
-static var ENEMIES: Dictionary = ModelLoader.load_directory("res://models/enemies")
-static var ENEMY_DEFAULTS: Dictionary = ModelLoader.load_xml("res://models/enemy_defaults.xml")
-static var TIERS: Dictionary = ModelLoader.load_directory("res://models/tiers")
-static var DAMAGE_TYPES: Array = ModelLoader.load_directory("res://models/damage_types").keys()
-static var _actor_rules: Dictionary = ModelLoader.load_xml("res://models/actor_rules.xml")
-static var INTEGER_STATS: Array = _actor_rules.integer_stats
-static var RATES: Array = _actor_rules.rates
-static var personalities: Dictionary = ModelLoader.load_directory("res://models/personalities")
+const LegacyCatalog = preload("res://core/legacy_catalog.gd")
+static var HEROES: Dictionary = LegacyCatalog.data.heroes
+static var ENEMIES: Dictionary = LegacyCatalog.data.enemies
+static var ENEMY_DEFAULTS: Dictionary = LegacyCatalog.data.enemy_defaults
+static var TIERS: Dictionary = LegacyCatalog.data.tiers
+static var DAMAGE_TYPES: Array = LegacyCatalog.data.damage_types
+static var INTEGER_STATS: Array = LegacyCatalog.data.integer_stats
+static var RATES: Array = LegacyCatalog.data.rates
+static var personalities: Dictionary = LegacyCatalog.data.personalities
 static var ENEMY_LANGUAGE: Dictionary = ModelLoader.load_directory("res://language/en/enemies")
 static var ENEMY_LABELS: Dictionary = _enemy_labels()
+
+
+static func portrait(kind: String) -> String:
+	return kind
 
 
 static func _enemy_labels() -> Dictionary:

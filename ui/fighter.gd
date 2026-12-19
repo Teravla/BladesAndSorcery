@@ -38,7 +38,7 @@ func setup(kit: Kit, actor: Dictionary, index: int, options: Dictionary, count: 
 		shadow.draw_circle(Vector2.ZERO, art_size * 0.37, Color("00000091"), true, -1.0, true)
 	)
 	sprite = u.picture(self, "res://assets/characters/%s.png" % actor.kind,
-		Rect2(middle - art_size * 0.5, 358 - art_size, art_size, art_size))
+		Rect2(middle - art_size * 0.5, baseline - art_size, art_size, art_size))
 	sprite.add_to_group("pixel_art")
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if u.access.get("TextureFilter", "original") == "original" else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 	sprite.pivot_offset = Vector2(art_size * 0.5, art_size)
@@ -122,6 +122,18 @@ func _highlight(on: bool) -> void:
 
 func _describe(actor: Dictionary) -> String:
 	var info: String = actor.name + "\n"
+	if actor.has("combat_stats"):
+		var stats: Dictionary = actor.combat_stats
+		if actor.get("placeholder_art", false):
+			info += "Portrait provisoire\n"
+		info += "Dégâts : %d–%d · %s" % [int(stats.get("DamageMin", 0)),
+			int(stats.get("DamageMax", 0)), str(actor.get("damage_type", ""))]
+		for row in [["Accuracy", "Précision", " %"], ["Speed", "Vitesse", ""],
+				["Soak", "Absorption", ""], ["Dodge", "Esquive", " %"],
+				["CritChance", "Critique", " %"]]:
+			if stats.has(row[0]):
+				info += "\n%s : %s%s" % [row[1], str(stats[row[0]]), row[2]]
+		return info
 	info += "Inspecter le héros" if is_hero else "Attaquer  ·  " + u.TRAITS[actor.personality]
 	for row in Kit.stat_rows(actor):
 		info += "\n%s %s : %s" % [Items.STAT_SYMBOLS[row.key], row.label, row.value]

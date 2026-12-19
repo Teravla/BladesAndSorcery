@@ -299,7 +299,7 @@ func _access_page() -> void:
 	_creative_toggle = CheckButton.new()
 	_creative_toggle.text = "Mode Créatif (OP)"
 	_creative_toggle.button_pressed = _creative
-	_creative_toggle.tooltip_text = "Autorise les réglages de jeu. Les parties créatives ne comptent pas dans les statistiques."
+	_creative_toggle.tooltip_text = "Réglages historiques uniquement ; sans effet dans les parties multijoueur."
 	_creative_toggle.toggled.connect(_set_creative)
 	left.add_child(_creative_toggle)
 	_section(left, "Volume")
@@ -450,8 +450,8 @@ func toggle_fullscreen() -> void:
 
 func _profile_page() -> void:
 	if _store.is_guest():
-		_section(_content, "Mode hors ligne")
-		_notice.text = "Connectez-vous depuis le menu principal pour enregistrer vos aventures et vos succès."
+		_section(_content, "Connexion requise")
+		_notice.text = "Connectez-vous depuis le menu principal pour accéder à votre profil."
 		if _creative:
 			_personalities()
 		return

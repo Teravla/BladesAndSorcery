@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="name"><value type="string">The Silent Catacombs</value></entry>
+  <entry key="environment"><value type="string">Funerary catacombs</value></entry>
+  <entry key="boss_name"><value type="string">The Gravekeeper</value></entry>
+  <entry key="mechanic_name"><value type="string">Restless Dead</value></entry>
+  <entry key="description"><value type="string">Some enemies revive with 25% of their HP.</value></entry>
+  <entry key="condition_1"><value type="string">Complete {target}</value></entry>
+  <entry key="condition_2"><value type="string">Craft a weapon</value></entry>
+  <entry key="condition_3"><value type="string">Craft a piece of armor</value></entry>
+</object>

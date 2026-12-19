@@ -60,6 +60,8 @@ func _run() -> void:
 	_launch()
 	await process_frame
 	assert(app.screen.name == "Home")
+	for node in ["NewGame", "History", "Tutorial"]:
+		assert(not app.screen.get_node(node).visible)
 	_click(312, 628)
 	assert(app.overlay.visible)
 	var online = app.overlay.get_child(0)
@@ -70,9 +72,7 @@ func _run() -> void:
 		if button.text == "Créer un compte":
 			button.pressed.emit()
 	assert(online.username.visible)
-	online._signup_choices.kind.select(5)
-	assert(online._starters().kind == "Necromancer")
-	online._signup_choices.kind.select(0)
+	assert(online.panel.find_children("*", "OptionButton", true, false).is_empty())
 	online.username.text = "Alice"
 	online._authenticate(true)
 	assert(online.email.has_focus() and "e-mail" in online.status.text and "passe" not in online.status.text)
@@ -89,8 +89,9 @@ func _run() -> void:
 	online._use_server(true)
 	assert(online.password.secret and online.local)
 	online._use_server(false)
-	online._received({"type": "welcome", "username": "Alice", "best_room": 0,
-		"progress": {"games": 0, "wins": 0, "best_floor": 0, "earned": {}}})
+	online.account = "Alice"
+	online.profile_progress = {"games": 0, "wins": 0, "best_floor": 0, "earned": {}}
+	online._home(0)
 	assert(online.kind.is_item_disabled(1) and not online.kind.is_item_disabled(0))
 	online.profile_progress["skill_trees"] = {"Warrior": {"vigor": 1}}
 	var online_hero: Dictionary = online._hero()
@@ -253,6 +254,12 @@ func _run() -> void:
 	assert(app.u.opaque and app.screen.get_node("Shade").visible)
 	assert(app.screen.get_node("NewGame").get_theme_font_size("font_size") == 29)
 	assert(app.screen.get_node("NewGame").get_theme_font("font") is SystemFont)
+	var entrance: Button = app.screen.get_node("Multiplayer")
+	var button_style := entrance.get_theme_stylebox("normal")
+	var text_width := entrance.get_theme_font("font").get_string_size(
+		entrance.text, HORIZONTAL_ALIGNMENT_LEFT, -1, entrance.get_theme_font_size("font_size")).x
+	assert(text_width <= entrance.size.x - button_style.get_content_margin(SIDE_LEFT) \
+		- button_style.get_content_margin(SIDE_RIGHT))
 	assert(is_equal_approx(app.music.volume_linear, 0.19))
 	var reloaded := Store.new(directory)
 	reloaded.load_settings()
@@ -276,11 +283,11 @@ func _run() -> void:
 	app.store.settings.MaxRooms = 3
 	app.store.access.MasterVolume = 0
 	app.configure()
-	_click(303, 562)
+	app.creation()
 	assert(app.overlay.visible and not app.store.tutorial_offered)
 	_key(KEY_ESCAPE)
 	assert(not app.store.tutorial_offered)
-	_click(303, 562)
+	app.creation()
 	_click(500, 555)
 	assert(app.screen.name == "Creation" and app.store.tutorial_offered)
 	reloaded.load_settings()
@@ -288,7 +295,7 @@ func _run() -> void:
 	app.home()
 	app.store.tutorial_offered = false
 	assert(app.store.save_settings())
-	_click(303, 562)
+	app.creation()
 	_click(850, 555)
 	assert(app.tutorial and app.screen.name == "Battle" and store.saves().is_empty())
 	assert(app.screen.enemies[0].target.get_theme_stylebox("focus") is StyleBoxEmpty)
@@ -332,7 +339,7 @@ func _run() -> void:
 	app.home()
 	app.store.tutorial_offered = false
 	assert(app.store.save_settings())
-	_click(300, 760)
+	app.start_tutorial()
 	assert(app.tutorial and app.screen.name == "Battle")
 	assert(app.store.tutorial_offered)
 	reloaded.load_settings()
@@ -409,7 +416,7 @@ func _run() -> void:
 	assert(app.screen.get_node("NewGame").get_theme_font_size("font_size") == 29)
 	assert(app.screen.get_node("NewGame").get_theme_font("font") is SystemFont)
 	assert(app.screen.get_node("Shade").visible)
-	_click(280, 699)
+	app.history()
 	await process_frame
 	await process_frame
 	assert(app.screen.name == "History")
@@ -432,7 +439,7 @@ func _run() -> void:
 	assert(store.saves().front().phase == "victory")
 	_click(506, 718)
 	assert(app.screen.name == "Home")
-	_click(287, 699)
+	app.history()
 	await process_frame
 	await process_frame
 	_click(1182, 221)
@@ -465,7 +472,7 @@ func _run() -> void:
 	app.store.creative_mode = true
 	assert(app.store.save_settings())
 	app.home()
-	assert(app.screen.find_children("*", "Label", true, false).any(func(label): return label.text == "Mode Créatif"))
+	assert(not app.screen.find_children("*", "Label", true, false).any(func(label): return label.text == "Mode Créatif"))
 	app.begin("Libre", "Warrior", "Standard", "RingOfVigor")
 	assert(app.game.state.creative and app.game.state.max_rooms == 2 and app.game.state.hero.max_hp == 345)
 	app.screen.inventory()
@@ -476,7 +483,7 @@ func _run() -> void:
 	app.screen.checkpoint()
 	app.home()
 	var home_labels: Array = app.screen.find_children("*", "Label", true, false)
-	assert(home_labels.any(func(label): return label.text.contains("Record du profil") and label.text.contains("0 points")))
+	assert(not home_labels.any(func(label): return label.text.contains("Record du profil")))
 	assert(not home_labels.any(func(label): return label.text.contains("99999")))
 	app.history()
 	assert(app.screen.find_children("*", "Label", true, false).any(func(label): return label.text.contains("Mode Créatif")))

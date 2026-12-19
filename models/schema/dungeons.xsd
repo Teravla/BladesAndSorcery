@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+    xmlns:vc="http://www.w3.org/2007/XMLSchema-versioning" vc:minVersion="1.1" version="1.1">
+    <xs:simpleType name="DungeonId">
+        <xs:restriction base="xs:token"><xs:pattern value="D(0[1-9]|10)|H01"/></xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="EnemyId">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="ASSASSIN"/><xs:enumeration value="GOBLIN"/>
+            <xs:enumeration value="LICH"/><xs:enumeration value="SLIME"/>
+            <xs:enumeration value="SUCCUBUS"/><xs:enumeration value="WOLF"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="PositiveOrInfinite">
+        <xs:union memberTypes="xs:positiveInteger">
+            <xs:simpleType><xs:restriction base="xs:token"><xs:enumeration value="infinite"/></xs:restriction></xs:simpleType>
+        </xs:union>
+    </xs:simpleType>
+    <xs:complexType name="Condition">
+        <xs:attribute name="type" use="required">
+            <xs:simpleType><xs:restriction base="xs:token">
+                <xs:enumeration value="dungeonCompleted"/><xs:enumeration value="completedDungeons"/>
+                <xs:enumeration value="enemyKills"/><xs:enumeration value="resourceCollected"/>
+                <xs:enumeration value="crafted"/><xs:enumeration value="treasureGold"/>
+                <xs:enumeration value="flawlessExpeditions"/><xs:enumeration value="unlockedHeroes"/>
+                <xs:enumeration value="distinctArtifacts"/><xs:enumeration value="bossKills"/>
+                <xs:enumeration value="equipmentLevel"/><xs:enumeration value="bossDefeatedAllAlive"/>
+            </xs:restriction></xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="target" type="xs:NCName"/>
+        <xs:attribute name="minimum" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="labelKey" type="xs:NCName" use="required"/>
+        <xs:assert test="(@type = ('dungeonCompleted', 'enemyKills', 'resourceCollected', 'crafted', 'equipmentLevel', 'bossDefeatedAllAlive')) eq exists(@target)"/>
+        <xs:assert test="if (@type = 'dungeonCompleted') then matches(@target, '^D(0[1-9]|10)$') else true()"/>
+        <xs:assert test="if (@type = 'enemyKills') then @target = ('ASSASSIN', 'GOBLIN', 'LICH', 'SLIME', 'SUCCUBUS', 'WOLF') else true()"/>
+        <xs:assert test="if (@type = 'crafted') then @target = ('weapon', 'armor') else true()"/>
+        <xs:assert test="if (@type = 'equipmentLevel') then @target = ('weapon', 'armor', 'any') else true()"/>
+    </xs:complexType>
+    <xs:complexType name="ConditionGroup">
+        <xs:choice minOccurs="1" maxOccurs="unbounded">
+            <xs:element name="Condition" type="Condition"/>
+            <xs:element name="All" type="ConditionGroup"/>
+            <xs:element name="Any" type="ConditionGroup"/>
+        </xs:choice>
+    </xs:complexType>
+    <xs:element name="Dungeons">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="Dungeon" minOccurs="1" maxOccurs="unbounded">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="Enemies">
+                                <xs:complexType>
+                                    <xs:sequence>
+                                        <xs:element name="Enemy" minOccurs="1" maxOccurs="6">
+                                            <xs:complexType><xs:attribute name="ref" type="EnemyId" use="required"/></xs:complexType>
+                                        </xs:element>
+                                    </xs:sequence>
+                                    <xs:assert test="count(Enemy) eq count(distinct-values(Enemy/@ref))"/>
+                                </xs:complexType>
+                            </xs:element>
+                            <xs:element name="Boss">
+                                <xs:complexType>
+                                    <xs:attribute name="id" type="xs:NCName" use="required"/>
+                                    <xs:attribute name="cyclic" type="xs:boolean" use="required"/>
+                                </xs:complexType>
+                            </xs:element>
+                            <xs:element name="Mechanic">
+                                <xs:complexType>
+                                    <xs:attribute name="id" type="xs:NCName" use="required"/>
+                                </xs:complexType>
+                            </xs:element>
+                            <xs:element name="UnlockConditions">
+                                <xs:complexType>
+                                    <xs:choice minOccurs="0" maxOccurs="unbounded">
+                                        <xs:element name="Condition" type="Condition"/>
+                                        <xs:element name="All" type="ConditionGroup"/>
+                                        <xs:element name="Any" type="ConditionGroup"/>
+                                    </xs:choice>
+                                </xs:complexType>
+                            </xs:element>
+                        </xs:sequence>
+                        <xs:attribute name="id" type="DungeonId" use="required"/>
+                        <xs:attribute name="transportId" type="xs:NCName" use="required"/>
+                        <xs:attribute name="world" use="required">
+                            <xs:simpleType><xs:restriction base="xs:token"><xs:enumeration value="I"/><xs:enumeration value="II"/></xs:restriction></xs:simpleType>
+                        </xs:attribute>
+                        <xs:attribute name="rooms" type="PositiveOrInfinite" use="required"/>
+                        <xs:attribute name="difficulty" type="PositiveOrInfinite" use="required"/>
+                        <xs:assert test="if (@id = 'H01') then @world = 'II' and string(@rooms) = 'infinite' and string(@difficulty) = 'infinite' else @world = 'I' and string(@rooms) castable as xs:positiveInteger and string(@difficulty) castable as xs:positiveInteger and xs:integer(string(@difficulty)) le 10"/>
+                        <xs:assert test="if (@id = 'D01') then empty(UnlockConditions/*) else exists(UnlockConditions/*)"/>
+                        <xs:assert test="if (@id = 'H01') then @transportId = 'hell' else @transportId = concat('dungeon_', substring(@id, 2))"/>
+                    </xs:complexType>
+                </xs:element>
+            </xs:sequence>
+            <xs:assert test="count(Dungeon) = 11"/>
+        </xs:complexType>
+        <xs:key name="uniqueDungeon"><xs:selector xpath="Dungeon"/><xs:field xpath="@id"/></xs:key>
+        <xs:key name="uniqueTransport"><xs:selector xpath="Dungeon"/><xs:field xpath="@transportId"/></xs:key>
+    </xs:element>
+</xs:schema>

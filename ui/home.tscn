@@ -118,6 +118,7 @@ text = "Aventurier"
 clip_text = true
 
 [node name="NewGame" type="Button" parent="."]
+visible = false
 layout_mode = 0
 offset_left = 96
 offset_top = 520
@@ -136,12 +137,13 @@ offset_top = 596
 offset_right = 528
 offset_bottom = 660
 mouse_default_cursor_shape = 2
-text = "Multijoueur"
+text = "Enter in the univers"
 clip_text = true
 theme_override_fonts/font = ExtResource("3")
 theme_override_font_sizes/font_size = 22
 
 [node name="History" type="Button" parent="."]
+visible = false
 layout_mode = 0
 offset_left = 96
 offset_top = 672
@@ -154,6 +156,7 @@ theme_override_fonts/font = ExtResource("3")
 theme_override_font_sizes/font_size = 21
 
 [node name="Tutorial" type="Button" parent="."]
+visible = false
 layout_mode = 0
 offset_left = 96
 offset_top = 738

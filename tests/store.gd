@@ -25,9 +25,15 @@ class FakeSession extends RefCounted:
 	var username := "Test"
 	var profile := {"wallet": 1000000005, "best_floor": 0, "games": 0, "wins": 0, "earned": {}, "solo": {}}
 	var adventures := {}
+	var fail_save := false
+	var saves := 0
 
 	func save_profile(_batch: Dictionary) -> bool:
-		return true
+		saves += 1
+		return not fail_save
+
+	func accept_profile_conflict() -> String:
+		return ""
 
 
 func _initialize() -> void:
@@ -39,12 +45,25 @@ func _run() -> void:
 	var account_store = preload("res://core/account_store.gd").new()
 	var session := FakeSession.new()
 	account_store.attach(session)
+	assert((await account_store.credit_expedition("expedition-1", 17)).is_empty())
+	assert(session.profile.wallet == 1000000022 and session.profile.expedition_rewards["expedition-1"] == 17)
+	var saves_before := session.saves
+	assert((await account_store.credit_expedition("expedition-1", 17)).is_empty())
+	assert(session.saves == saves_before and session.profile.wallet == 1000000022)
+	assert(not (await account_store.credit_expedition("expedition-1", 18)).is_empty())
+	session.fail_save = true
+	assert(not (await account_store.credit_expedition("expedition-2", 5)).is_empty())
+	assert(session.profile.wallet == 1000000022 and not session.profile.expedition_rewards.has("expedition-2"))
+	assert(not await account_store.flush())
+	session.fail_save = false
+	assert((await account_store.credit_expedition("expedition-2", 5)).is_empty())
+	assert(session.profile.wallet == 1000000027)
 	var account_game := Adventure.new()
 	account_game.start("Test", "Warrior", "Standard", "RingOfVigor", {})
 	account_game.state.gold_earned = 7
 	assert(account_store.save(account_game.state))
-	assert(session.profile.wallet == 1000000012)
-	assert(account_store.save(account_game.state) and session.profile.wallet == 1000000012)
+	assert(session.profile.wallet == 1000000034)
+	assert(account_store.save(account_game.state) and session.profile.wallet == 1000000034)
 	account_game.state.room = 5
 	assert(account_store.save(account_game.state) and account_store.skill_record("Warrior") == 0)
 	account_game.state.enemies.clear()

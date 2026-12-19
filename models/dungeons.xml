@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Dungeons xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="schema/dungeons.xsd">
+    <Dungeon id="D01" transportId="dungeon_01" world="I" rooms="8" difficulty="1">
+        <Enemies>
+            <Enemy ref="SLIME"/>
+            <Enemy ref="GOBLIN"/>
+        </Enemies>
+        <Boss id="TheSlimeKing" cyclic="false"/>
+        <Mechanic id="toxic_waters"/>
+        <UnlockConditions/>
+    </Dungeon>
+    <Dungeon id="D02" transportId="dungeon_02" world="I" rooms="10" difficulty="2">
+        <Enemies>
+            <Enemy ref="WOLF"/>
+            <Enemy ref="GOBLIN"/>
+        </Enemies>
+        <Boss id="Fenrir" cyclic="false"/>
+        <Mechanic id="predators_territory"/>
+        <UnlockConditions>
+            <Condition type="dungeonCompleted" target="D01" minimum="1" labelKey="condition_1"/>
+            <Condition type="enemyKills" target="SLIME" minimum="20" labelKey="condition_2"/>
+        </UnlockConditions>
+    </Dungeon>
+    <Dungeon id="D03" transportId="dungeon_03" world="I" rooms="12" difficulty="3">
+        <Enemies>
+            <Enemy ref="GOBLIN"/>
+            <Enemy ref="SLIME"/>
+        </Enemies>
+        <Boss id="TheGoblinWarlord" cyclic="false"/>
+        <Mechanic id="collapsing_tunnels"/>
+        <UnlockConditions>
+            <Condition type="dungeonCompleted" target="D02" minimum="1" labelKey="condition_1"/>
+            <Any>
+                <Condition type="enemyKills" target="WOLF" minimum="50" labelKey="condition_2"/>
+                <Condition type="resourceCollected" target="Leather" minimum="20" labelKey="condition_3"/>
+            </Any>
+        </UnlockConditions>
+    </Dungeon>
+    <Dungeon id="D04" transportId="dungeon_04" world="I" rooms="14" difficulty="4">
+        <Enemies>
+            <Enemy ref="ASSASSIN"/>
+            <Enemy ref="LICH"/>
+        </Enemies>
+        <Boss id="TheGravekeeper" cyclic="false"/>
+        <Mechanic id="restless_dead"/>
+        <UnlockConditions>
+            <Condition type="dungeonCompleted" target="D03" minimum="1" labelKey="condition_1"/>
+            <Condition type="crafted" target="weapon" minimum="1" labelKey="condition_2"/>
+            <Condition type="crafted" target="armor" minimum="1" labelKey="condition_3"/>
+        </UnlockConditions>
+    </Dungeon>
+    <Dungeon id="D05" transportId="dungeon_05" world="I" rooms="16" difficulty="5">
+        <Enemies>
+            <Enemy ref="ASSASSIN"/>
+            <Enemy ref="SUCCUBUS"/>
+        </Enemies>
+        <Boss id="TheBloodCountess" cyclic="false"/>
+        <Mechanic id="blood_curse"/>
+        <UnlockConditions>
+            <Condition type="dungeonCompleted" target="D04" minimum="1" labelKey="condition_1"/>
+            <Condition type="enemyKills" target="ASSASSIN" minimum="30" labelKey="condition_2"/>
+            <Condition type="enemyKills" target="LICH" minimum="15" labelKey="condition_3"/>
+        </UnlockConditions>
+    </Dungeon>
+    <Dungeon id="D06" transportId="dungeon_06" world="I" rooms="18" difficulty="6">
+        <Enemies>
+            <Enemy ref="SLIME"/>
+            <Enemy ref="LICH"/>
+            <Enemy ref="SUCCUBUS"/>
+        </Enemies>
+        <Boss id="TheDrownedProphet" cyclic="false"/>
+        <Mechanic id="rising_waters"/>
+        <UnlockConditions>
+            <Condition type="dungeonCompleted" target="D05" minimum="1" labelKey="condition_1"/>
+            <Condition type="treasureGold" minimum="2500" labelKey="condition_2"/>
+        </UnlockConditions>
+    </Dungeon>
+    <Dungeon id="D07" transportId="dungeon_07" world="I" rooms="20" difficulty="7">
+        <Enemies>
+            <Enemy ref="GOBLIN"/>
+            <Enemy ref="ASSASSIN"/>
+            <Enemy ref="WOLF"/>
+        </Enemies>
+        <Boss id="TheIronTyrant" cyclic="false"/>
+        <Mechanic id="reinforcements"/>
+        <UnlockConditions>
+            <Condition type="dungeonCompleted" target="D06" minimum="1" labelKey="condition_1"/>
+            <Condition type="flawlessExpeditions" minimum="3" labelKey="condition_2"/>
+        </UnlockConditions>
+    </Dungeon>
+    <Dungeon id="D08" transportId="dungeon_08" world="I" rooms="22" difficulty="8">
+        <Enemies>
+            <Enemy ref="LICH"/>
+            <Enemy ref="SUCCUBUS"/>
+        </Enemies>
+        <Boss id="TheFallenSaint" cyclic="false"/>
+        <Mechanic id="profaned_altars"/>
+        <UnlockConditions>
+            <Condition type="dungeonCompleted" target="D07" minimum="1" labelKey="condition_1"/>
+            <Condition type="unlockedHeroes" minimum="3" labelKey="condition_2"/>
+            <Condition type="distinctArtifacts" minimum="2" labelKey="condition_3"/>
+        </UnlockConditions>
+    </Dungeon>
+    <Dungeon id="D09" transportId="dungeon_09" world="I" rooms="24" difficulty="9">
+        <Enemies>
+            <Enemy ref="LICH"/>
+            <Enemy ref="ASSASSIN"/>
+            <Enemy ref="SUCCUBUS"/>
+        </Enemies>
+        <Boss id="TheArchlich" cyclic="false"/>
+        <Mechanic id="dark_ritual"/>
+        <UnlockConditions>
+            <Condition type="dungeonCompleted" target="D08" minimum="1" labelKey="condition_1"/>
+            <Condition type="enemyKills" target="LICH" minimum="50" labelKey="condition_2"/>
+            <Condition type="enemyKills" target="SUCCUBUS" minimum="50" labelKey="condition_3"/>
+        </UnlockConditions>
+    </Dungeon>
+    <Dungeon id="D10" transportId="dungeon_10" world="I" rooms="26" difficulty="10">
+        <Enemies>
+            <Enemy ref="ASSASSIN"/>
+            <Enemy ref="GOBLIN"/>
+            <Enemy ref="LICH"/>
+            <Enemy ref="SLIME"/>
+            <Enemy ref="SUCCUBUS"/>
+            <Enemy ref="WOLF"/>
+        </Enemies>
+        <Boss id="TheHollowKing" cyclic="false"/>
+        <Mechanic id="royal_judgment"/>
+        <UnlockConditions>
+            <Condition type="dungeonCompleted" target="D09" minimum="1" labelKey="condition_1"/>
+            <Condition type="bossKills" minimum="15" labelKey="condition_2"/>
+            <Condition type="equipmentLevel" target="any" minimum="3" labelKey="condition_3"/>
+        </UnlockConditions>
+    </Dungeon>
+    <Dungeon id="H01" transportId="hell" world="II" rooms="infinite" difficulty="infinite">
+        <Enemies>
+            <Enemy ref="ASSASSIN"/>
+            <Enemy ref="GOBLIN"/>
+            <Enemy ref="LICH"/>
+            <Enemy ref="SLIME"/>
+            <Enemy ref="SUCCUBUS"/>
+            <Enemy ref="WOLF"/>
+        </Enemies>
+        <Boss id="CyclicBosses" cyclic="true"/>
+        <Mechanic id="infernal_corruption"/>
+        <UnlockConditions>
+            <Condition type="completedDungeons" minimum="10" labelKey="condition_1"/>
+            <Condition type="enemyKills" target="ASSASSIN" minimum="100" labelKey="condition_2"/>
+            <Condition type="enemyKills" target="GOBLIN" minimum="100" labelKey="condition_3"/>
+            <Condition type="enemyKills" target="LICH" minimum="100" labelKey="condition_4"/>
+            <Condition type="enemyKills" target="SLIME" minimum="100" labelKey="condition_5"/>
+            <Condition type="enemyKills" target="SUCCUBUS" minimum="100" labelKey="condition_6"/>
+            <Condition type="enemyKills" target="WOLF" minimum="100" labelKey="condition_7"/>
+            <Condition type="unlockedHeroes" minimum="4" labelKey="condition_8"/>
+            <Condition type="equipmentLevel" target="weapon" minimum="3" labelKey="condition_9"/>
+            <Condition type="equipmentLevel" target="armor" minimum="3" labelKey="condition_10"/>
+            <Condition type="treasureGold" minimum="10000" labelKey="condition_11"/>
+            <Condition type="flawlessExpeditions" minimum="5" labelKey="condition_12"/>
+            <Condition type="bossDefeatedAllAlive" target="TheHollowKing" minimum="1" labelKey="condition_13"/>
+        </UnlockConditions>
+    </Dungeon>
+</Dungeons>

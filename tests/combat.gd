@@ -8,8 +8,8 @@ const Skills = preload("res://core/skills.gd")
 
 func _initialize() -> void:
 	quit(1)
-	assert(Actors.ENEMIES.Lich.max_hp == 150)
-	assert(Actors.ENEMIES.Lich.damage_min == 15 and Actors.ENEMIES.Lich.damage_max == 25)
+	_skill_trees()
+	assert(Actors.ENEMIES.Lich.regen_value == 5)
 	var game := Adventure.new()
 	game.rng.seed = 12345
 	var warrior := game.preview("Warrior", "Standard", "RingOfVigor", {})

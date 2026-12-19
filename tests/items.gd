@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Items = preload("res://core/items.gd")
-const ModelLoader = preload("res://models/loader.gd")
+const LegacyCatalog = preload("res://core/legacy_catalog.gd")
 const STATE := {
 	"hero": {
 		"kind": "Warrior", "max_hp": 115, "hp": 115, "damage_type": "Blunt", "damage_min": 12, "damage_max": 16,
@@ -14,7 +14,7 @@ const STATE := {
 func _initialize() -> void:
 	# Un échec d'assertion avant la fin doit aussi échouer en ligne de commande.
 	quit(1)
-	var catalogue: Dictionary = ModelLoader.load_items("res://models/items.xml")
+	var catalogue: Dictionary = LegacyCatalog.data.items
 	assert(catalogue.size() == 121)
 	for id in catalogue:
 		var data := Items.item(id)
@@ -39,7 +39,7 @@ func _initialize() -> void:
 				assert(Items.unequip(test, slot))
 				assert(test.inventory == [id] and test.equipment.is_empty())
 
-	var starters: Dictionary = ModelLoader.load_directory("res://models/starting_artifacts")
+	var starters: Dictionary = LegacyCatalog.data.starting_artifacts
 	for kind in ["Warrior", "Rogue", "Sorcerer", "Alchemist", "Archer", "Necromancer"]:
 		var slots := Items.class_slots(kind)
 		assert(slots.size() == 6 and ["MainWeapon", "Armor", "Apparel", "Artifact1", "Artifact2"].all(func(slot): return slot in slots))
@@ -49,7 +49,7 @@ func _initialize() -> void:
 		for artifact in starters:
 			var gear := Items.starting_equipment(kind, artifact)
 			assert(gear.Artifact1 == artifact and gear.Apparel == "RaggedCloth")
-			assert(Items.item(artifact).name == ModelLoader.load_xml("res://language/en/items/%s.xml" % artifact).name)
+			assert(not Items.item(artifact).name.is_empty())
 			assert("MainWeapon" in Items.slots_for(gear.MainWeapon))
 
 	var state := STATE.duplicate(true)

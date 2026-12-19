@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="name"><value type="string">The Throne of Ruin</value></entry>
+  <entry key="environment"><value type="string">Ruined royal palace</value></entry>
+  <entry key="boss_name"><value type="string">The Hollow King</value></entry>
+  <entry key="mechanic_name"><value type="string">Royal Judgment</value></entry>
+  <entry key="description"><value type="string">Combines the mechanics of the previous nine dungeons.</value></entry>
+  <entry key="condition_1"><value type="string">Complete {target}</value></entry>
+  <entry key="condition_2"><value type="string">Defeat {minimum} bosses in total</value></entry>
+  <entry key="condition_3"><value type="string">Upgrade a piece of equipment to +{minimum}</value></entry>
+</object>

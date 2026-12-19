@@ -8,13 +8,18 @@ signal refreshed(ok: bool)
 const HOST := "nakama.techops.tf"
 const KEY_FILE := "res://network/nakama_client.txt"
 const COLLECTION := "bas7_v1"
+const ADVENTURE_CID_PREFIX := "adventure:"
+const StorageCodec = preload("res://network/nakama_storage_codec.gd")
 
 var uid := ""
 var username := ""
 var profile := {}
 var adventures := {}
 var socket: WebSocketPeer
+var adventure_request_cid := ""
+var adventure_request_counter := 0
 var _version := "*"
+var _profile_conflict := {}
 var _token := ""
 var _refresh := ""
 var _expires := 0
@@ -59,7 +64,7 @@ func _http(method: int, path: String, body: Dictionary = {}, basic := false) -> 
 
 func authenticate(email: String, password: String, nickname: String, register: bool) -> String:
 	if _basic().is_empty():
-		return "Clé client Nakama manquante. Lancez Verifier.ps1 avec NAKAMA_SERVER_KEY."
+		return "Clé client Nakama manquante. Configurez NAKAMA_SERVER_KEY ou .env, puis lancez Build.ps1."
 	var path := "account/authenticate/email?create=" + ("true" if register else "false")
 	if register:
 		path += "&username=" + nickname.uri_encode()
@@ -87,7 +92,7 @@ func authenticate(email: String, password: String, nickname: String, register: b
 		if result.status != 200 or result.get("objects", []).size() != batch.size():
 			return "Impossible de charger toutes les aventures du compte."
 		for obj in result.objects:
-			var game: Variant = JSON.parse_string(obj.value)
+			var game: Variant = StorageCodec.decode_storage_value(obj.value)
 			if not game is Dictionary or not game.get("id") is String or "solo_" + game.id != obj.key \
 					or not preload("res://core/adventure.gd").is_valid(game):
 				return "Une aventure Nakama est illisible."
@@ -128,15 +133,36 @@ func read_profile() -> String:
 		profile = {"games": 0, "wins": 0, "best_floor": 0, "wallet": 0, "earned": {}, "run": {}}
 		_version = "*"
 	else:
-		var data: Variant = JSON.parse_string(objects[0].value)
-		if not data is Dictionary or not data.get("run") is Dictionary or not data.get("earned") is Dictionary:
-			return "Profil multijoueur illisible."
-		if data.has("starters") and not preload("res://core/store.gd").valid_starters(data.starters):
-			return "Choix de départ du profil illisibles."
-		if not preload("res://core/skills.gd").valid_profile(data):
-			return "Compétences du profil illisibles."
+		var data: Variant = StorageCodec.decode_storage_value(objects[0].value)
+		var error := _profile_error(data)
+		if not error.is_empty():
+			return error
 		profile = data
 		_version = objects[0].version
+	_profile_conflict.clear()
+	return ""
+
+
+func _profile_error(data: Variant) -> String:
+	if not data is Dictionary or not data.get("run") is Dictionary or not data.get("earned") is Dictionary:
+		return "Profil multijoueur illisible."
+	if data.has("starters") and not preload("res://core/store.gd").valid_starters(data.starters):
+		return "Choix de départ du profil illisibles."
+	if not preload("res://core/skills.gd").valid_profile(data):
+		return "Compétences du profil illisibles."
+	return ""
+
+
+func accept_profile_conflict() -> String:
+	if _profile_conflict.is_empty():
+		return ""
+	var data: Variant = _profile_conflict.data
+	var error := _profile_error(data)
+	if not error.is_empty():
+		return error
+	profile = data
+	_version = _profile_conflict.version
+	_profile_conflict.clear()
 	return ""
 
 
@@ -158,19 +184,22 @@ func departures(saved: Dictionary) -> Dictionary:
 	var markers := {}
 	if result.status == 200:
 		for object in result.get("objects", []):
-			var value: Variant = JSON.parse_string(object.value)
+			var value: Variant = StorageCodec.decode_storage_value(object.value)
 			if value is Dictionary:
 				markers[object.user_id] = value
 	return markers
 
 
 func save_profile(changes: Dictionary = {}, abandoned_code := "", marker := {"closed": true}) -> bool:
+	_profile_conflict.clear()
 	var snapshot := profile.duplicate(true)
+	var serialized_snapshot := JSON.stringify(snapshot)
+	var comparable_snapshot: Variant = JSON.parse_string(serialized_snapshot)
 	if not await _valid_session():
 		return false
 	# Une version obsolète (double connexion, réponse perdue) ne peut pas écraser la nouvelle.
 	var object := {"collection": COLLECTION, "key": "profile", "version": _version,
-		"value": JSON.stringify(snapshot), "permission_read": 1, "permission_write": 1}
+		"value": serialized_snapshot, "permission_read": 1, "permission_write": 1}
 	var objects := [object]
 	if not abandoned_code.is_empty():
 		objects.append({"collection": COLLECTION, "key": _closure_key(abandoned_code),
@@ -195,9 +224,11 @@ func save_profile(changes: Dictionary = {}, abandoned_code := "", marker := {"cl
 				{"object_ids": [{"collection": COLLECTION, "key": "profile", "user_id": uid}]})
 			if check.status == 200 and not check.get("objects", []).is_empty():
 				var remote: Dictionary = check.objects[0]
-				if JSON.parse_string(remote.value) == snapshot:
+				if StorageCodec.decode_storage_value(remote.value) == comparable_snapshot:
 					_version = remote.version
 					return true
+				_profile_conflict = {"data": StorageCodec.decode_storage_value(remote.value),
+					"version": remote.version}
 			return false
 	return false
 
@@ -222,6 +253,10 @@ func open_socket() -> bool:
 	_last_packet = Time.get_ticks_msec()
 	_last_ping = _last_packet
 	return true
+
+
+func is_socket_ready() -> bool:
+	return socket != null and socket.get_ready_state() == WebSocketPeer.STATE_OPEN
 
 
 func write(packet: Dictionary) -> void:

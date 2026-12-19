@@ -32,7 +32,6 @@ var last_address := ""
 var last_username := ""
 var profile_progress: Dictionary = {}
 var wallet := 0
-var _signup_choices := {}
 var skill_view: Control
 
 
@@ -102,36 +101,6 @@ func _field(parent: Control, placeholder: String, rect: Rect2, secret := false) 
 	return field
 
 
-func _starter_options(parent: Control, x: int, y: int, width: int) -> Array:
-	_signup_choices.clear()
-	var artifacts := {}
-	for id in Store.UNLOCK_ORDER.artifact:
-		artifacts[id] = Items.item(id).name
-	var categories := {"kind": u.CLASS_NAMES, "personality": u.TRAITS, "artifact": artifacts}
-	var controls := []
-	var index := 0
-	for category in categories:
-		var title: String = {"kind": "Classe", "personality": "Personnalité", "artifact": "Artefact"}[category]
-		controls.append(u.label(parent, title, Rect2(x + index * width, y, width - 8, 24), 16, u.GOLD))
-		var option := OptionButton.new()
-		for id in categories[category]:
-			option.add_item(categories[category][id])
-			option.set_item_metadata(option.item_count - 1, id)
-		u.place(parent, option, Rect2(x + index * width, y + 25, width - 8, 44))
-		_signup_choices[category] = option
-		controls.append(option)
-		index += 1
-	return controls
-
-
-func _starters() -> Dictionary:
-	var result := {}
-	for category in _signup_choices:
-		var option: OptionButton = _signup_choices[category]
-		result[category] = option.get_item_metadata(option.selected)
-	return result
-
-
 func _login() -> void:
 	if local:
 		_local_login()
@@ -148,19 +117,16 @@ func _login() -> void:
 	var nick_label: Label = u.label(panel, "Pseudo public", Rect2(245, 417, 690, 36))
 	username = _field(panel, "3 à 20 caractères, sans espace ni @", Rect2(245, 456, 690, 51))
 	username.max_length = 20
-	var choices := _starter_options(panel, 245, 510, 230)
-	var submit: Button = u.button(panel, "", Rect2(245, 602, 690, 58), Callable(), "primary")
-	var profile_line: Label = u.label(panel, "Un seul profil pour vos aventures solo et en groupe.", Rect2(245, 656, 690, 42), 17, u.MUTED, u.CENTER)
+	var submit: Button = u.button(panel, "", Rect2(245, 535, 690, 58), Callable(), "primary")
+	var profile_line: Label = u.label(panel, "Connectez-vous pour rejoindre une aventure en groupe.", Rect2(245, 656, 690, 42), 17, u.MUTED, u.CENTER)
 	var select_mode := func(register: bool):
 		u.style_button(login_tab, "normal" if register else "selected")
 		u.style_button(signup_tab, "selected" if register else "normal")
 		nick_label.visible = register
 		username.visible = register
-		for control in choices:
-			control.visible = register
 		profile_line.visible = not register
 		submit.text = "Créer mon compte" if register else "Se connecter"
-		submit.position.y = 602 if register else 444
+		submit.position.y = 535 if register else 444
 		status.position.y = submit.position.y + 67
 		status.horizontal_alignment = u.CENTER
 		status.text = ""
@@ -177,8 +143,6 @@ func _login() -> void:
 	)
 	username.text_submitted.connect(func(_value): _authenticate(true))
 	select_mode.call(false)
-	if not profile_only:
-		u.button(panel, "Serveur local", Rect2(100, 714, 220, 48), _use_server.bind(true), "ghost")
 
 
 func _invalid(field: LineEdit, message: String) -> void:
@@ -207,7 +171,7 @@ func _authenticate(register: bool) -> void:
 		return
 	status.add_theme_color_override("font_color", u.SEA)
 	status.text = "Création du compte…" if register else "Connexion en cours…"
-	client.login(last_email, password.text, nick, register, _starters() if register else {})
+	client.login(last_email, password.text, nick, register, Store.DEFAULT_STARTERS.duplicate(true) if register else {})
 	password.clear()
 
 
@@ -223,10 +187,9 @@ func _local_login() -> void:
 	username = _field(panel, "Identifiant : lettres, chiffres, _", Rect2(140, 384, 430, 52))
 	username.text = last_username
 	password = _field(panel, "Mot de passe unique : 8 octets minimum", Rect2(610, 384, 430, 52), true)
-	_starter_options(panel, 140, 445, 300)
 	u.button(panel, "Se connecter", Rect2(180, 550, 380, 62), _connect.bind("login"), "primary")
 	u.button(panel, "Créer un compte", Rect2(620, 550, 380, 62), _connect.bind("register"))
-	u.paragraph(panel, "La progression et les succès en ligne sont distincts du solo. Sans adresse e-mail, un mot de passe perdu ne peut pas être récupéré.",
+	u.paragraph(panel, "La progression et les succès sont propres à ce serveur. Sans adresse e-mail, un mot de passe perdu ne peut pas être récupéré.",
 		Rect2(140, 625, 900, 80), 18, u.MUTED)
 
 
@@ -250,7 +213,7 @@ func _connect(mode: String) -> void:
 func _connected() -> void:
 	var message := {"type": login_mode, "username": username.text, "password": password.text}
 	if login_mode == "register":
-		message.starters = _starters()
+		message.starters = Store.DEFAULT_STARTERS.duplicate(true)
 	client.send(message)
 	password.clear()
 	status.text = "Authentification en cours…"
@@ -284,6 +247,9 @@ func _received(message: Dictionary) -> void:
 			u.label(panel, "Recherche de joueurs de niveau proche…", Rect2(65, 265, 1050, 68), 24, u.SEA, u.CENTER)
 			u.button(panel, "Annuler la recherche", Rect2(350, 420, 480, 60), _leave)
 		"welcome":
+			if not local:
+				app.navigate("lobby", "start_menu")
+				return
 			if profile_only:
 				app.home()
 				return
@@ -311,7 +277,7 @@ func _received(message: Dictionary) -> void:
 
 func _choices(parent: Control, values: Dictionary, rect: Rect2, category: String) -> OptionButton:
 	var option := OptionButton.new()
-	for key in values:
+	for key in Store.UNLOCK_ORDER[category]:
 		option.add_item(str(values[key]))
 		option.set_item_metadata(option.item_count - 1, key)
 		if not Store.profile_choice_unlocked(category, key, profile_progress):
@@ -355,8 +321,6 @@ func _home(best_room: int) -> void:
 	u.paragraph(panel, "Le serveur associe les joueurs selon leur progression en ligne. Une partie est mise en pause si un joueur se déconnecte.",
 		Rect2(70, 630, 990, 62), 18, u.MUTED)
 	u.button(panel, "Arbres de compétences", Rect2(70, 695, 300, 48), _skills)
-
-
 func _skills() -> void:
 	skill_view = SkillTree.new()
 	u.place(self, skill_view, Rect2(0, 0, 1440, 900))

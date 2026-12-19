@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="name"><value type="string">The Ashen Monastery</value></entry>
+  <entry key="environment"><value type="string">Desecrated monastery</value></entry>
+  <entry key="boss_name"><value type="string">The Fallen Saint</value></entry>
+  <entry key="mechanic_name"><value type="string">Profaned Altars</value></entry>
+  <entry key="description"><value type="string">Altars grant bonuses in exchange for curses.</value></entry>
+  <entry key="condition_1"><value type="string">Complete {target}</value></entry>
+  <entry key="condition_2"><value type="string">Unlock {minimum} heroes</value></entry>
+  <entry key="condition_3"><value type="string">Own {minimum} distinct artifacts</value></entry>
+</object>

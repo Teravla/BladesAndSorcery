@@ -8,7 +8,10 @@ var sync_failed := false
 var _pending := {}
 var _dirty := false
 var _local_name := ""
+var merchant_pending := {}
 const Skills = preload("res://core/skills.gd")
+const MerchantCatalog = preload("res://core/merchant_catalog.gd")
+const MerchantLoader = preload("res://models/v3_loader.gd")
 
 
 func load_settings() -> void:
@@ -22,6 +25,7 @@ func attach(client) -> void:
 	player_name = client.profile.get("display_name", client.username)
 	client.profile.get_or_add("solo", {})
 	_pending = {}
+	merchant_pending = {}
 	_dirty = false
 	sync_failed = false
 	sync_changed.emit()
@@ -31,6 +35,7 @@ func detach() -> void:
 	session = null
 	player_name = "Invité"
 	_pending = {}
+	merchant_pending = {}
 	_dirty = false
 	sync_failed = false
 	sync_changed.emit()
@@ -54,6 +59,152 @@ func save_settings() -> bool:
 
 func gold() -> int:
 	return 0 if is_guest() else int(session.profile.wallet)
+
+
+func merchant_inventory() -> Dictionary:
+	if is_guest():
+		return {}
+	var inventory: Variant = session.profile.get("merchant_inventory", {})
+	if not inventory is Dictionary:
+		push_error("Inventaire du marchand illisible.")
+		return {}
+	return inventory.duplicate(true)
+
+
+func buy_resource(vendor: String, item_id: String, transaction_id: String) -> String:
+	if is_guest() or transaction_id.is_empty():
+		return "Compte ou transaction invalide."
+	if not merchant_pending.is_empty() and (merchant_pending.id != transaction_id \
+			or merchant_pending.item != item_id or merchant_pending.vendor != vendor):
+		return "Terminez d'abord l'achat non confirmé de %s." % merchant_pending.item
+	if sync_failed and not _dirty and not syncing:
+		var conflict_error: String = session.accept_profile_conflict()
+		if not conflict_error.is_empty():
+			return conflict_error
+		sync_failed = false
+	if not await flush():
+		return "Impossible de synchroniser le profil avant l'achat."
+	var current = session
+	if current == null:
+		return "Compte déconnecté avant l'achat."
+	var profile: Dictionary = current.profile
+	var receipts: Variant = profile.get("merchant_receipts", {})
+	var inventory: Variant = profile.get("merchant_inventory", {})
+	if not receipts is Dictionary or not inventory is Dictionary:
+		return "Inventaire ou historique des achats illisible."
+	if receipts.has(transaction_id):
+		if receipts[transaction_id] != item_id:
+			return "Transaction déjà utilisée pour un autre objet."
+		merchant_pending = {}
+		return ""
+	var catalog := MerchantLoader.load_catalog()
+	if catalog.is_empty() or not catalog.items.has(item_id):
+		return "Objet introuvable dans le catalogue."
+	var item: Dictionary = catalog.items[item_id]
+	if item.attributes.get("type") != "Resource" or MerchantCatalog.vendor_for(item) != vendor:
+		return "Cet achat n'est pas disponible chez ce marchand."
+	var price := MerchantCatalog.cost(item)
+	if price.is_empty() or not price.materials.is_empty():
+		return "Prix de la ressource invalide."
+	var balance: Variant = profile.get("wallet")
+	var owned: Variant = inventory.get(item_id, 0)
+	if not (balance is int or balance is float) or not is_finite(float(balance)) \
+			or float(balance) < 0 or float(balance) != floorf(float(balance)) \
+			or float(balance) > 9007199254740991.0 \
+			or not (owned is int or owned is float) or not is_finite(float(owned)) \
+			or float(owned) < 0 or float(owned) != floorf(float(owned)) \
+			or float(owned) >= 9007199254740991.0:
+		return "Solde ou inventaire invalide."
+	if int(balance) < price.gold:
+		return "Vous n'avez pas assez d'or."
+	var had_inventory := profile.has("merchant_inventory")
+	var had_receipts := profile.has("merchant_receipts")
+	var next_inventory: Dictionary = inventory.duplicate(true)
+	var next_receipts: Dictionary = receipts.duplicate(true)
+	next_inventory[item_id] = int(owned) + 1
+	next_receipts[transaction_id] = item_id
+	merchant_pending = {"id": transaction_id, "item": item_id, "vendor": vendor}
+	profile.merchant_inventory = next_inventory
+	profile.merchant_receipts = next_receipts
+	profile.wallet = int(balance) - price.gold
+	syncing = true
+	sync_failed = false
+	sync_changed.emit()
+	var saved: bool = await current.save_profile({})
+	if not saved:
+		profile.wallet = balance
+		if had_inventory:
+			profile.merchant_inventory = inventory
+		else:
+			profile.erase("merchant_inventory")
+		if had_receipts:
+			profile.merchant_receipts = receipts
+		else:
+			profile.erase("merchant_receipts")
+		sync_failed = true
+	syncing = false
+	sync_changed.emit()
+	if _dirty and session == current and saved:
+		flush()
+	if not saved:
+		return "Achat non confirmé par Nakama. Réessayez sans changer d'objet."
+	if session != current:
+		return "Le compte a changé pendant l'achat."
+	merchant_pending = {}
+	return ""
+
+
+func credit_expedition(run_id: String, amount: int) -> String:
+	if is_guest() or run_id.is_empty() or amount < 0:
+		return "Récompense ou compte invalide."
+	if sync_failed and not _dirty and not syncing:
+		var conflict_error: String = session.accept_profile_conflict()
+		if not conflict_error.is_empty():
+			return conflict_error
+		sync_failed = false
+	if not await flush():
+		return "Impossible de synchroniser le profil avant la récompense."
+	var current = session
+	if current == null:
+		return "Compte déconnecté avant l'enregistrement de la récompense."
+	var profile: Dictionary = current.profile
+	var existing: Variant = profile.get("expedition_rewards", {})
+	if not existing is Dictionary:
+		return "Historique des récompenses illisible."
+	if existing.has(run_id):
+		if not existing[run_id] is int and not existing[run_id] is float:
+			return "Récompense enregistrée illisible."
+		return "" if existing[run_id] == amount else "Récompense déjà enregistrée avec un montant différent."
+	var balance: Variant = profile.get("wallet")
+	if not (balance is int or balance is float) or not is_finite(float(balance)) \
+			or float(balance) < 0 or float(balance) != floorf(float(balance)) \
+			or float(balance) > 9007199254740991.0 - amount:
+		return "Solde du compte invalide ou trop élevé."
+	var had_rewards := profile.has("expedition_rewards")
+	var rewards: Dictionary = existing.duplicate(true)
+	rewards[run_id] = amount
+	profile.expedition_rewards = rewards
+	profile.wallet = int(balance) + amount
+	syncing = true
+	sync_failed = false
+	sync_changed.emit()
+	var saved: bool = await current.save_profile({})
+	if not saved:
+		profile.wallet = balance
+		if had_rewards:
+			profile.expedition_rewards = existing
+		else:
+			profile.erase("expedition_rewards")
+		sync_failed = true
+	syncing = false
+	sync_changed.emit()
+	if _dirty and session == current and saved:
+		flush()
+	if not saved:
+		return "Impossible d'enregistrer la récompense sur Nakama. Réessayez."
+	if session != current:
+		return "Le compte a changé pendant l'enregistrement de la récompense."
+	return ""
 
 
 func starting_choice(category: String) -> String:
@@ -152,7 +303,7 @@ func flush() -> bool:
 	while syncing:
 		await sync_changed
 	if not _dirty:
-		return true
+		return not sync_failed
 	syncing = true
 	sync_failed = false
 	sync_changed.emit()

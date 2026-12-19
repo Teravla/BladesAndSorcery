@@ -4,7 +4,6 @@ const AccountStore = preload("res://core/account_store.gd")
 
 const Kit = preload("res://ui/kit.gd")
 const Online = preload("res://ui/online.gd")
-const SkillTree = preload("res://ui/skill_tree.gd")
 const MENU_SHADE := [Color("080e16ff"), Color("0d151eed"), Color("0a141c62"),
 	Color("0a141c0a"), Color("0a141c00")]
 
@@ -28,52 +27,35 @@ func setup(root) -> void:
 	$Profile.tooltip_text = "Renommer le profil"
 	if app.store is AccountStore:
 		var guest: bool = app.store.is_guest()
-		$History.disabled = guest
 		if guest:
-			$Profile.text = "Mode hors ligne"
+			$Profile.text = "Connexion requise"
 			$Profile.tooltip_text = "Connexion à Nakama"
 			$Profile.pressed.disconnect(app.preferences.bind("data"))
 			$Profile.pressed.connect(_online.bind(true))
 			u.button(self, "Connexion", Rect2(396, 50, 180, 50), _online.bind(true), "primary")
 		else:
 			u.button(self, "Déconnexion", Rect2(396, 50, 180, 50), app.logout)
-			u.button(self, "Compétences", Rect2(590, 50, 190, 50), _skills)
 			app.store.sync_changed.connect(_sync_status)
 			app.nakama.lost.connect(_sync_status)
 			app.nakama.message_received.connect(_session_message)
 			_sync_status()
 	if app.store.is_guest():
-		u.label(self, "La progression ne sera pas sauvegardée.", Rect2(65, 105, 520, 40), 17, u.GOLD)
-	elif app.store.creative_mode:
-		u.label(self, "Mode Créatif", Rect2(68, 105, 290, 40), 20, u.SEA)
-	else:
-		var amount: int = app.store.gold()
-		u.label(self, "%d pièces d’or" % amount if amount >= 0 else "Portefeuille indisponible",
-			Rect2(68, 105, 235, 40), 18, u.GOLD if amount >= 0 else u.RED)
+		u.label(self, "Connectez-vous pour jouer en multijoueur.", Rect2(65, 105, 520, 40), 17, u.GOLD)
 	$Ornaments.draw.connect(_ornaments.bind($Ornaments))
 	for heading in [$Blades, $LinkWord, $Sorcery, $VII, $NewGame, $Multiplayer, $History]:
 		heading.add_theme_font_override("font", u.heading)
 	u.style_button($NewGame, "primary")
 	$NewGame.add_theme_font_size_override("font_size", u.font_size(22))
 	$History.add_theme_font_size_override("font_size", u.font_size(21))
-	$NewGame.pressed.connect(app.creation)
-	$History.pressed.connect(app.history)
 	u.style_button($Multiplayer, "multiplayer")
 	$Multiplayer.add_theme_font_size_override("font_size", u.font_size(22))
 	$Multiplayer.pressed.connect(_online)
-	$Tutorial.pressed.connect(app.start_tutorial)
 	$Settings.pressed.connect(app.preferences)
 	$Credits.pressed.connect(_show_credits)
 	$Quit.pressed.connect(back)
 	u.style_button($Quit, "quit")
 	for button in [$Settings, $Credits, $Tutorial]:
 		u.style_button(button, "ghost")
-	var saves: Array = app.store.statistical_saves()
-	if not saves.is_empty():
-		var best: int = 0
-		for data in saves:
-			best = maxi(best, data.score)
-		u.label(self, "Record du profil   ·   %d points" % best, Rect2(60, 474, 504, 36), 18, u.GOLD, u.CENTER)
 	if u.animated:
 		modulate.a = 0.3
 		create_tween().tween_property(self, "modulate:a", 1.0, 0.42)
@@ -143,19 +125,6 @@ func _online(login_only := false) -> void:
 	var view := Online.new()
 	u.place(app.modal(), view, app.FULL)
 	view.setup(app, login_only)
-
-
-func _skills() -> void:
-	var view := SkillTree.new()
-	u.place(app.modal(), view, app.FULL)
-	view.setup(u, app.nakama.profile)
-	view.watch_store(app.store)
-	view.closed.connect(app.close_modal)
-	view.learn_requested.connect(func(kind: String, id: String):
-		if not app.store.learn_skill(kind, id):
-			view.notice = "Achat impossible ou synchronisation en cours."
-			view.update_profile(app.nakama.profile)
-	)
 
 
 func _show_credits() -> void:

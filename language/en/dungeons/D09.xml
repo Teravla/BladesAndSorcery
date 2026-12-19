@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<object>
+  <entry key="name"><value type="string">The Black Citadel</value></entry>
+  <entry key="environment"><value type="string">Necromantic citadel</value></entry>
+  <entry key="boss_name"><value type="string">The Archlich</value></entry>
+  <entry key="mechanic_name"><value type="string">Dark Ritual</value></entry>
+  <entry key="description"><value type="string">Enemy Dark damage increases over successive rounds.</value></entry>
+  <entry key="condition_1"><value type="string">Complete {target}</value></entry>
+  <entry key="condition_2"><value type="string">Defeat {minimum} Liches</value></entry>
+  <entry key="condition_3"><value type="string">Defeat {minimum} Succubi</value></entry>
+</object>

@@ -11,6 +11,8 @@ const PAGES := {
 	"history": preload("res://ui/history.tscn"),
 	"battle": preload("res://ui/battle.tscn"),
 	"coop": preload("res://ui/coop_battle.tscn"),
+	"lobby": preload("res://ui/lobby.tscn"),
+	"adventure": preload("res://ui/v3_battle.tscn"),
 }
 
 var u := Kit.new()
@@ -20,6 +22,7 @@ var store: Store = AccountStore.new()
 var nakama: Nakama
 var game := Adventure.new()
 var preferences_view: Settings
+var dungeon_progress_directory := "user://dungeon_progress"
 var inventory_options := {"filter": 1, "sort": 0}
 var screen: Control
 var modal_back: Callable

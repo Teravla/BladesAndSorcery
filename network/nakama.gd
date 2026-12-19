@@ -373,6 +373,14 @@ func _enter() -> void:
 
 
 func _packet(packet: Dictionary) -> void:
+	var cid: String = str(packet.get("cid", ""))
+	if cid.begins_with(ADVENTURE_CID_PREFIX):
+		if cid != adventure_request_cid:
+			if packet.has("matchmaker_ticket"):
+				write({"matchmaker_remove": {"ticket": packet.matchmaker_ticket.ticket}})
+			elif packet.has("match"):
+				write({"match_leave": {"match_id": packet.match.match_id}})
+		return
 	var current: bool = packet.get("cid") == str(_nonce)
 	if packet.has("error"):
 		if current:
