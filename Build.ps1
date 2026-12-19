@@ -37,7 +37,7 @@ $clientKeyReady = Initialize-NakamaClientKey `
     -ConfigPath (Join-Path $PSScriptRoot '.env') `
     -EnvironmentKey ([string]$env:NAKAMA_SERVER_KEY)
 if ($Export -and -not $clientKeyReady) {
-    throw 'Clé client Nakama manquante : configurer NAKAMA_SERVER_KEY ou server_key dans .env avant export.'
+    throw 'Clé client Nakama manquante : configurer NAKAMA_SERVER_KEY dans l’environnement ou .env avant export.'
 }
 & (Join-Path $PSScriptRoot 'tests\nakama_client_config.ps1')
 

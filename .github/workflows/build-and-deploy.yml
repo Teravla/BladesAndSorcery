@@ -38,11 +38,24 @@ jobs:
           echo "$godot_dir" >> "$GITHUB_PATH"
           echo "XDG_DATA_HOME=$godot_dir/data" >> "$GITHUB_ENV"
 
-      - name: Import assets
-        run: godot --headless --editor --import
-
       - name: Build Windows
+        shell: bash
+        env:
+          NAKAMA_ENV: ${{ secrets.NAKAMA_ENV }}
         run: |
+          umask 077
+          dotenv=$(mktemp "$RUNNER_TEMP/nakama-env.XXXXXX")
+          trap 'rm -f -- "$dotenv" network/nakama_client.txt' EXIT
+          printf '%s\n' "$NAKAMA_ENV" | sed 's/\r$//' > "$dotenv"
+          unset NAKAMA_ENV NAKAMA_SERVER_KEY
+          source "$dotenv"
+          if [[ ! "${NAKAMA_SERVER_KEY:-}" =~ ^[a-zA-Z0-9._+/=-]+$ ]]; then
+            echo "Missing or invalid NAKAMA_SERVER_KEY in the NAKAMA_ENV GitHub secret." >&2
+            exit 1
+          fi
+          printf '%s' "$NAKAMA_SERVER_KEY" > network/nakama_client.txt
+          unset NAKAMA_SERVER_KEY
+          godot --headless --editor --import
           mkdir -p build/windows
           godot --headless \
             --export-release "Windows Desktop" \
