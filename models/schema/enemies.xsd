@@ -2,31 +2,583 @@
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
     xmlns:vc="http://www.w3.org/2007/XMLSchema-versioning" vc:minVersion="1.1" version="1.1">
     <xs:include schemaLocation="common.xsd"/>
+
+    <xs:simpleType name="EnemyId">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="ASSASSIN"/>
+            <xs:enumeration value="GOBLIN"/>
+            <xs:enumeration value="LICH"/>
+            <xs:enumeration value="SLIME"/>
+            <xs:enumeration value="SUCCUBUS"/>
+            <xs:enumeration value="WOLF"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="EnemyDamageType">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="Standard"/>
+            <xs:enumeration value="Magical"/>
+            <xs:enumeration value="Blunt"/>
+            <xs:enumeration value="Cut"/>
+            <xs:enumeration value="Toxic"/>
+            <xs:enumeration value="Dark"/>
+            <xs:enumeration value="Light"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="HeroId">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="Adventurer"/>
+            <xs:enumeration value="Warrior"/>
+            <xs:enumeration value="Rogue"/>
+            <xs:enumeration value="Hunter"/>
+            <xs:enumeration value="Mage"/>
+            <xs:enumeration value="Necromancer"/>
+            <xs:enumeration value="Alchemist"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="PositiveDecimal">
+        <xs:restriction base="xs:decimal">
+            <xs:minExclusive value="0"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="NegativeInteger">
+        <xs:restriction base="xs:integer">
+            <xs:maxExclusive value="0"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:complexType name="EnemyStatsType">
+        <xs:all>
+            <xs:element name="MaxHP" type="xs:positiveInteger"/>
+            <xs:element name="DamageMin" type="xs:nonNegativeInteger"/>
+            <xs:element name="DamageMax" type="xs:nonNegativeInteger"/>
+            <xs:element name="Score" type="xs:nonNegativeInteger"/>
+            <xs:element name="RegenValue" type="xs:nonNegativeInteger"/>
+            <xs:element name="RegenChance" type="ProbabilityType"/>
+            <xs:element name="Accuracy" type="ProbabilityType"/>
+            <xs:element name="Speed" type="xs:nonNegativeInteger"/>
+            <xs:element name="Soak" type="xs:nonNegativeInteger"/>
+            <xs:element name="Dodge" type="ProbabilityType"/>
+            <xs:element name="Stun" type="ProbabilityType"/>
+            <xs:element name="CritChance" type="ProbabilityType"/>
+            <xs:element name="BaseStunResistance" type="ProbabilityType"/>
+        </xs:all>
+        <xs:assert test="DamageMax ge DamageMin and RegenValue le MaxHP"/>
+    </xs:complexType>
+    <xs:complexType name="EnemyModifiersType">
+        <xs:sequence>
+            <xs:element name="Modifier" minOccurs="7" maxOccurs="7">
+                <xs:complexType>
+                    <xs:attribute name="damageType" type="EnemyDamageType" use="required"/>
+                    <xs:attribute name="value" type="PositiveDecimal" use="required"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:assert test="count(distinct-values(Modifier/@damageType)) eq 7"/>
+    </xs:complexType>
+
+    <xs:complexType name="AbilityType">
+        <xs:choice>
+            <xs:element name="Ambush">
+                <xs:complexType>
+                    <xs:attribute name="critChanceBonus" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="target" type="xs:token" use="required" fixed="actual_defender"/>
+                    <xs:attribute name="condition" type="xs:token" use="required" fixed="turn_not_taken"/>
+                    <xs:attribute name="skippedTurnCounts" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="ScrapShield">
+                <xs:complexType>
+                    <xs:attribute name="bonusSoak" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="bypassDamageType" type="EnemyDamageType" use="required"/>
+                    <xs:attribute name="initialCharges" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="consumeOn" type="xs:token" use="required" fixed="hit"/>
+                    <xs:attribute name="consumeOnZeroDamage" type="xs:boolean" use="required"/>
+                    <xs:attribute name="penetrationAfterBonus" type="xs:boolean" use="required"/>
+                    <xs:attribute name="stateScope" type="xs:token" use="required" fixed="combat_instance"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="DeathMark">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="ChargedAttack">
+                            <xs:complexType>
+                                <xs:attribute name="damageType" type="EnemyDamageType" use="required"/>
+                                <xs:attribute name="min" type="xs:nonNegativeInteger" use="required"/>
+                                <xs:attribute name="max" type="xs:nonNegativeInteger" use="required"/>
+                                <xs:attribute name="accuracy" type="xs:token" use="required" fixed="normal"/>
+                                <xs:attribute name="critical" type="xs:boolean" use="required"/>
+                                <xs:assert test="@max ge @min"/>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:attribute name="uses" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="openingAttack" type="xs:token" use="required" fixed="basic"/>
+                    <xs:attribute name="markTarget" type="xs:token" use="required" fixed="actual_defender"/>
+                    <xs:attribute name="markOnMiss" type="xs:boolean" use="required"/>
+                    <xs:attribute name="requiresSurvivingTarget" type="xs:boolean" use="required"/>
+                    <xs:attribute name="delayBeforeChargeTurns" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="stunBeforeOpening" type="xs:token" use="required" fixed="delay"/>
+                    <xs:attribute name="openingTargetKilled" type="xs:token" use="required" fixed="spend"/>
+                    <xs:attribute name="stunWhileArmed" type="xs:token" use="required" fixed="spend"/>
+                    <xs:attribute name="targetUnavailable" type="xs:token" use="required" fixed="spend_and_basic_attack"/>
+                    <xs:attribute name="consumeOnMiss" type="xs:boolean" use="required"/>
+                    <xs:attribute name="clearOnCasterDeath" type="xs:boolean" use="required"/>
+                    <xs:attribute name="markScope" type="xs:token" use="required" fixed="caster_instance"/>
+                    <xs:attribute name="interception" type="xs:token" use="required" fixed="bodyguard"/>
+                    <xs:attribute name="replacesBasicAttack" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="StickyResidue">
+                <xs:complexType>
+                    <xs:attribute name="chance" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="minimumHPRemoved" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="speedModifier" type="NegativeInteger" use="required"/>
+                    <xs:attribute name="initiativeRolls" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="reapplication" type="xs:token" use="required" fixed="refresh"/>
+                    <xs:attribute name="decrementOn" type="xs:token" use="required" fixed="initiative_roll"/>
+                    <xs:attribute name="affectsCurrentOrder" type="xs:boolean" use="required"/>
+                    <xs:attribute name="momentumPenaltyApplications" type="xs:positiveInteger" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="LifeDrain">
+                <xs:complexType>
+                    <xs:attribute name="maxHealing" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="healingCap" type="xs:token" use="required" fixed="actual_hp_removed_and_missing_hp"/>
+                    <xs:attribute name="trigger" type="xs:token" use="required" fixed="hp_removed"/>
+                    <xs:attribute name="healsOnKill" type="xs:boolean" use="required"/>
+                    <xs:attribute name="stunIndependent" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="PackHunt">
+                <xs:complexType>
+                    <xs:attribute name="allyId" type="EnemyId" use="required"/>
+                    <xs:attribute name="minimumOtherLivingAllies" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="damageBonus" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="stacks" type="xs:boolean" use="required"/>
+                    <xs:attribute name="checkAt" type="xs:token" use="required" fixed="before_damage_roll"/>
+                    <xs:attribute name="stunnedAlliesCount" type="xs:boolean" use="required"/>
+                    <xs:attribute name="opposingAlliesCount" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:choice>
+        <xs:attribute name="id" type="xs:NCName" use="required"/>
+        <xs:assert test="(@id = 'ambush' and exists(Ambush)) or (@id = 'scrap_shield' and exists(ScrapShield)) or
+            (@id = 'death_mark' and exists(DeathMark)) or (@id = 'sticky_residue' and exists(StickyResidue)) or
+            (@id = 'life_drain' and exists(LifeDrain)) or (@id = 'pack_hunt' and exists(PackHunt))"/>
+    </xs:complexType>
+    <xs:complexType name="EnemyType">
+        <xs:sequence>
+            <xs:element name="Stats" type="EnemyStatsType"/>
+            <xs:element name="Modifiers" type="EnemyModifiersType"/>
+            <xs:element name="Ability" type="AbilityType"/>
+            <xs:element name="Indicators">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="Indicator" minOccurs="1" maxOccurs="unbounded">
+                            <xs:complexType>
+                                <xs:attribute name="kind" use="required">
+                                    <xs:simpleType>
+                                        <xs:restriction base="xs:token">
+                                            <xs:enumeration value="dodge"/>
+                                            <xs:enumeration value="dagger"/>
+                                            <xs:enumeration value="shield"/>
+                                            <xs:enumeration value="mark"/>
+                                            <xs:enumeration value="charged_damage_range"/>
+                                            <xs:enumeration value="soak"/>
+                                            <xs:enumeration value="slow_counter"/>
+                                            <xs:enumeration value="healing_number"/>
+                                            <xs:enumeration value="pack"/>
+                                        </xs:restriction>
+                                    </xs:simpleType>
+                                </xs:attribute>
+                                <xs:attribute name="condition" use="required">
+                                    <xs:simpleType>
+                                        <xs:restriction base="xs:token">
+                                            <xs:enumeration value="always"/>
+                                            <xs:enumeration value="target_turn_not_taken"/>
+                                            <xs:enumeration value="combat"/>
+                                            <xs:enumeration value="mark_active"/>
+                                            <xs:enumeration value="slow_active"/>
+                                            <xs:enumeration value="healing"/>
+                                            <xs:enumeration value="pack_active"/>
+                                        </xs:restriction>
+                                    </xs:simpleType>
+                                </xs:attribute>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:assert test="count(Indicator) eq count(distinct-values(Indicator/@kind))"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:attribute name="id" type="EnemyId" use="required"/>
+        <xs:attribute name="damageType" type="EnemyDamageType" use="required"/>
+        <xs:assert test="(@id = 'ASSASSIN' and Ability/@id = 'ambush') or (@id = 'GOBLIN' and Ability/@id = 'scrap_shield') or
+            (@id = 'LICH' and Ability/@id = 'death_mark') or (@id = 'SLIME' and Ability/@id = 'sticky_residue') or
+            (@id = 'SUCCUBUS' and Ability/@id = 'life_drain') or (@id = 'WOLF' and Ability/@id = 'pack_hunt')"/>
+    </xs:complexType>
+
+    <xs:complexType name="CombatRulesType">
+        <xs:sequence>
+            <xs:element name="Targeting">
+                <xs:complexType>
+                    <xs:attribute name="attacksPerAction" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="selection" type="xs:token" use="required" fixed="uniform_living_opponents"/>
+                    <xs:attribute name="includeSummons" type="xs:boolean" use="required"/>
+                    <xs:attribute name="selectionTime" type="xs:token" use="required" fixed="action"/>
+                    <xs:attribute name="bodyguardBeforeDefenses" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Initiative">
+                <xs:complexType>
+                    <xs:attribute name="baseStat" type="xs:token" use="required" fixed="Speed"/>
+                    <xs:attribute name="diceCount" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="dieSides" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="reroll" type="xs:token" use="required" fixed="each_round"/>
+                    <xs:attribute name="order" type="xs:token" use="required" fixed="descending"/>
+                    <xs:attribute name="ties" type="xs:token" use="required" fixed="uniform_shuffle"/>
+                    <xs:attribute name="turnsPerLivingParticipant" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="skippedTurnCounts" type="xs:boolean" use="required"/>
+                    <xs:attribute name="regenBeforeStun" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Hit">
+                <xs:complexType>
+                    <xs:attribute name="rollMin" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="rollMax" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="threshold" type="xs:token" use="required" fixed="accuracy_minus_dodge"/>
+                    <xs:attribute name="clampMin" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="clampMax" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="thresholdScale" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="comparison" type="xs:token" use="required" fixed="less_than"/>
+                    <xs:assert test="@rollMax ge @rollMin and @clampMax ge @clampMin"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Damage">
+                <xs:complexType>
+                    <xs:attribute name="roll" type="xs:token" use="required" fixed="inclusive_integer"/>
+                    <xs:attribute name="criticalMultiplier" type="PositiveDecimal" use="required"/>
+                    <xs:attribute name="criticalRounding" type="xs:token" use="required" fixed="ceiling"/>
+                    <xs:attribute name="multiplierRounding" type="xs:token" use="required" fixed="half_up"/>
+                    <xs:attribute name="multiplierRoundCount" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="soakAfterMultipliers" type="xs:boolean" use="required"/>
+                    <xs:attribute name="minimumSoak" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="minimumDamage" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="HeroInteractions">
+                <xs:complexType>
+                    <xs:attribute name="deadeyeDodgeThreshold" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="deadeyeMultiplier" type="PositiveDecimal" use="required"/>
+                    <xs:attribute name="mageSoakPenetration" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Stun">
+                <xs:complexType>
+                    <xs:attribute name="requiresHit" type="xs:boolean" use="required"/>
+                    <xs:attribute name="requiresSurvivor" type="xs:boolean" use="required"/>
+                    <xs:attribute name="appliesOnAbsorbedHit" type="xs:boolean" use="required"/>
+                    <xs:attribute name="maxPending" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="subtractBaseAndTemporaryResistance" type="xs:boolean" use="required"/>
+                    <xs:attribute name="temporaryResistance" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="resistanceDuration" type="xs:token" use="required" fixed="through_next_personal_turn"/>
+                    <xs:attribute name="resistanceRenewal" type="xs:token" use="required" fixed="on_lost_action"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Reanimate">
+                <xs:complexType>
+                    <xs:attribute name="hpMultiplier" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="damageMultiplier" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="source" type="xs:token" use="required" fixed="original_unmodified"/>
+                    <xs:attribute name="rounding" type="xs:token" use="required" fixed="ceiling"/>
+                    <xs:attribute name="spawn" type="xs:token" use="required" fixed="next_round"/>
+                    <xs:attribute name="startAtFullHP" type="xs:boolean" use="required"/>
+                    <xs:attribute name="durationPersonalTurns" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="skippedTurnsCount" type="xs:boolean" use="required"/>
+                    <xs:attribute name="retainBaseStats" type="xs:boolean" use="required"/>
+                    <xs:attribute name="retainModifiers" type="xs:boolean" use="required"/>
+                    <xs:attribute name="basicAttacksOnly" type="xs:boolean" use="required"/>
+                    <xs:attribute name="clearMarks" type="xs:boolean" use="required"/>
+                    <xs:attribute name="clearShields" type="xs:boolean" use="required"/>
+                    <xs:attribute name="clearDebuffs" type="xs:boolean" use="required"/>
+                    <xs:attribute name="clearSignatureAbilities" type="xs:boolean" use="required"/>
+                    <xs:attribute name="canReanimateAgain" type="xs:boolean" use="required"/>
+                    <xs:attribute name="awardsScore" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Cleanup">
+                <xs:complexType>
+                    <xs:attribute name="encounterEffects" type="xs:token" use="required" fixed="combat_end"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Multiplayer">
+                <xs:complexType>
+                    <xs:attribute name="authority" type="xs:token" use="required" fixed="combat_authority"/>
+                    <xs:attribute name="resolveRollsOnce" type="xs:boolean" use="required"/>
+                    <xs:attribute name="selectTargetsOnce" type="xs:boolean" use="required"/>
+                    <xs:attribute name="syncOrder" type="xs:boolean" use="required"/>
+                    <xs:attribute name="syncTargets" type="xs:boolean" use="required"/>
+                    <xs:attribute name="syncDamage" type="xs:boolean" use="required"/>
+                    <xs:attribute name="syncHealing" type="xs:boolean" use="required"/>
+                    <xs:attribute name="syncStatuses" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:attribute name="probabilityEncoding" type="xs:token" use="required" fixed="fraction_0_to_1"/>
+        <xs:attribute name="multiplierEncoding" type="xs:token" use="required" fixed="ratio"/>
+    </xs:complexType>
+
+    <xs:complexType name="MatchupChecksType">
+        <xs:sequence>
+            <xs:element name="AttackMeans">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="Attacker" minOccurs="7" maxOccurs="7">
+                            <xs:complexType>
+                                <xs:sequence>
+                                    <xs:element name="Against" minOccurs="6" maxOccurs="6">
+                                        <xs:complexType>
+                                            <xs:attribute name="enemy" type="EnemyId" use="required"/>
+                                            <xs:attribute name="mean" type="NonNegativeDecimalType" use="required"/>
+                                        </xs:complexType>
+                                    </xs:element>
+                                </xs:sequence>
+                                <xs:attribute name="id" type="HeroId" use="required"/>
+                                <xs:assert test="count(distinct-values(Against/@enemy)) eq 6"/>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:attribute name="goblinShield" type="xs:token" use="required" fixed="broken"/>
+                    <xs:attribute name="includeMisses" type="xs:boolean" use="required"/>
+                    <xs:attribute name="includeCrits" type="xs:boolean" use="required"/>
+                    <xs:attribute name="includeTypeModifiers" type="xs:boolean" use="required"/>
+                    <xs:attribute name="includeDeadeye" type="xs:boolean" use="required"/>
+                    <xs:attribute name="includePenetration" type="xs:boolean" use="required"/>
+                    <xs:attribute name="excludeOverkill" type="xs:boolean" use="required"/>
+                    <xs:attribute name="includeRegeneration" type="xs:boolean" use="required"/>
+                    <xs:attribute name="includeStun" type="xs:boolean" use="required"/>
+                    <xs:attribute name="includeSummons" type="xs:boolean" use="required"/>
+                    <xs:attribute name="includeExtraGear" type="xs:boolean" use="required"/>
+                    <xs:attribute name="displayDecimals" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:assert test="count(distinct-values(Attacker/@id)) eq 7"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="GoblinOpeners">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="Opener" minOccurs="3" maxOccurs="3">
+                            <xs:complexType>
+                                <xs:attribute name="hero" type="HeroId" use="required"/>
+                                <xs:attribute name="mean" type="NonNegativeDecimalType" use="required"/>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:attribute name="shield" type="xs:token" use="required" fixed="intact"/>
+                    <xs:assert test="count(distinct-values(Opener/@hero)) eq 3"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="AlternateMatchup">
+                <xs:complexType>
+                    <xs:attribute name="attacker" type="HeroId" use="required"/>
+                    <xs:attribute name="enemy" type="EnemyId" use="required"/>
+                    <xs:attribute name="damageType" type="EnemyDamageType" use="required"/>
+                    <xs:attribute name="multiplier" type="PositiveDecimal" use="required"/>
+                    <xs:attribute name="mean" type="NonNegativeDecimalType" use="required"/>
+                    <xs:attribute name="includeRegeneration" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:complexType name="TestRoomsType">
+        <xs:sequence>
+            <xs:element name="Room" minOccurs="4" maxOccurs="4">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="Enemy" minOccurs="1" maxOccurs="unbounded">
+                            <xs:complexType>
+                                <xs:attribute name="id" type="EnemyId" use="required"/>
+                                <xs:attribute name="count" type="xs:positiveInteger" use="required"/>
+                            </xs:complexType>
+                        </xs:element>
+                        <xs:element name="Volley" minOccurs="1" maxOccurs="unbounded">
+                            <xs:complexType>
+                                <xs:attribute name="mean" type="NonNegativeDecimalType" use="required"/>
+                                <xs:attribute name="mode" use="required">
+                                    <xs:simpleType>
+                                        <xs:restriction base="xs:token">
+                                            <xs:enumeration value="basic"/>
+                                            <xs:enumeration value="pack"/>
+                                            <xs:enumeration value="ambush"/>
+                                            <xs:enumeration value="charged"/>
+                                        </xs:restriction>
+                                    </xs:simpleType>
+                                </xs:attribute>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:attribute name="id" type="xs:NCName" use="required"/>
+                    <xs:assert test="count(Enemy) eq count(distinct-values(Enemy/@id)) and count(Volley) eq count(distinct-values(Volley/@mode))"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:attribute name="startingHeroes" type="xs:positiveInteger" use="required"/>
+        <xs:attribute name="defenderDodge" type="ProbabilityType" use="required"/>
+        <xs:attribute name="defenderSoak" type="xs:nonNegativeInteger" use="required"/>
+        <xs:attribute name="defenderMultiplier" type="PositiveDecimal" use="required"/>
+        <xs:attribute name="includeHealing" type="xs:boolean" use="required"/>
+        <xs:assert test="count(distinct-values(Room/@id)) eq 4"/>
+    </xs:complexType>
+
+    <xs:complexType name="PlaytestRecommendationsType">
+        <xs:sequence>
+            <xs:element name="Limit" minOccurs="1" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:attribute name="enemy" type="EnemyId" use="required"/>
+                    <xs:attribute name="maxPerRoom" type="xs:positiveInteger" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Metric" minOccurs="1" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:attribute name="id" use="required">
+                        <xs:simpleType>
+                            <xs:restriction base="xs:token">
+                                <xs:enumeration value="rounds"/>
+                                <xs:enumeration value="party_hp_lost"/>
+                                <xs:enumeration value="skipped_turns"/>
+                                <xs:enumeration value="interrupted_marks"/>
+                                <xs:enumeration value="first_wolf_dies_before_second_acts"/>
+                            </xs:restriction>
+                        </xs:simpleType>
+                    </xs:attribute>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:assert test="count(Limit) eq count(distinct-values(Limit/@enemy)) and count(Metric) eq count(distinct-values(Metric/@id))"/>
+    </xs:complexType>
+
+    <xs:complexType name="AcceptanceChecksType">
+        <xs:all>
+            <xs:element name="HunterDeadeye">
+                <xs:complexType>
+                    <xs:attribute name="attacker" type="HeroId" use="required"/>
+                    <xs:attribute name="defender" type="EnemyId" use="required"/>
+                    <xs:attribute name="damageRoll" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="critical" type="xs:boolean" use="required"/>
+                    <xs:attribute name="hitChance" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="expectedDamage" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="AssassinAmbush">
+                <xs:complexType>
+                    <xs:attribute name="criticalRoll" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="criticalBeforeTurn" type="xs:boolean" use="required"/>
+                    <xs:attribute name="criticalAfterTurn" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="GoblinShield">
+                <xs:complexType>
+                    <xs:attribute name="firstHit" type="xs:boolean" use="required"/>
+                    <xs:attribute name="secondDamage" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="thirdDamage" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="damageType" type="EnemyDamageType" use="required"/>
+                    <xs:attribute name="shieldAfterMiss" type="xs:boolean" use="required"/>
+                    <xs:attribute name="secondHPRemoved" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="thirdHPRemoved" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="GoblinBlunt">
+                <xs:complexType>
+                    <xs:attribute name="attacker" type="HeroId" use="required"/>
+                    <xs:attribute name="damageRoll" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="multiplier" type="PositiveDecimal" use="required"/>
+                    <xs:attribute name="roundedDamage" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="hpRemoved" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="shieldAfterHit" type="xs:boolean" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="SlimeMagical">
+                <xs:complexType>
+                    <xs:attribute name="attacker" type="HeroId" use="required"/>
+                    <xs:attribute name="damageRoll" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="critical" type="xs:boolean" use="required"/>
+                    <xs:attribute name="multipliedDamage" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="effectiveSoak" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="hpRemoved" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="SlimeSlow">
+                <xs:complexType>
+                    <xs:attribute name="baseSpeed" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="appliedRound" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="firstEffectiveSpeed" type="xs:integer" use="required"/>
+                    <xs:attribute name="secondEffectiveSpeed" type="xs:integer" use="required"/>
+                    <xs:attribute name="subsequentSpeed" type="xs:integer" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="LichInterrupted">
+                <xs:complexType>
+                    <xs:attribute name="markRound" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="stunnedRound" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="regenerationRolls" type="xs:boolean" use="required"/>
+                    <xs:attribute name="markAfterStun" type="xs:boolean" use="required"/>
+                    <xs:attribute name="attackAfterStun" type="xs:boolean" use="required"/>
+                    <xs:attribute name="resistanceGranted" type="ProbabilityType" use="required"/>
+                    <xs:attribute name="nextAttack" type="xs:token" use="required" fixed="basic"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="LichDark">
+                <xs:complexType>
+                    <xs:attribute name="defender" type="HeroId" use="required"/>
+                    <xs:attribute name="damageRoll" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="multiplier" type="PositiveDecimal" use="required"/>
+                    <xs:attribute name="roundedDamage" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="soak" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="hpRemoved" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="SuccubusDrain">
+                <xs:complexType>
+                    <xs:attribute name="attackerHP" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="damage" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="defenderHP" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="hpRemoved" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="expectedAttackerHP" type="xs:nonNegativeInteger" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="WolfPackRemoval">
+                <xs:complexType>
+                    <xs:attribute name="startingWolves" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="livingWolves" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="damageMin" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="damageMax" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:assert test="@livingWolves le @startingWolves and @damageMax ge @damageMin"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="ReanimatedWolf">
+                <xs:complexType>
+                    <xs:attribute name="hp" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="damageMin" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="damageMax" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:attribute name="damageType" type="EnemyDamageType" use="required"/>
+                    <xs:attribute name="packHunt" type="xs:boolean" use="required"/>
+                    <xs:assert test="@damageMax ge @damageMin"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:all>
+    </xs:complexType>
+
     <xs:element name="Enemies">
         <xs:complexType>
             <xs:sequence>
-                <xs:element name="Defaults">
-                    <xs:complexType>
-                        <xs:sequence>
-                            <xs:element name="Stats" type="StatFields"/>
-                        </xs:sequence>
-                    </xs:complexType>
-                </xs:element>
-                <xs:element name="Enemy" maxOccurs="unbounded">
-                    <xs:complexType>
-                        <xs:sequence>
-                            <xs:element name="Stats" type="StatFields" minOccurs="0"/>
-                            <xs:element name="Modifiers" type="ModifiersType" minOccurs="0"/>
-                        </xs:sequence>
-                        <xs:attribute name="id" type="xs:NCName" use="required"/>
-                        <xs:attribute name="damageType" type="xs:NCName" use="required"/>
-                    </xs:complexType>
-                </xs:element>
+                <xs:element name="Enemy" type="EnemyType" minOccurs="6" maxOccurs="6"/>
+                <xs:element name="CombatRules" type="CombatRulesType"/>
+                <xs:element name="MatchupChecks" type="MatchupChecksType"/>
+                <xs:element name="TestRooms" type="TestRoomsType"/>
+                <xs:element name="PlaytestRecommendations" type="PlaytestRecommendationsType"/>
+                <xs:element name="AcceptanceChecks" type="AcceptanceChecksType"/>
             </xs:sequence>
+            <xs:assert test="count(distinct-values(Enemy/@id)) eq 6"/>
         </xs:complexType>
-        <xs:unique name="enemyId">
-            <xs:selector xpath="Enemy"/>
-            <xs:field xpath="@id"/>
-        </xs:unique>
     </xs:element>
 </xs:schema>

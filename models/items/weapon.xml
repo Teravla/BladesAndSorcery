@@ -1,0 +1,246 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/items.xsd" category="Weapon" chanceEncoding="fraction" modifierEncoding="additive_fraction" speedEncoding="source_decimal">
+    <Item id="ApprenticeStaff" type="Weapon" value="10" damageType="Magical">
+        <Effects>
+            <DamageMin>2</DamageMin>
+            <DamageMax>4</DamageMax>
+            <CritChance>0.03</CritChance>
+        </Effects>
+        <Cost amount="15" />
+    </Item>
+    <Item id="CrackedClub" type="Weapon" value="10" damageType="Blunt">
+        <Effects>
+            <DamageMin>2</DamageMin>
+            <DamageMax>3</DamageMax>
+            <Stun>0.03</Stun>
+        </Effects>
+        <Cost amount="15" />
+    </Item>
+    <Item id="BalancedDagger" type="Weapon" value="14" damageType="Cut">
+        <Effects>
+            <DamageMin>3</DamageMin>
+            <DamageMax>5</DamageMax>
+            <Accuracy>0.05</Accuracy>
+        </Effects>
+        <Cost amount="20">
+            <Material ref="IronIngot" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="MilitiaSword" type="Weapon" value="16" damageType="Cut">
+        <Effects>
+            <DamageMin>4</DamageMin>
+            <DamageMax>6</DamageMax>
+        </Effects>
+        <Cost amount="20">
+            <Material ref="IronIngot" quantity="2" />
+        </Cost>
+    </Item>
+    <Item id="Longsword" type="Weapon" value="22" damageType="Cut">
+        <Effects>
+            <DamageMin>6</DamageMin>
+            <DamageMax>11</DamageMax>
+            <Speed>0.08</Speed>
+        </Effects>
+        <Cost amount="25">
+            <Material ref="SteelIngot" quantity="2" />
+        </Cost>
+    </Item>
+    <Item id="RustyDagger" type="Weapon" value="10" damageType="Cut">
+        <Effects>
+            <DamageMin>1</DamageMin>
+            <DamageMax>2</DamageMax>
+        </Effects>
+        <Cost amount="15" />
+    </Item>
+    <Item id="HunterBow" type="Weapon" value="25" damageType="Standard">
+        <Effects>
+            <DamageMin>7</DamageMin>
+            <DamageMax>11</DamageMax>
+            <Accuracy>0.08</Accuracy>
+            <Speed>0.08</Speed>
+        </Effects>
+        <Cost amount="35" />
+    </Item>
+    <Item id="MorningStar" type="Weapon" value="22" damageType="Blunt">
+        <Effects>
+            <DamageMin>6</DamageMin>
+            <DamageMax>11</DamageMax>
+            <Stun>0.08</Stun>
+        </Effects>
+        <Cost amount="25">
+            <Material ref="IronIngot" quantity="2" />
+            <Material ref="GoblinTooth" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="WarAxe" type="Weapon" value="20" damageType="Cut">
+        <Effects>
+            <DamageMin>5</DamageMin>
+            <DamageMax>8</DamageMax>
+            <Stun>0.05</Stun>
+        </Effects>
+        <Cost amount="25">
+            <Material ref="IronIngot" quantity="2" />
+            <Material ref="Timber" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="NoviceWand" type="Weapon" value="18" damageType="Magical">
+        <Effects>
+            <DamageMin>4</DamageMin>
+            <DamageMax>7</DamageMax>
+            <CritChance>0.05</CritChance>
+        </Effects>
+        <Cost amount="20">
+            <Material ref="ArcaneDust" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="RecurveBow" type="Weapon" value="28" damageType="Standard">
+        <Effects>
+            <DamageMin>8</DamageMin>
+            <DamageMax>13</DamageMax>
+            <Accuracy>0.08</Accuracy>
+            <CritChance>0.1</CritChance>
+        </Effects>
+        <Cost amount="30">
+            <Material ref="Timber" quantity="2" />
+            <Material ref="SilkThread" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="SpearOfPrecision" type="Weapon" value="32" damageType="Cut">
+        <Effects>
+            <DamageMin>9</DamageMin>
+            <DamageMax>14</DamageMax>
+            <Accuracy>0.1</Accuracy>
+            <Speed>0.05</Speed>
+        </Effects>
+        <Cost amount="35">
+            <Material ref="SteelIngot" quantity="2" />
+            <Material ref="AssassinSeal" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="EmberStaff" type="Weapon" value="36" damageType="Magical">
+        <Effects>
+            <DamageMin>11</DamageMin>
+            <DamageMax>18</DamageMax>
+            <CritChance>0.08</CritChance>
+        </Effects>
+        <Cost amount="40">
+            <Material ref="Timber" quantity="1" />
+            <Material ref="EmberCrystal" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="StormSpear" type="Weapon" value="50" damageType="Elemental">
+        <Effects>
+            <DamageMin>14</DamageMin>
+            <DamageMax>22</DamageMax>
+            <Speed>0.08</Speed>
+            <CritChance>0.1</CritChance>
+        </Effects>
+        <Cost amount="55">
+            <Material ref="SteelIngot" quantity="2" />
+            <Material ref="StormCrystal" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="FrostScepter" type="Weapon" value="40" damageType="Magical">
+        <Effects>
+            <DamageMin>10</DamageMin>
+            <DamageMax>17</DamageMax>
+            <Stun>0.12</Stun>
+            <CritChance>0.06</CritChance>
+        </Effects>
+        <Cost amount="45">
+            <Material ref="FrostCrystal" quantity="1" />
+            <Material ref="ArcaneDust" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="CrushingHammer" type="Weapon" value="44" damageType="Blunt">
+        <Effects>
+            <DamageMin>13</DamageMin>
+            <DamageMax>20</DamageMax>
+            <Speed>-0.04</Speed>
+            <Stun>0.15</Stun>
+        </Effects>
+        <Cost amount="50">
+            <Material ref="SteelIngot" quantity="3" />
+        </Cost>
+    </Item>
+    <Item id="InfernoBlade" type="Weapon" value="55" damageType="Elemental">
+        <Effects>
+            <DamageMin>15</DamageMin>
+            <DamageMax>24</DamageMax>
+            <CritChance>0.09</CritChance>
+            <LifeDrain>0.1</LifeDrain>
+        </Effects>
+        <Cost amount="60">
+            <Material ref="SteelIngot" quantity="2" />
+            <Material ref="EmberCrystal" quantity="2" />
+        </Cost>
+    </Item>
+    <Item id="SpikedHammer" type="Weapon" value="58" damageType="Blunt">
+        <Effects>
+            <DamageMin>17</DamageMin>
+            <DamageMax>26</DamageMax>
+            <Speed>-0.08</Speed>
+            <Stun>0.25</Stun>
+            <CritChance>0.1</CritChance>
+            <LifeDrain>0.14</LifeDrain>
+        </Effects>
+        <Cost amount="65">
+            <Material ref="SteelIngot" quantity="3" />
+            <Material ref="GoblinTooth" quantity="2" />
+        </Cost>
+    </Item>
+    <Item id="CursedGamblerBlade" type="Weapon" value="60" damageType="Cut">
+        <Effects>
+            <DamageMin>-1</DamageMin>
+            <DamageMax>42</DamageMax>
+            <Accuracy>-0.1</Accuracy>
+            <Speed>0.1</Speed>
+            <Stun>0.15</Stun>
+            <CritChance>0.2</CritChance>
+        </Effects>
+        <Cost amount="70">
+            <Material ref="AssassinSeal" quantity="1" />
+            <Material ref="LichDust" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="ArchmageConduit" type="Weapon" value="65" damageType="Magical">
+        <Effects>
+            <DamageMin>20</DamageMin>
+            <DamageMax>35</DamageMax>
+            <CritChance>0.14</CritChance>
+            <LifeDrain>0.16</LifeDrain>
+        </Effects>
+        <Cost amount="75">
+            <Material ref="ArcaneDust" quantity="2" />
+            <Material ref="MithrilIngot" quantity="1" />
+            <Material ref="StormCrystal" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="SoulReaverScythe" type="Weapon" value="69" damageType="Dark">
+        <Effects>
+            <DamageMin>25</DamageMin>
+            <DamageMax>45</DamageMax>
+            <Accuracy>-0.08</Accuracy>
+            <CritChance>0.1</CritChance>
+            <LifeDrain>0.2</LifeDrain>
+        </Effects>
+        <Cost amount="80">
+            <Material ref="SoulFragment" quantity="2" />
+            <Material ref="LichDust" quantity="1" />
+            <Material ref="ObsidianShard" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="HolySwordOfDawn" type="Weapon" value="70" damageType="Light">
+        <Effects>
+            <DamageMin>18</DamageMin>
+            <DamageMax>32</DamageMax>
+            <Accuracy>0.08</Accuracy>
+            <CritChance>0.12</CritChance>
+            <LifeDrain>0.12</LifeDrain>
+        </Effects>
+        <Cost amount="80">
+            <Material ref="MithrilIngot" quantity="2" />
+            <Material ref="SanctifiedRelic" quantity="2" />
+        </Cost>
+    </Item>
+</Items>

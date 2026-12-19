@@ -8,15 +8,59 @@
             <xs:enumeration value="Armor"/>
             <xs:enumeration value="Artifact"/>
             <xs:enumeration value="Treasure"/>
+            <xs:enumeration value="Resource"/>
+        </xs:restriction>
+    </xs:simpleType>
+    <xs:simpleType name="ItemCategory">
+        <xs:restriction base="xs:token">
+            <xs:enumeration value="Apparel"/><xs:enumeration value="Armor"/>
+            <xs:enumeration value="Weapon"/><xs:enumeration value="Artifact"/>
+            <xs:enumeration value="Treasure"/><xs:enumeration value="Resource"/>
         </xs:restriction>
     </xs:simpleType>
     <xs:complexType name="ItemBaseType">
         <xs:sequence>
             <xs:element name="Effects" type="StatFields" minOccurs="0"/>
             <xs:element name="Modifiers" type="ModifiersType" minOccurs="0"/>
+            <xs:element name="Cost" minOccurs="0">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="Material" minOccurs="0" maxOccurs="unbounded">
+                            <xs:complexType>
+                                <xs:attribute name="ref" type="xs:NCName" use="required"/>
+                                <xs:attribute name="quantity" type="xs:positiveInteger" use="required"/>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:attribute name="amount" type="xs:nonNegativeInteger" use="required"/>
+                    <xs:assert test="count(Material) eq count(distinct-values(Material/@ref))"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Unlock" minOccurs="0">
+                <xs:complexType>
+                    <xs:attribute name="status" type="xs:token" use="required" fixed="undefined"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="Unresolved" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                    <xs:attribute name="field" type="xs:NCName" use="required"/>
+                    <xs:attribute name="status" type="xs:token" use="required" fixed="incomplete"/>
+                    <xs:attribute name="direction" type="xs:token" use="required" fixed="positive"/>
+                </xs:complexType>
+            </xs:element>
         </xs:sequence>
         <xs:attribute name="id" type="xs:NCName" use="required"/>
         <xs:attribute name="value" type="xs:nonNegativeInteger" use="required"/>
+        <xs:attribute name="vendor">
+            <xs:simpleType>
+                <xs:restriction base="xs:token">
+                    <xs:enumeration value="merchant"/>
+                    <xs:enumeration value="blacksmith"/>
+                    <xs:enumeration value="cagliostro_black_market"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+        <xs:assert test="count(Unresolved) eq count(distinct-values(Unresolved/@field))"/>
     </xs:complexType>
     <xs:complexType name="WeaponItemType">
         <xs:complexContent>
@@ -41,6 +85,11 @@
                     <xs:alternative type="NonWeaponItemType"/>
                 </xs:element>
             </xs:sequence>
+            <xs:attribute name="category" type="ItemCategory"/>
+            <xs:attribute name="chanceEncoding" type="xs:token" fixed="fraction"/>
+            <xs:attribute name="modifierEncoding" type="xs:token" fixed="additive_fraction"/>
+            <xs:attribute name="speedEncoding" type="xs:token" fixed="source_decimal"/>
+            <xs:assert test="empty(@category) or (every $item in Item satisfies $item/@type = @category)"/>
         </xs:complexType>
         <xs:unique name="itemId">
             <xs:selector xpath="Item"/>

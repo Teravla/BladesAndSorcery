@@ -1,31 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Heroes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/heroes.xsd">
-
-    <!--
-    Unlock conditions declared in this file:
-
-    | Hero        | Condition | |=============|===========|
-    | WARRIOR     | Available by default. |
-    | ALCHEMIST   | Complete a dungeon. |
-    | HUNTER      | Defeat 150 WOLF. |
-    | NECROMANCER | Defeat 100 enemies of each type: ASSASSIN, GOBLIN, LICH, SLIME, SUCCUBUS and WOLF. |
-    | ROGUE       | Complete 10 dungeons and defeat 50 WOLF or 50 ASSASSIN. |
-    | MAGE        | Defeat 50 LICH. |
-
-    These conditions describe the XML model; their enforcement depends on the game.
-    -->
-
+<Heroes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/heroes.xsd" chanceEncoding="percentage_points" multiplierEncoding="ratio" statsBasis="effective_starting_totals">
     <EquipmentProfiles>
-
-        <EquipmentProfile id="SINGLE_WEAPON">
+        <EquipmentProfile id="FLEXIBLE">
             <Slot ref="MainWeapon"/>
             <Slot ref="Armor"/>
             <Slot ref="Apparel"/>
             <Slot ref="Artifact1"/>
             <Slot ref="Artifact2"/>
-            <Slot ref="Artifact3"/>
+            <Choice>
+                <Option ref="SideWeapon"/>
+                <Option ref="Artifact3"/>
+            </Choice>
         </EquipmentProfile>
-
         <EquipmentProfile id="DUAL_WEAPON">
             <Slot ref="MainWeapon"/>
             <Slot ref="SideWeapon"/>
@@ -34,8 +20,15 @@
             <Slot ref="Artifact1"/>
             <Slot ref="Artifact2"/>
         </EquipmentProfile>
-
-        <EquipmentProfile id="NO_WEAPON">
+        <EquipmentProfile id="SINGLE_WEAPON">
+            <Slot ref="MainWeapon"/>
+            <Slot ref="Armor"/>
+            <Slot ref="Apparel"/>
+            <Slot ref="Artifact1"/>
+            <Slot ref="Artifact2"/>
+            <Slot ref="Artifact3"/>
+        </EquipmentProfile>
+        <EquipmentProfile id="DUAL_HAND">
             <Slot ref="MainHand"/>
             <Slot ref="SecondaryHand"/>
             <Slot ref="Armor"/>
@@ -43,228 +36,313 @@
             <Slot ref="Artifact1"/>
             <Slot ref="Artifact2"/>
         </EquipmentProfile>
-
     </EquipmentProfiles>
 
-    <Hero id="ALCHEMIST" damageType="Magical" equipmentProfile="NO_WEAPON">
-
+    <Hero id="ADVENTURER" role="generalist" damageType="Standard" equipmentProfile="FLEXIBLE" unlockedByDefault="true">
+        <Stats>
+            <MaxHP>100</MaxHP>
+            <DamageMin>12</DamageMin>
+            <DamageMax>16</DamageMax>
+            <RegenValue>7</RegenValue>
+            <RegenChance>25</RegenChance>
+            <Accuracy>100</Accuracy>
+            <Speed>6</Speed>
+            <Soak>1</Soak>
+            <Dodge>10</Dodge>
+            <Stun>10</Stun>
+            <CritChance>10</CritChance>
+            <BaseStunResistance>0</BaseStunResistance>
+        </Stats>
+        <Modifiers>
+            <Modifier damageType="Standard" value="1"/>
+            <Modifier damageType="Magical" value="1"/>
+            <Modifier damageType="Blunt" value="1"/>
+            <Modifier damageType="Cut" value="1"/>
+            <Modifier damageType="Toxic" value="1"/>
+            <Modifier damageType="Dark" value="1"/>
+            <Modifier damageType="Light" value="1"/>
+        </Modifiers>
+        <StartingEquipment>
+            <Item ref="OldSword" slot="MainWeapon"/>
+        </StartingEquipment>
+        <Ability id="versatility">
+            <Versatility profile="FLEXIBLE"/>
+        </Ability>
+        <Unlock status="default"/>
+    </Hero>
+    <Hero id="WARRIOR" role="tank" damageType="Blunt" equipmentProfile="DUAL_WEAPON" unlockedByDefault="false">
+        <Stats>
+            <MaxHP>120</MaxHP>
+            <DamageMin>13</DamageMin>
+            <DamageMax>17</DamageMax>
+            <RegenValue>8</RegenValue>
+            <RegenChance>20</RegenChance>
+            <Accuracy>85</Accuracy>
+            <Speed>4</Speed>
+            <Soak>3</Soak>
+            <Dodge>5</Dodge>
+            <Stun>25</Stun>
+            <CritChance>10</CritChance>
+            <BaseStunResistance>0</BaseStunResistance>
+        </Stats>
+        <Modifiers>
+            <Modifier damageType="Standard" value="1"/>
+            <Modifier damageType="Magical" value="1.30"/>
+            <Modifier damageType="Blunt" value="0.70"/>
+            <Modifier damageType="Cut" value="1"/>
+            <Modifier damageType="Toxic" value="1"/>
+            <Modifier damageType="Dark" value="1"/>
+            <Modifier damageType="Light" value="1"/>
+        </Modifiers>
+        <StartingEquipment>
+            <Item ref="CrackedClub" slot="MainWeapon"/>
+        </StartingEquipment>
+        <Ability id="bodyguard">
+            <Bodyguard cost="free_action" usesPerRound="1" target="ally" activation="own_actionable_turn_before_action" intercepts="next_single_target_attack" interceptBefore="hit_roll" useActualDefenderStats="true" consumeOnMiss="true" expires="start_of_next_personal_turn" redirectChains="false"/>
+        </Ability>
+        <Unlock status="pending" priority="1"/>
+    </Hero>
+    <Hero id="ROGUE" role="assassin" damageType="Cut" equipmentProfile="DUAL_WEAPON" unlockedByDefault="false">
         <Stats>
             <MaxHP>95</MaxHP>
             <DamageMin>10</DamageMin>
             <DamageMax>15</DamageMax>
-            <RegenValue>7</RegenValue>
-            <RegenChance>0.25</RegenChance>
-            <Accuracy>0.9</Accuracy>
-            <Agility>0.15</Agility>
-            <Speed>0.45</Speed>
-            <Soak>1</Soak>
-            <Dodge>0.1</Dodge>
-            <Stun>0.1</Stun>
-            <CritChance>0.08</CritChance>
-        </Stats>
-
-        <Modifiers>
-            <Modifier damageType="Toxic" value="0.7"/>
-            <Modifier damageType="Blunt" value="1.2"/>
-        </Modifiers>
-
-        <StartingEquipment>
-            <Item ref="ApprenticeStaff" slot="MainWeapon"/>
-        </StartingEquipment>
-
-        <Abilities>
-            <Ability ref="healing_potion" power="0.25" uses="1"/>
-        </Abilities>
-
-        <UnlockConditions>
-            <All>
-                <Condition statistic="completedDungeons" minimum="1"/>
-            </All>
-        </UnlockConditions>
-
-    </Hero>
-
-
-    <Hero id="HUNTER" damageType="Standard" equipmentProfile="SINGLE_WEAPON">
-
-        <Stats>
-            <MaxHP>85</MaxHP>
-            <DamageMin>12</DamageMin>
-            <DamageMax>17</DamageMax>
-            <RegenValue>5</RegenValue>
-            <RegenChance>0.15</RegenChance>
-            <Accuracy>1.05</Accuracy>
-            <Agility>0.2</Agility>
-            <Speed>0.6</Speed>
-            <Soak>0</Soak>
-            <Dodge>0.15</Dodge>
-            <Stun>0.08</Stun>
-            <CritChance>0.15</CritChance>
-        </Stats>
-
-        <Modifiers>
-            <Modifier damageType="Cut" value="0.8"/>
-            <Modifier damageType="Blunt" value="1.3"/>
-        </Modifiers>
-
-        <StartingEquipment>
-            <Item ref="HunterBow" slot="MainWeapon"/>
-        </StartingEquipment>
-
-        <Abilities>
-            <Ability ref="ranged_mastery" power="1.2"/>
-        </Abilities>
-
-        <UnlockConditions>
-            <All>
-                <Condition statistic="enemyKills" enemy="WOLF" minimum="150"/>
-            </All>
-        </UnlockConditions>
-
-    </Hero>
-
-    <Hero id="NECROMANCER" damageType="Dark" equipmentProfile="SINGLE_WEAPON">
-
-        <Stats>
-            <MaxHP>80</MaxHP>
-            <DamageMin>11</DamageMin>
-            <DamageMax>16</DamageMax>
             <RegenValue>6</RegenValue>
-            <RegenChance>0.2</RegenChance>
-            <Accuracy>0.9</Accuracy>
-            <Agility>0.15</Agility>
-            <Speed>0.45</Speed>
-            <Soak>0</Soak>
-            <Dodge>0.08</Dodge>
-            <Stun>0.1</Stun>
-            <CritChance>0.1</CritChance>
-        </Stats>
-
-        <Modifiers>
-            <Modifier damageType="Dark" value="0.7"/>
-            <Modifier damageType="Light" value="1.4"/>
-        </Modifiers>
-
-        <StartingEquipment>
-            <Item ref="ApprenticeStaff" slot="MainWeapon"/>
-        </StartingEquipment>
-
-        <Abilities>
-            <Ability ref="reanimate" duration="3"/>
-        </Abilities>
-
-        <UnlockConditions>
-            <All>
-                <Condition statistic="enemyKills" enemy="ASSASSIN" minimum="100"/>
-                <Condition statistic="enemyKills" enemy="GOBLIN" minimum="100"/>
-                <Condition statistic="enemyKills" enemy="LICH" minimum="100"/>
-                <Condition statistic="enemyKills" enemy="SLIME" minimum="100"/>
-                <Condition statistic="enemyKills" enemy="SUCCUBUS" minimum="100"/>
-                <Condition statistic="enemyKills" enemy="WOLF" minimum="100"/>
-
-            </All>
-        </UnlockConditions>
-
-    </Hero>
-
-    <Hero id="ROGUE" damageType="Cut" equipmentProfile="DUAL_WEAPON">
-
-        <Stats>
-            <MaxHP>90</MaxHP>
-            <DamageMin>11</DamageMin>
-            <DamageMax>16</DamageMax>
-            <RegenValue>6</RegenValue>
-            <RegenChance>0.2</RegenChance>
-            <Accuracy>1.05</Accuracy>
-            <Agility>0.25</Agility>
-            <Speed>0.6</Speed>
+            <RegenChance>20</RegenChance>
+            <Accuracy>95</Accuracy>
+            <Speed>8</Speed>
             <Soak>1</Soak>
-            <Dodge>0.2</Dodge>
-            <Stun>0.15</Stun>
-            <CritChance>0.1</CritChance>
+            <Dodge>25</Dodge>
+            <Stun>5</Stun>
+            <CritChance>35</CritChance>
+            <BaseStunResistance>0</BaseStunResistance>
         </Stats>
-
         <Modifiers>
-            <Modifier damageType="Blunt" value="1.3"/>
-            <Modifier damageType="Cut" value="0.7"/>
+            <Modifier damageType="Standard" value="1"/>
+            <Modifier damageType="Magical" value="1"/>
+            <Modifier damageType="Blunt" value="1.30"/>
+            <Modifier damageType="Cut" value="0.70"/>
+            <Modifier damageType="Toxic" value="1"/>
+            <Modifier damageType="Dark" value="1"/>
+            <Modifier damageType="Light" value="1"/>
         </Modifiers>
-
         <StartingEquipment>
             <Item ref="RustyDagger" slot="MainWeapon"/>
         </StartingEquipment>
-
-        <UnlockConditions>
-            <All>
-                <Condition statistic="completedDungeons" minimum="10"/>
-
-                <Any>
-                    <Condition statistic="enemyKills" enemy="WOLF" minimum="50"/>
-                    <Condition statistic="enemyKills" enemy="ASSASSIN" minimum="50"/>
-                </Any>
-            </All>
-        </UnlockConditions>
-
+        <Ability id="momentum">
+            <Momentum trigger="critical_hit" appliesOnAbsorbedHit="true" appliesTo="next_round_initiative" diceCount="2" dieSides="6" keep="highest" consumeOnRoll="true"/>
+        </Ability>
+        <Unlock status="pending"/>
     </Hero>
-
-
-    <Hero id="MAGE" damageType="Magical" equipmentProfile="SINGLE_WEAPON">
-
+    <Hero id="HUNTER" role="marksman" damageType="Standard" equipmentProfile="SINGLE_WEAPON" unlockedByDefault="false">
         <Stats>
-            <MaxHP>75</MaxHP>
-            <DamageMin>14</DamageMin>
-            <DamageMax>18</DamageMax>
-            <RegenValue>10</RegenValue>
-            <RegenChance>0.35</RegenChance>
-            <Accuracy>0.95</Accuracy>
-            <Agility>0.15</Agility>
-            <Speed>0.55</Speed>
+            <MaxHP>85</MaxHP>
+            <DamageMin>11</DamageMin>
+            <DamageMax>15</DamageMax>
+            <RegenValue>5</RegenValue>
+            <RegenChance>15</RegenChance>
+            <Accuracy>120</Accuracy>
+            <Speed>6</Speed>
             <Soak>0</Soak>
-            <Dodge>0.1</Dodge>
-            <Stun>0.15</Stun>
-            <CritChance>0.1</CritChance>
+            <Dodge>15</Dodge>
+            <Stun>5</Stun>
+            <CritChance>10</CritChance>
+            <BaseStunResistance>0</BaseStunResistance>
         </Stats>
-
         <Modifiers>
-            <Modifier damageType="Cut" value="1.3"/>
-            <Modifier damageType="Magical" value="0.7"/>
+            <Modifier damageType="Standard" value="1"/>
+            <Modifier damageType="Magical" value="1"/>
+            <Modifier damageType="Blunt" value="1.30"/>
+            <Modifier damageType="Cut" value="1"/>
+            <Modifier damageType="Toxic" value="0.70"/>
+            <Modifier damageType="Dark" value="1"/>
+            <Modifier damageType="Light" value="1"/>
         </Modifiers>
-
+        <StartingEquipment>
+            <Item ref="HunterBow" slot="MainWeapon"/>
+        </StartingEquipment>
+        <Ability id="deadeye">
+            <Deadeye minEffectiveDodge="30" damageMultiplier="1.10" checkAt="before_hit_roll" combineWithTypeBeforeRounding="true"/>
+        </Ability>
+        <Unlock status="pending"/>
+    </Hero>
+    <Hero id="MAGE" role="glass_cannon" damageType="Magical" equipmentProfile="SINGLE_WEAPON" unlockedByDefault="false">
+        <Stats>
+            <MaxHP>70</MaxHP>
+            <DamageMin>17</DamageMin>
+            <DamageMax>22</DamageMax>
+            <RegenValue>9</RegenValue>
+            <RegenChance>30</RegenChance>
+            <Accuracy>90</Accuracy>
+            <Speed>5</Speed>
+            <Soak>0</Soak>
+            <Dodge>10</Dodge>
+            <Stun>5</Stun>
+            <CritChance>5</CritChance>
+            <BaseStunResistance>0</BaseStunResistance>
+        </Stats>
+        <Modifiers>
+            <Modifier damageType="Standard" value="1"/>
+            <Modifier damageType="Magical" value="0.70"/>
+            <Modifier damageType="Blunt" value="1"/>
+            <Modifier damageType="Cut" value="1.30"/>
+            <Modifier damageType="Toxic" value="1"/>
+            <Modifier damageType="Dark" value="1"/>
+            <Modifier damageType="Light" value="1"/>
+        </Modifiers>
         <StartingEquipment>
             <Item ref="ApprenticeStaff" slot="MainWeapon"/>
         </StartingEquipment>
-
-        <UnlockConditions>
-            <Condition statistic="enemyKills" enemy="LICH" minimum="50"/>
-        </UnlockConditions>
-
+        <Ability id="arcane_penetration">
+            <ArcanePenetration ignoreSoak="1" minimumSoak="0"/>
+        </Ability>
+        <Unlock status="pending"/>
     </Hero>
-
-    <Hero id="WARRIOR" damageType="Blunt" equipmentProfile="DUAL_WEAPON" unlockedByDefault="true">
-
+    <Hero id="NECROMANCER" role="summoner" damageType="Dark" equipmentProfile="SINGLE_WEAPON" unlockedByDefault="false">
         <Stats>
-            <MaxHP>115</MaxHP>
-            <DamageMin>12</DamageMin>
-            <DamageMax>16</DamageMax>
-            <RegenValue>8</RegenValue>
-            <RegenChance>0.2</RegenChance>
-            <Accuracy>0.9</Accuracy>
-            <Agility>0.2</Agility>
-            <Speed>0.45</Speed>
-            <Soak>3</Soak>
-            <Dodge>0.05</Dodge>
-            <Stun>0.25</Stun>
-            <CritChance>0.1</CritChance>
+            <MaxHP>80</MaxHP>
+            <DamageMin>10</DamageMin>
+            <DamageMax>14</DamageMax>
+            <RegenValue>10</RegenValue>
+            <RegenChance>40</RegenChance>
+            <Accuracy>95</Accuracy>
+            <Speed>5</Speed>
+            <Soak>2</Soak>
+            <Dodge>5</Dodge>
+            <Stun>10</Stun>
+            <CritChance>10</CritChance>
+            <BaseStunResistance>0</BaseStunResistance>
         </Stats>
-
         <Modifiers>
-            <Modifier damageType="Magical" value="1.3"/>
-            <Modifier damageType="Blunt" value="0.7"/>
+            <Modifier damageType="Standard" value="1"/>
+            <Modifier damageType="Magical" value="1"/>
+            <Modifier damageType="Blunt" value="1"/>
+            <Modifier damageType="Cut" value="1"/>
+            <Modifier damageType="Toxic" value="1"/>
+            <Modifier damageType="Dark" value="0.70"/>
+            <Modifier damageType="Light" value="1.30"/>
         </Modifiers>
-
         <StartingEquipment>
-            <Item ref="CrackedClub" slot="MainWeapon"/>
+            <Item ref="BoneWand" slot="MainWeapon"/>
         </StartingEquipment>
-
+        <Ability id="reanimate">
+            <Reanimate cost="action" usesPerCombat="1" target="defeated_non_boss_enemy" allowSummons="false" spawn="next_round" durationPersonalTurns="3" skippedTurnsCount="true" removeOnDeath="true" removeOnCombatEnd="true" statSource="original_unmodified" hpMultiplier="0.5" damageMultiplier="0.5" rounding="half_up" startAtFullHP="true" retainBaseStats="true" retainDamageType="true" retainModifiers="true" basicAttacksOnly="true" clearMarks="true" clearShields="true" clearDebuffs="true" clearSignatureAbilities="true" awardsScore="false"/>
+        </Ability>
+        <Unlock status="pending"/>
+    </Hero>
+    <Hero id="ALCHEMIST" role="support_control" damageType="Toxic" equipmentProfile="DUAL_HAND" unlockedByDefault="false">
+        <Stats>
+            <MaxHP>85</MaxHP>
+            <DamageMin>8</DamageMin>
+            <DamageMax>12</DamageMax>
+            <RegenValue>7</RegenValue>
+            <RegenChance>25</RegenChance>
+            <Accuracy>100</Accuracy>
+            <Speed>7</Speed>
+            <Soak>0</Soak>
+            <Dodge>15</Dodge>
+            <Stun>25</Stun>
+            <CritChance>5</CritChance>
+            <BaseStunResistance>0</BaseStunResistance>
+        </Stats>
+        <Modifiers>
+            <Modifier damageType="Standard" value="1"/>
+            <Modifier damageType="Magical" value="1"/>
+            <Modifier damageType="Blunt" value="1"/>
+            <Modifier damageType="Cut" value="1.30"/>
+            <Modifier damageType="Toxic" value="0.70"/>
+            <Modifier damageType="Dark" value="1"/>
+            <Modifier damageType="Light" value="1"/>
+        </Modifiers>
+        <StartingEquipment>
+            <Item ref="CrackedFlask" slot="MainHand"/>
+        </StartingEquipment>
+        <Ability id="healing_potion">
+            <HealingPotion cost="action" usesPerCombat="1" target="self_or_living_ally" maxHPMultiplier="0.25" rounding="half_up" capAtMaxHP="true"/>
+        </Ability>
+        <Unlock status="pending"/>
     </Hero>
 
+    <EquipmentRules slotsPerHero="6" flexibleChoiceMaxEquipped="1" bothWeaponsContributeStats="true" attacksPerAction="1" hitRollsPerAttack="1" stunRollsPerHit="1" startingItemBonusPolicy="zero" authoredBonusPolicy="adjust_intrinsic_to_preserve_starting_totals" applyItemBonusCount="1"/>
+    <CombatRules chanceEncoding="percentage_points" enemyChanceEncoding="fraction_0_to_1" convertEnemyChancesBeforeCalculation="true">
+        <Initiative baseStat="Speed" diceCount="1" dieSides="6" reroll="each_round" order="descending" ties="uniform_shuffle" turnsPerLivingParticipant="1" defeatedEntitiesAct="false" speedGrantsExtraActions="false"/>
+        <Turn regenBeforeStun="true" regenRollsPerTurn="1" regenCap="max_hp" freeActionConsumesNormalAction="false"/>
+        <Hit rollMin="0" rollMax="99" threshold="accuracy_minus_actual_defender_dodge" clampMin="0" clampMax="100" comparison="less_than" clampAfterSubtraction="true"/>
+        <Damage roll="inclusive_integer" criticalMultiplier="1.7" criticalRounding="ceiling" typeRounding="half_up" combineDeadeyeBeforeRounding="true" soakAfterMultipliers="true" minimumSoak="0" minimumDamage="0" minimumHP="0"/>
+        <Stun requiresHit="true" requiresSurvivor="true" appliesOnAbsorbedHit="true" maxPending="1" resistanceFormula="attacker_minus_base_minus_temporary" temporaryResistance="50" protectionDuration="through_next_personal_turn" resistanceRenewal="on_lost_action" clearAfterNormalProtectedTurn="true"/>
+        <Multiplayer authority="combat_authority" resolveRollsOnce="true" broadcastResults="true" recordSeed="true" recordRound="true" recordActor="true" recordTarget="true" recordRolls="true"/>
+    </CombatRules>
+
+    <AttackMeans abilitiesEnabled="false" typeMultiplier="1" includeExtraGear="false" excludeOverkill="true" displayDecimals="2">
+        <Target id="d0_s0" dodge="0" soak="0"/>
+        <Target id="d15_s0" dodge="15" soak="0"/>
+        <Target id="d45_s0" dodge="45" soak="0"/>
+        <Target id="d60_s0" dodge="60" soak="0"/>
+        <Target id="d15_s8" dodge="15" soak="8"/>
+        <Attacker id="ADVENTURER">
+            <Against target="d0_s0" mean="15.04"/>
+            <Against target="d15_s0" mean="12.78"/>
+            <Against target="d45_s0" mean="8.27"/>
+            <Against target="d60_s0" mean="6.02"/>
+            <Against target="d15_s8" mean="5.98"/>
+        </Attacker>
+        <Attacker id="WARRIOR">
+            <Against target="d0_s0" mean="13.69"/>
+            <Against target="d15_s0" mean="11.27"/>
+            <Against target="d45_s0" mean="6.44"/>
+            <Against target="d60_s0" mean="4.03"/>
+            <Against target="d15_s8" mean="5.67"/>
+        </Attacker>
+        <Attacker id="ROGUE">
+            <Against target="d0_s0" mean="14.92"/>
+            <Against target="d15_s0" mean="12.57"/>
+            <Against target="d45_s0" mean="7.85"/>
+            <Against target="d60_s0" mean="5.50"/>
+            <Against target="d15_s8" mean="6.17"/>
+        </Attacker>
+        <Attacker id="HUNTER">
+            <Against target="d0_s0" mean="13.96"/>
+            <Against target="d15_s0" mean="13.96"/>
+            <Against target="d45_s0" mean="10.47"/>
+            <Against target="d60_s0" mean="8.38"/>
+            <Against target="d15_s8" mean="5.96"/>
+        </Attacker>
+        <Attacker id="MAGE">
+            <Against target="d0_s0" mean="18.18"/>
+            <Against target="d15_s0" mean="15.15"/>
+            <Against target="d45_s0" mean="9.09"/>
+            <Against target="d60_s0" mean="6.06"/>
+            <Against target="d15_s8" mean="9.15"/>
+        </Attacker>
+        <Attacker id="NECROMANCER">
+            <Against target="d0_s0" mean="12.24"/>
+            <Against target="d15_s0" mean="10.30"/>
+            <Against target="d45_s0" mean="6.44"/>
+            <Against target="d60_s0" mean="4.51"/>
+            <Against target="d15_s8" mean="3.90"/>
+        </Attacker>
+        <Attacker id="ALCHEMIST">
+            <Against target="d0_s0" mean="10.37"/>
+            <Against target="d15_s0" mean="8.81"/>
+            <Against target="d45_s0" mean="5.70"/>
+            <Against target="d60_s0" mean="4.15"/>
+            <Against target="d15_s8" mean="2.01"/>
+        </Attacker>
+    </AttackMeans>
+    <AcceptanceChecks>
+        <Accuracy attacker="HUNTER" dodge="45" hitChance="75" firstMissRoll="75"/>
+        <GuaranteedHit attacker="HUNTER" dodge="15" hitChance="100"/>
+        <Critical damage="12" multiplier="1" soak="5" preSoakDamage="21" hpRemoved="16"/>
+        <Resistance defender="WARRIOR" damageType="Blunt" damage="15" critical="false" roundedDamage="11" hpRemoved="8"/>
+        <Weakness defender="WARRIOR" damageType="Magical" damage="12" critical="true" roundedDamage="27" hpRemoved="24"/>
+        <Penetration attacker="MAGE" damage="17" critical="false" multiplier="1" soak="8" effectiveSoak="7" hpRemoved="10"/>
+        <ZeroFloor damage="8" multiplier="1" soak="10" penetration="0" hpRemoved="0"/>
+        <Momentum hero="ROGUE" die1="2" die2="5" initiative="13" nextRoundDiceWithoutTrigger="1"/>
+        <RegenBeforeStun hero="WARRIOR" hp="117" regenSuccess="true" hpAfterRegen="120" actionSkipped="true" resistanceGranted="50"/>
+        <FlexibleEquipment hero="ADVENTURER" occupiedSlot="Artifact3" attemptedSlot="SideWeapon" allowed="false"/>
+        <Potion targetMaxHP="85" expectedHealing="21"/>
+        <StunResistance baseResistance="0" temporaryResistance="50" weakStun="25" weakEffective="0" strongStun="60" strongEffective="10"/>
+        <InitiativeOdds first="WARRIOR" second="ROGUE" firstDie="6" secondDie="1" firstInitiative="10" secondInitiative="9" firstBeforeSecondChance="5.56"/>
+    </AcceptanceChecks>
+    <PlaytestRecommendations baselineParty="ADVENTURER" baselinePartySize="4" compareSpecialists="true" useDifferentDodge="true" useDifferentSoak="true" useDifferentVulnerabilities="true"/>
 </Heroes>

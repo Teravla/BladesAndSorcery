@@ -1,0 +1,81 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/items.xsd" category="Resource" chanceEncoding="fraction" modifierEncoding="additive_fraction" speedEncoding="source_decimal">
+    <Item id="SlimeBall" type="Resource" value="50">
+        <Cost amount="75" />
+    </Item>
+    <Item id="SanctifiedRelic" type="Resource" value="35">
+        <Cost amount="53" />
+    </Item>
+    <Item id="Cloth" type="Resource" value="4">
+        <Cost amount="6" />
+    </Item>
+    <Item id="IronIngot" type="Resource" value="8">
+        <Cost amount="12" />
+    </Item>
+    <Item id="SilkThread" type="Resource" value="12">
+        <Cost amount="18" />
+    </Item>
+    <Item id="SoulFragment" type="Resource" value="25">
+        <Cost amount="38" />
+    </Item>
+    <Item id="ObsidianShard" type="Resource" value="25">
+        <Cost amount="38" />
+    </Item>
+    <Item id="FrostCrystal" type="Resource" value="20">
+        <Cost amount="30" />
+    </Item>
+    <Item id="WolfPelt" type="Resource" value="15">
+        <Cost amount="23" />
+    </Item>
+    <Item id="MithrilIngot" type="Resource" value="30">
+        <Cost amount="45" />
+    </Item>
+    <Item id="DragonScale" type="Resource" value="40">
+        <Cost amount="60" />
+    </Item>
+    <Item id="EmberCrystal" type="Resource" value="20">
+        <Cost amount="30" />
+    </Item>
+    <Item id="GoblinTooth" type="Resource" value="10">
+        <Cost amount="15" />
+    </Item>
+    <Item id="WolfFang" type="Resource" value="10">
+        <Cost amount="15" />
+    </Item>
+    <Item id="Leather" type="Resource" value="6">
+        <Cost amount="9" />
+    </Item>
+    <Item id="StormCrystal" type="Resource" value="25">
+        <Cost amount="38" />
+    </Item>
+    <Item id="SteelIngot" type="Resource" value="12">
+        <Cost amount="18" />
+    </Item>
+    <Item id="ArcaneDust" type="Resource" value="15">
+        <Cost amount="23" />
+    </Item>
+    <Item id="Timber" type="Resource" value="4">
+        <Cost amount="6" />
+    </Item>
+    <Item id="VoidCrystal" type="Resource" value="40">
+        <Cost amount="60" />
+    </Item>
+    <Item id="AssassinSeal" type="Resource" value="15">
+        <Cost amount="23" />
+    </Item>
+    <Item id="PhoenixFeather" type="Resource" value="40">
+        <Cost amount="60" />
+    </Item>
+    <Item id="SuccubusHorn" type="Resource" value="25">
+        <Cost amount="38" />
+    </Item>
+    <Item id="ShadowSilk" type="Resource" value="25">
+        <Cost amount="38" />
+    </Item>
+    <Item id="BronzeIngot" type="Resource" value="10">
+        <Cost amount="15" />
+    </Item>
+    <Item id="LichDust" type="Resource" value="25">
+        <Cost amount="38" />
+    </Item>
+</Items>

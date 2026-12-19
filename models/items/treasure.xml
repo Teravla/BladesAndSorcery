@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/items.xsd" category="Treasure" chanceEncoding="fraction" modifierEncoding="additive_fraction" speedEncoding="source_decimal">
+    <Item id="RubyRing" type="Treasure" value="60" />
+    <Item id="RubyNecklace" type="Treasure" value="100" />
+    <Item id="CrystalOrb" type="Treasure" value="95" />
+    <Item id="OrnateStatue" type="Treasure" value="110" />
+    <Item id="GoldenCoinPouch" type="Treasure" value="120" />
+    <Item id="EnchantedGoblet" type="Treasure" value="130" />
+    <Item id="JeweledCrown" type="Treasure" value="90" />
+    <Item id="JeweledDagger" type="Treasure" value="70" />
+    <Item id="OrnateMirror" type="Treasure" value="80" />
+    <Item id="EmeraldPendant" type="Treasure" value="65" />
+    <Item id="MysticGem" type="Treasure" value="140" />
+    <Item id="AncientAmulet" type="Treasure" value="150" />
+    <Item id="AncientCoin" type="Treasure" value="20" />
+    <Item id="GoldenRing" type="Treasure" value="30" />
+    <Item id="SilverBracelet" type="Treasure" value="25" />
+    <Item id="SilverChalice" type="Treasure" value="40" />
+    <Item id="CarvedWoodenBox" type="Treasure" value="35" />
+    <Item id="BronzeStatue" type="Treasure" value="50" />
+    <Item id="AntiqueScroll" type="Treasure" value="45" />
+    <Item id="GoldenPendant" type="Treasure" value="55" />
+</Items>

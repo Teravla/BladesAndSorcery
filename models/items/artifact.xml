@@ -1,0 +1,259 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Items xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/items.xsd" category="Artifact" chanceEncoding="fraction" modifierEncoding="additive_fraction" speedEncoding="source_decimal">
+    <Item id="AshBomb" type="Artifact" value="15">
+        <Effects>
+            <Dodge>0.05</Dodge>
+        </Effects>
+        <Cost amount="25" />
+        <Unlock status="undefined" />
+    </Item>
+    <Item id="CharmOfFocus" type="Artifact" value="15">
+        <Effects>
+            <Accuracy>0.05</Accuracy>
+        </Effects>
+        <Cost amount="25" />
+        <Unlock status="undefined" />
+    </Item>
+    <Item id="HeavyRing" type="Artifact" value="15">
+        <Effects>
+            <Stun>0.05</Stun>
+        </Effects>
+        <Cost amount="25" />
+        <Unlock status="undefined" />
+    </Item>
+    <Item id="PebbleOfWind" type="Artifact" value="15">
+        <Effects>
+            <Speed>0.05</Speed>
+        </Effects>
+        <Cost amount="25" />
+        <Unlock status="undefined" />
+    </Item>
+    <Item id="RingOfBlades" type="Artifact" value="15">
+        <Effects>
+            <DamageMin>1</DamageMin>
+            <DamageMax>1</DamageMax>
+        </Effects>
+        <Cost amount="25" />
+        <Unlock status="undefined" />
+    </Item>
+    <Item id="RingOfVigor" type="Artifact" value="15">
+        <Effects>
+            <MaxHP>10</MaxHP>
+        </Effects>
+        <Cost amount="25" />
+        <Unlock status="undefined" />
+    </Item>
+    <Item id="SteadyBand" type="Artifact" value="15">
+        <Effects>
+            <Soak>1</Soak>
+        </Effects>
+        <Cost amount="25" />
+        <Unlock status="undefined" />
+    </Item>
+    <Item id="WetStone" type="Artifact" value="15">
+        <Effects>
+            <CritChance>0.05</CritChance>
+        </Effects>
+        <Cost amount="25" />
+        <Unlock status="undefined" />
+    </Item>
+    <Item id="OakLeafTalisman" type="Artifact" value="20">
+        <Effects>
+            <RegenValue>2</RegenValue>
+            <RegenChance>0.05</RegenChance>
+        </Effects>
+        <Cost amount="30" />
+        <Unlock status="undefined" />
+    </Item>
+    <Item id="BandOfClarity" type="Artifact" value="25">
+        <Effects>
+            <Accuracy>0.08</Accuracy>
+            <CritChance>0.06</CritChance>
+        </Effects>
+        <Cost amount="35" />
+    </Item>
+    <Item id="Heartstone" type="Artifact" value="28">
+        <Effects>
+            <MaxHP>30</MaxHP>
+            <RegenValue>3</RegenValue>
+            <RegenChance>0.1</RegenChance>
+        </Effects>
+        <Cost amount="35">
+            <Material ref="SlimeBall" quantity="1" />
+            <Material ref="ArcaneDust" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="MinorSoulGem" type="Artifact" value="25">
+        <Effects>
+            <LifeDrain>0.1</LifeDrain>
+        </Effects>
+        <Cost amount="30">
+            <Material ref="SoulFragment" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="EmberCharm" type="Artifact" value="35">
+        <Effects>
+            <RegenValue>4</RegenValue>
+            <RegenChance>0.12</RegenChance>
+        </Effects>
+        <Cost amount="40">
+            <Material ref="EmberCrystal" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="SerpentEye" type="Artifact" value="32">
+        <Effects>
+            <Dodge>0.08</Dodge>
+        </Effects>
+        <Modifiers>
+            <Modifier damageType="Toxic" value="-0.25" />
+        </Modifiers>
+        <Cost amount="40">
+            <Material ref="SlimeBall" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="SwiftrunnerBand" type="Artifact" value="38">
+        <Effects>
+            <Speed>0.1</Speed>
+        </Effects>
+        <Cost amount="45">
+            <Material ref="WolfFang" quantity="2" />
+        </Cost>
+    </Item>
+    <Item id="CrystalOfInsight" type="Artifact" value="45">
+        <Effects>
+            <Accuracy>0.09</Accuracy>
+            <Speed>0.09</Speed>
+            <CritChance>0.09</CritChance>
+        </Effects>
+        <Cost amount="50">
+            <Material ref="ArcaneDust" quantity="2" />
+            <Material ref="FrostCrystal" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="GuardianSigil" type="Artifact" value="48">
+        <Modifiers>
+            <Modifier damageType="Cut" value="-0.2" />
+            <Modifier damageType="Blunt" value="-0.15" />
+        </Modifiers>
+        <Cost amount="55">
+            <Material ref="SteelIngot" quantity="1" />
+            <Material ref="SanctifiedRelic" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="ShroudOfHush" type="Artifact" value="50">
+        <Effects>
+            <Speed>0.08</Speed>
+            <Dodge>0.08</Dodge>
+        </Effects>
+        <Modifiers>
+            <Modifier damageType="Dark" value="-0.2" />
+        </Modifiers>
+        <Cost amount="55">
+            <Material ref="ShadowSilk" quantity="2" />
+            <Material ref="AssassinSeal" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="EyeOfVelocity" type="Artifact" value="54">
+        <Effects>
+            <Speed>0.1</Speed>
+            <CritChance>0.1</CritChance>
+        </Effects>
+        <Cost amount="60">
+            <Material ref="WolfFang" quantity="2" />
+            <Material ref="StormCrystal" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="VampiricShard" type="Artifact" value="54">
+        <Effects>
+            <RegenValue>8</RegenValue>
+            <LifeDrain>0.15</LifeDrain>
+        </Effects>
+        <Cost amount="60">
+            <Material ref="SuccubusHorn" quantity="2" />
+            <Material ref="SoulFragment" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="StormIdol" type="Artifact" value="60">
+        <Effects>
+            <DamageMax>5</DamageMax>
+            <Speed>0.1</Speed>
+            <CritChance>0.15</CritChance>
+        </Effects>
+        <Cost amount="70">
+            <Material ref="StormCrystal" quantity="2" />
+            <Material ref="IronIngot" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="PhoenixHeart" type="Artifact" value="64">
+        <Effects>
+            <MaxHP>40</MaxHP>
+            <RegenValue>8</RegenValue>
+            <RegenChance>0.18</RegenChance>
+        </Effects>
+        <Cost amount="75">
+            <Material ref="PhoenixFeather" quantity="2" />
+            <Material ref="EmberCrystal" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="SpiritTether" type="Artifact" value="65">
+        <Effects>
+            <Speed>0.12</Speed>
+            <CritChance>0.12</CritChance>
+            <LifeDrain>0.18</LifeDrain>
+        </Effects>
+        <Cost amount="75">
+            <Material ref="SoulFragment" quantity="2" />
+            <Material ref="LichDust" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="CrownOfMind" type="Artifact" value="66">
+        <Effects>
+            <Accuracy>0.15</Accuracy>
+            <Dodge>0.1</Dodge>
+            <CritChance>0.1</CritChance>
+        </Effects>
+        <Cost amount="75">
+            <Material ref="ArcaneDust" quantity="2" />
+            <Material ref="SuccubusHorn" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="StoneOfEternity" type="Artifact" value="70">
+        <Effects>
+            <MaxHP>50</MaxHP>
+            <RegenValue>4</RegenValue>
+            <Soak>4</Soak>
+            <RegenChance>0.12</RegenChance>
+        </Effects>
+        <Modifiers>
+            <Modifier damageType="Magical" value="-0.2" />
+        </Modifiers>
+        <Cost amount="80">
+            <Material ref="ObsidianShard" quantity="2" />
+            <Material ref="MithrilIngot" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="HaloOfPurity" type="Artifact" value="85">
+        <Effects>
+            <CritChance>0.15</CritChance>
+        </Effects>
+        <Modifiers>
+            <Modifier damageType="Dark" value="-0.3" />
+            <Modifier damageType="Toxic" value="-0.35" />
+            <Modifier damageType="Magical" value="-0.35" />
+        </Modifiers>
+        <Cost amount="95">
+            <Material ref="SanctifiedRelic" quantity="3" />
+            <Material ref="SoulFragment" quantity="1" />
+        </Cost>
+    </Item>
+    <Item id="SoulLens" type="Artifact" value="90">
+        <Effects>
+            <Accuracy>0.15</Accuracy>
+        </Effects>
+        <Cost amount="100">
+            <Material ref="SoulFragment" quantity="3" />
+            <Material ref="VoidCrystal" quantity="1" />
+        </Cost>
+        <Unresolved field="CritChance" status="incomplete" direction="positive" />
+    </Item>
+</Items>
