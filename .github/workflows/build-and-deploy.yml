@@ -1,0 +1,75 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: github-runner-scale-set-blades-and-sorcery
+
+    container:
+      image: barichello/godot-ci:4.5.1
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Import assets
+        run: godot --headless --editor --import
+
+      - name: Build Windows
+        run: |
+          mkdir -p build/windows
+          godot --headless \
+            --export-release "Windows Desktop" \
+            build/windows/BladesAndSorcery.exe
+
+      - name: Select channel
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            echo "CHANNEL=windows-alpha" >> "$GITHUB_ENV"
+          else
+            echo "CHANNEL=windows-dev" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install Butler
+        run: |
+          curl -fL https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default \
+            -o /tmp/butler.zip
+          unzip -o /tmp/butler.zip -d /tmp/butler
+          chmod +x /tmp/butler/butler
+
+      - name: Create version tag
+        shell: bash
+        run: |
+          git fetch origin --tags
+          latest=$(git tag --list | sed -nE 's/^v?([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -n 1)
+          latest=${latest:-0.0.0}
+          IFS=. read -r major minor patch <<< "$latest"
+          version="${major}.${minor}.$((10#$patch + 1))"
+          tag="v${version}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "$tag"
+          git push origin "refs/tags/$tag"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Deploy to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          /tmp/butler/butler push build/windows \
+            teravla/blades-and-sorcery:$CHANNEL \
+            --userversion "$VERSION"
