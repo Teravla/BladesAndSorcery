@@ -100,7 +100,8 @@ func _fighters(stats: Dictionary) -> void:
 	hero = Fighter.new()
 	u.place($Stage, hero, Rect2(100, 203, 375, 451))
 	hero.setup(u, stats, -1, game.settings, 1)
-	hero.chosen.connect(inventory)
+	hero.target.disabled = true
+	hero.target.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	if not state.ally.is_empty():
 		_show_ally(state.ally)
 	var count: int = state.enemies.size()

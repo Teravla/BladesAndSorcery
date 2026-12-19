@@ -59,7 +59,7 @@ static func enemy(kind: String, tier: String, room: int, settings: Dictionary, r
 	actor.merge(ENEMY_DEFAULTS)
 	actor.kind = kind
 	actor.tier = tier
-	actor.name = _enemy_name(kind, rng)
+	actor.name = enemy_name(kind, rng)
 	actor.modifiers.merge({"Light": 1.8, "Elemental": 1.4})
 	_apply_personality(actor, personalities.keys()[rng.randi_range(0, personalities.size() - 1)])
 	var factors: Dictionary = TIERS[tier]
@@ -99,7 +99,7 @@ static func enemy(kind: String, tier: String, room: int, settings: Dictionary, r
 	return actor
 
 
-static func _enemy_name(kind: String, rng: RandomNumberGenerator) -> String:
+static func enemy_name(kind: String, rng: RandomNumberGenerator) -> String:
 	var language: Dictionary = ENEMY_LANGUAGE[kind]
 	var prefixes: Array = language.prefixes
 	var suffixes: Array = language.suffixes

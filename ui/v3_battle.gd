@@ -5,6 +5,7 @@ const DungeonProgress = preload("res://core/dungeon_progress.gd")
 const Loader = preload("res://models/v3_loader.gd")
 const Fighter = preload("res://ui/fighter.gd")
 const Inventory = preload("res://ui/inventory.gd")
+const Items = preload("res://core/items.gd")
 const Store = preload("res://core/store.gd")
 const Rewards = preload("res://core/expedition_rewards.gd")
 const HERO_NAMES := {
@@ -26,6 +27,9 @@ var app
 var u
 var client
 var state: Dictionary = {}
+var _state_queue: Array[Dictionary] = []
+var _processing_state_queue := false
+var _animating := false
 var dungeons: Dictionary = {}
 var progress := DungeonProgress.new()
 var progress_error := ""
@@ -129,6 +133,7 @@ func _exit_tree() -> void:
 		app.nakama.lost.disconnect(_connection_lost)
 	if is_instance_valid(client):
 		client.stop()
+	_state_queue.clear()
 
 
 func _process(_delta: float) -> void:
@@ -164,7 +169,8 @@ func shortcut(key: Key) -> void:
 	if state.get("phase") not in ["combat", "reward", "ended"]:
 		return
 	if key == KEY_I:
-		inventory()
+		if not _animating:
+			inventory()
 	elif key >= KEY_1 and key <= KEY_3 and _can_attack():
 		var index := int(key) - int(KEY_1)
 		if index < state.enemies.size() and int(state.enemies[index].hp) > 0:
@@ -231,7 +237,22 @@ func _clear_dynamic() -> void:
 
 
 func _state(next_state: Dictionary) -> void:
+	_state_queue.append(next_state.duplicate(true))
+	if not _processing_state_queue:
+		_drain_state_queue()
+
+
+func _drain_state_queue() -> void:
+	_processing_state_queue = true
+	while is_inside_tree() and not _state_queue.is_empty():
+		await _apply_state(_state_queue.pop_front())
+	_processing_state_queue = false
+
+
+func _apply_state(next_state: Dictionary) -> void:
 	var refresh_inventory: bool = is_instance_valid(_inventory_panel) and _inventory_panel.is_inside_tree() and app.overlay.visible
+	var previous_state := state
+	_animating = u.animated and _has_state_damage(previous_state, next_state)
 	var was_selection: bool = state.get("phase") == "selection"
 	state = next_state
 	if state.phase == "selection":
@@ -262,8 +283,16 @@ func _state(next_state: Dictionary) -> void:
 		progress_error = progress.record(_run_id, dungeon.id, state, app.nakama.uid, treasure_gold)
 	if state.phase == "selection":
 		_selection(status)
+		_announce_phase(previous_state)
 	else:
 		_expedition(status)
+		_announce_phase(previous_state)
+		var should_refresh_after_animation := _animating
+		await _animate_state_change(previous_state)
+		_animating = false
+		if should_refresh_after_animation and _state_queue.is_empty() and is_inside_tree():
+			_clear_dynamic()
+			_expedition(status)
 	if not progress_error.is_empty():
 		status.text = progress_error
 		var retry: Button = u.button(dynamic, "Réessayer la sauvegarde", Rect2(520, 745, 350, 50),
@@ -339,7 +368,8 @@ func _expedition(status: Label) -> void:
 		if player.dead:
 			fighter.mark_fallen("Mort", false)
 		elif player.userId == app.nakama.uid:
-			fighter.chosen.connect(inventory)
+			fighter.target.disabled = true
+			fighter.target.mouse_default_cursor_shape = Control.CURSOR_ARROW
 		else:
 			fighter.target.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	count = state.enemies.size()
@@ -349,7 +379,7 @@ func _expedition(status: Label) -> void:
 		if not ENEMY_ART.has(enemy_id):
 			push_error("Portrait d'ennemi inconnu : " + enemy_id)
 			continue
-		var actor := _actor(enemy, ENEMY_ART[enemy_id], enemy_id.capitalize())
+		var actor := _actor(enemy, ENEMY_ART[enemy_id], str(enemy.get("name", enemy_id.capitalize())))
 		var columns := 3 if count in [5, 6] else mini(4, count)
 		var fighter := _place_fighter(actor, i, i, count, columns, 616.0, 802.0)
 		fighter.name = "Enemy" + str(i)
@@ -360,8 +390,9 @@ func _expedition(status: Label) -> void:
 			fighter.target.disabled = not _can_attack()
 
 	_hero_stats()
-	var bag: Button = u.button(dynamic, "Inventaire · I", Rect2(1110, 705, 270, 44), inventory, "primary")
+	var bag: Button = u.button(dynamic, "Inventaire", Rect2(1110, 705, 270, 44), inventory, "primary")
 	bag.name = "Inventory"
+	bag.disabled = _animating
 	if state.phase == "combat":
 		_combat(status)
 	elif state.phase == "reward":
@@ -380,6 +411,7 @@ func _expedition(status: Label) -> void:
 func _actor(entity: Dictionary, art: String, caption: String) -> Dictionary:
 	return {"kind": art, "name": caption, "hp": int(entity.hp), "max_hp": int(entity.maxHp),
 		"tier": "Standard", "combat_stats": entity.get("stats", {}),
+		"modifiers": entity.get("modifiers", {}),
 		"damage_type": entity.get("damageType", "")}
 
 
@@ -397,7 +429,8 @@ func _place_fighter(actor: Dictionary, index: int, i: int, count: int, columns: 
 
 
 func _can_attack() -> bool:
-	return not _lost and state.get("phase") == "combat" and state.get("currentTurn") == "P:" + app.nakama.uid
+	return not _lost and not _animating and state.get("phase") == "combat" \
+		and state.get("currentTurn") == "P:" + app.nakama.uid
 
 
 func _hero_stats() -> void:
@@ -408,16 +441,139 @@ func _hero_stats() -> void:
 	u.label(dynamic, HERO_NAMES.get(str(own.hero), str(own.hero)), Rect2(35, 698, 500, 32), 20, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	if stats.is_empty():
 		return
-	var rows := [
-		"Dégâts : %d–%d · %s" % [int(stats.DamageMin), int(stats.DamageMax), str(own.damageType)],
-		"Précision : %d %%" % int(stats.Accuracy),
-		"Vitesse : %d" % int(stats.Speed),
-		"Absorption : %d" % int(stats.Soak),
-		"Esquive : %d %%" % int(stats.Dodge),
-		"Critique : %d %%" % int(stats.CritChance),
-	]
+	var rows := _hero_stat_rows(own)
 	for i in rows.size():
-		u.label(dynamic, rows[i], Rect2(35 + (i % 2) * 265, 735 + int(i / 2) * 34, 260, 30), 16, u.IVORY)
+		var row: Dictionary = rows[i]
+		var column := floori(float(i) / 6.0)
+		var y := 735 + (i % 6) * 21
+		var line: Label = u.label(dynamic, "%s : %s" % [row.label, row.value],
+			Rect2(35 + column * 185, y, 180, 20), 12, u.IVORY)
+		line.tooltip_text = "%s : %s" % [row.label, row.value]
+
+
+func _hero_stat_rows(own: Dictionary) -> Array[Dictionary]:
+	var stats: Dictionary = own.get("stats", {})
+	var rows: Array[Dictionary] = [
+		{"label": "PV", "value": "%d / %d" % [int(own.get("hp", 0)), int(own.get("maxHp", 0))]},
+		{"label": "Régénération", "value": "%d · %d %%" % [
+			int(stats.get("RegenValue", 0)), int(stats.get("RegenChance", 0))]},
+		{"label": "Dégâts", "value": "%d–%d · %s" % [
+			int(stats.get("DamageMin", 0)), int(stats.get("DamageMax", 0)),
+			str(Items.DAMAGE.get(str(own.get("damageType", "")), own.get("damageType", "")))]},
+		{"label": "Précision", "value": "%d %%" % int(stats.get("Accuracy", 0))},
+		{"label": "Vitesse", "value": str(stats.get("Speed", 0))},
+		{"label": "Absorption", "value": str(stats.get("Soak", 0))},
+		{"label": "Esquive", "value": "%d %%" % int(stats.get("Dodge", 0))},
+		{"label": "Étourdissement", "value": "%d %%" % int(stats.get("Stun", 0))},
+		{"label": "Critique", "value": "%d %%" % int(stats.get("CritChance", 0))},
+		{"label": "Rés. étourdissement", "value": "%d %%" % int(stats.get("BaseStunResistance", 0))},
+	]
+	var modifiers: Dictionary = own.get("modifiers", {})
+	for kind in Items.DAMAGE:
+		if not modifiers.has(kind):
+			continue
+		var amount := roundi((float(modifiers.get(kind, 1.0)) - 1.0) * 100)
+		rows.append({"label": "Rés. " + str(Items.DAMAGE[kind]), "value": "%+d %%" % amount})
+	return rows
+
+
+func _announce_phase(previous: Dictionary) -> void:
+	var old_phase: String = str(previous.get("phase", ""))
+	var phase: String = str(state.get("phase", ""))
+	if phase == "selection" and old_phase != "selection":
+		app.soundtrack("launch_menu")
+	elif phase == "combat" and old_phase != "combat":
+		app.soundtrack("fight_room")
+	elif phase == "ended" and old_phase != "ended":
+		app.soundtrack("start_menu")
+	if old_phase == "combat" and phase == "reward":
+		app.sound("room_cleared")
+	if phase == "ended" and state.get("endReason") == "team_wipe":
+		app.sound("hero_death")
+
+
+func _has_state_damage(previous: Dictionary, next_state: Dictionary) -> bool:
+	return not _state_damage_sequence(previous, next_state).is_empty()
+
+
+func _state_damage_sequence(previous: Dictionary, next_state: Dictionary) -> Array[Dictionary]:
+	var hits: Array[Dictionary] = []
+	if previous.get("phase") != "combat" or next_state.get("phase") not in ["combat", "reward", "ended"] \
+			or int(previous.get("room", -1)) != int(next_state.get("room", -2)):
+		return hits
+	for i in mini(previous.get("enemies", []).size(), next_state.get("enemies", []).size()):
+		var before: Dictionary = previous.enemies[i]
+		var after: Dictionary = next_state.enemies[i]
+		if int(after.hp) < int(before.hp):
+			hits.append({"enemy": true, "index": i, "before": before, "after": after})
+	for i in mini(previous.get("players", []).size(), next_state.get("players", []).size()):
+		var before: Dictionary = previous.players[i]
+		var after: Dictionary = next_state.players[i]
+		if int(after.hp) < int(before.hp):
+			hits.append({"enemy": false, "index": i, "before": before, "after": after})
+	return hits
+
+
+func _animate_state_change(previous: Dictionary) -> void:
+	for hit in _state_damage_sequence(previous, state):
+		var enemy: bool = hit.enemy
+		var index: int = hit.index
+		var target_name := "Enemy" if enemy else "Hero"
+		var target := dynamic.get_node_or_null("%s%d" % [target_name, index]) as Fighter
+		if target == null:
+			continue
+		var attacker := _attacking_hero(previous) if enemy else _first_living_enemy()
+		await _animate_hit(attacker, target, hit.before, hit.after, enemy)
+		if not is_inside_tree():
+			return
+
+
+func _attacking_hero(snapshot: Dictionary) -> Fighter:
+	var active_id := str(snapshot.get("currentTurn", "")).trim_prefix("P:")
+	for i in snapshot.get("players", []).size():
+		if str(snapshot.players[i].get("userId", "")) == active_id:
+			return dynamic.get_node_or_null("Hero%d" % i) as Fighter
+	return null
+
+
+func _first_living_enemy() -> Fighter:
+	for i in state.enemies.size():
+		if int(state.enemies[i].hp) > 0:
+			var fighter := dynamic.get_node_or_null("Enemy%d" % i) as Fighter
+			if fighter != null:
+				return fighter
+	return null
+
+
+func _animate_hit(attacker: Fighter, defender: Fighter, before: Dictionary, after: Dictionary,
+		enemy: bool) -> void:
+	var final_phase: bool = state.phase in ["reward", "ended"]
+	var animation_speed := maxf(float(ProjectSettings.get_setting("gameplay/combat_animation_speed", 2.0)), 0.1)
+	if not u.animated:
+		if not final_phase:
+			app.sound("enemy_death" if enemy and int(after.hp) <= 0 else
+				("hero_death" if not enemy and int(after.hp) <= 0 else "punch"))
+		return
+	if is_instance_valid(attacker):
+		attacker.lunge(0.58 / animation_speed)
+		await get_tree().create_timer(0.55 / animation_speed).timeout
+		if not is_inside_tree():
+			return
+	if int(after.hp) <= 0:
+		if not final_phase:
+			app.sound("enemy_death" if enemy else "hero_death")
+		return
+	if not final_phase:
+		app.sound("punch")
+	var impact_duration := 0.5 / animation_speed
+	if u.visual_effects:
+		defender.impact({
+			"hit": true, "damage": int(before.hp) - int(after.hp), "critical": false,
+			"dead": false, "target_hp": int(after.hp),
+		}, impact_duration)
+	else:
+		defender.health(int(after.hp))
+	await get_tree().create_timer(impact_duration).timeout
 
 
 func _selection(status: Label) -> void:
@@ -464,7 +620,9 @@ func _selection(status: Label) -> void:
 
 
 func _combat(status: Label) -> void:
-	if _can_attack():
+	if _animating:
+		u.label(dynamic, "Animations en cours…", Rect2(600, 700, 490, 38), 18, u.MUTED, u.CENTER)
+	elif _can_attack():
 		u.label(dynamic, "À votre tour · cliquez sur un ennemi", Rect2(600, 700, 490, 38), 18, u.SEA, u.CENTER, true)
 		var own = _own_player()
 		var actions: Array[Dictionary] = []
@@ -505,9 +663,11 @@ func _escape_buttons() -> void:
 	var vote: Button = u.button(dynamic, "Voter extraction" if pending else "Proposer extraction",
 		Rect2(1110, 755, 270, 44), func(): client.escape(true), "ghost")
 	vote.name = "EscapeVote"
+	vote.disabled = _animating
 	if pending:
 		var reject: Button = u.button(dynamic, "Continuer", Rect2(1110, 805, 270, 44), func(): client.escape(false), "ghost")
 		reject.name = "ContinueVote"
+		reject.disabled = _animating
 
 
 func inventory() -> void:

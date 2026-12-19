@@ -130,11 +130,16 @@ func _describe(actor: Dictionary) -> String:
 			int(stats.get("DamageMax", 0)), str(actor.get("damage_type", ""))]
 		for row in [["Accuracy", "Précision", " %"], ["Speed", "Vitesse", ""],
 				["Soak", "Absorption", ""], ["Dodge", "Esquive", " %"],
-				["CritChance", "Critique", " %"]]:
+				["CritChance", "Critique", " %"], ["RegenValue", "Régénération", " PV"],
+				["RegenChance", "Chance de régénération", " %"], ["Stun", "Étourdissement", " %"],
+				["BaseStunResistance", "Résistance à l’étourdissement", " %"]]:
 			if stats.has(row[0]):
 				info += "\n%s : %s%s" % [row[1], str(stats[row[0]]), row[2]]
+		for kind in actor.get("modifiers", {}):
+			var amount := roundi((float(actor.modifiers[kind]) - 1.0) * 100)
+			info += "\nRés. %s : %+d %%" % [Items.DAMAGE.get(kind, kind), amount]
 		return info
-	info += "Inspecter le héros" if is_hero else "Attaquer  ·  " + u.TRAITS[actor.personality]
+	info += "Statistiques du héros" if is_hero else "Attaquer  ·  " + u.TRAITS[actor.personality]
 	for row in Kit.stat_rows(actor):
 		info += "\n%s %s : %s" % [Items.STAT_SYMBOLS[row.key], row.label, row.value]
 	return info
