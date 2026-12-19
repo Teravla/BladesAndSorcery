@@ -1,0 +1,104 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: github-runner-scale-set-blades-and-sorcery
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Godot and export templates
+        shell: bash
+        run: |
+          godot_dir=$(mktemp -d "$RUNNER_TEMP/godot.XXXXXX")
+          release_url="https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable"
+          curl -fL "$release_url/Godot_v4.5.1-stable_linux.x86_64.zip" -o "$godot_dir/godot.zip"
+          unzip -q "$godot_dir/godot.zip" -d "$godot_dir"
+          mv "$godot_dir/Godot_v4.5.1-stable_linux.x86_64" "$godot_dir/godot"
+          chmod +x "$godot_dir/godot"
+          curl -fL "$release_url/Godot_v4.5.1-stable_export_templates.tpz" -o "$godot_dir/templates.zip"
+          unzip -q "$godot_dir/templates.zip" -d "$godot_dir"
+          mkdir -p "$godot_dir/data/godot/export_templates"
+          mv "$godot_dir/templates" "$godot_dir/data/godot/export_templates/4.5.1.stable"
+          echo "$godot_dir" >> "$GITHUB_PATH"
+          echo "XDG_DATA_HOME=$godot_dir/data" >> "$GITHUB_ENV"
+
+      - name: Build Windows
+        shell: bash
+        env:
+          NAKAMA_SERVER_KEY: ${{ secrets.NAKAMA_ENV }}
+        run: |
+          umask 077
+          trap 'rm -f -- network/nakama_client.txt' EXIT
+          if [[ ! "${NAKAMA_SERVER_KEY:-}" =~ ^[a-zA-Z0-9._+/=-]+$ ]]; then
+            echo "Missing or invalid client key in the NAKAMA_ENV GitHub secret." >&2
+            exit 1
+          fi
+          printf '%s' "$NAKAMA_SERVER_KEY" > network/nakama_client.txt
+          unset NAKAMA_SERVER_KEY
+          godot --headless --editor --import
+          mkdir -p build/windows
+          godot --headless \
+            --export-release "Windows Desktop" \
+            build/windows/BladesAndSorcery.exe
+
+      - name: Select channel
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            echo "CHANNEL=windows-alpha" >> "$GITHUB_ENV"
+          else
+            echo "CHANNEL=windows-dev" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install Butler
+        run: |
+          curl -fL https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default \
+            -o /tmp/butler.zip
+          unzip -o /tmp/butler.zip -d /tmp/butler
+          chmod +x /tmp/butler/butler
+
+      - name: Create version tag
+        shell: bash
+        run: |
+          git fetch origin --tags
+          latest=$(git tag --list | sed -nE 's/^v?([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -n 1)
+          latest=${latest:-0.0.0}
+          IFS=. read -r major minor patch <<< "$latest"
+          version="${major}.${minor}.$((10#$patch + 1))"
+          tag="v${version}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag "$tag"
+          git push origin "refs/tags/$tag"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          files: build/windows/BladesAndSorcery.exe
+          fail_on_unmatched_files: true
+
+      - name: Deploy to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          /tmp/butler/butler push build/windows \
+            teravla/blades-and-sorcery:$CHANNEL \
+            --userversion "$VERSION"

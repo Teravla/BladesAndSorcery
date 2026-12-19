@@ -8,13 +8,13 @@ function Initialize-NakamaClientKey {
     $key = $EnvironmentKey.Trim()
     if (-not $key -and (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
         $entries = @(Get-Content -LiteralPath $ConfigPath -Encoding UTF8 |
-            Where-Object { $_ -match '^\s*server_key\s*:' })
+            Where-Object { $_ -cmatch '^\s*(?:export\s+)?NAKAMA_SERVER_KEY\s*=' })
         if ($entries.Count -gt 1) {
-            throw 'Plusieurs entrées server_key dans la configuration Nakama.'
+            throw 'Plusieurs entrées NAKAMA_SERVER_KEY dans .env.'
         }
         if ($entries.Count -eq 1) {
-            if ($entries[0] -notmatch '^\s*server_key\s*:\s*(?:"([a-zA-Z0-9._+/=-]+)"|''([a-zA-Z0-9._+/=-]+)''|([a-zA-Z0-9._+/=-]+))\s*$') {
-                throw 'Entrée server_key invalide dans la configuration Nakama.'
+            if ($entries[0] -cnotmatch '^\s*(?:export\s+)?NAKAMA_SERVER_KEY=(?:"([a-zA-Z0-9._+/=-]+)"|''([a-zA-Z0-9._+/=-]+)''|([a-zA-Z0-9._+/=-]+))(?:\s+#.*|\s*)$') {
+                throw 'Entrée NAKAMA_SERVER_KEY invalide dans .env.'
             }
             $key = if ($Matches[1]) { $Matches[1] } elseif ($Matches[2]) { $Matches[2] } else { $Matches[3] }
         }
