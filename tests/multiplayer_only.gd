@@ -60,7 +60,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	create_timer(10.0).timeout.connect(func(): quit(1))
+	create_timer(20.0).timeout.connect(func(): quit(1))
 	var app = Main.instantiate()
 	app.store = AccountStore.new("res://.godot/test-multiplayer-only")
 	app.dungeon_progress_directory = "res://.godot/test-dungeon-menu"
@@ -231,6 +231,8 @@ func _run() -> void:
 	assert(is_equal_approx(hero.sprite.position.y + hero.sprite.size.y,
 		hero.size.y - 60.0 - 6.0))
 	hero.target.pressed.emit()
+	assert(hero.target.disabled and not app.overlay.visible)
+	app.screen.dynamic.get_node("Inventory").pressed.emit()
 	assert(app.overlay.visible and app.overlay.has_node("TreasureInventory"))
 	app.close_modal()
 	var enemy = app.screen.dynamic.get_node("Enemy0")
@@ -249,6 +251,7 @@ func _run() -> void:
 	combat.players[own_index].ability = "healing_potion"
 	combat.players[ally_index].hp -= 1
 	relay.state_received.emit(combat)
+	await _wait_for_battle_state(app.screen)
 	var buttons: Array = app.screen.dynamic.find_children("*", "Button", true, false)
 	buttons.filter(func(button): return button.text == "Soigner Allié")[0].pressed.emit()
 	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
@@ -289,6 +292,7 @@ func _run() -> void:
 	combat.currentTurn = "P:other-1"
 	combat.enemies[1].hp = 0
 	relay.state_received.emit(combat)
+	await _wait_for_battle_state(app.screen)
 	assert(app.screen.dynamic.get_node("Enemy0").target.disabled)
 	assert(app.screen.dynamic.get_node("Enemy1").target.disabled
 		and app.screen.dynamic.get_node("Enemy1").hp_caption.text == "Vaincu")
@@ -418,6 +422,14 @@ func _run() -> void:
 	assert(DirAccess.remove_absolute(ProjectSettings.globalize_path(file)) == OK)
 	print("OK — connexion, lobby et accès à l'expédition")
 	quit(0)
+
+
+func _wait_for_battle_state(screen) -> void:
+	var frames := 0
+	while screen._processing_state_queue:
+		frames += 1
+		assert(frames < 180)
+		await process_frame
 
 
 func _assert_multiplayer_menu(home: Control) -> void:

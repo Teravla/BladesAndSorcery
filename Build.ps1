@@ -37,7 +37,7 @@ $clientKeyReady = Initialize-NakamaClientKey `
     -ConfigPath (Join-Path $PSScriptRoot '.env') `
     -EnvironmentKey ([string]$env:NAKAMA_SERVER_KEY)
 if ($Export -and -not $clientKeyReady) {
-    throw 'Clé client Nakama manquante : configurer NAKAMA_SERVER_KEY dans l’environnement ou .env avant export.'
+    throw 'Cle client Nakama manquante : configurer NAKAMA_SERVER_KEY dans la variable d''environnement ou .env avant export.'
 }
 & (Join-Path $PSScriptRoot 'tests\nakama_client_config.ps1')
 
@@ -110,8 +110,14 @@ if ($PSBoundParameters.ContainsKey('Godot')) {
 
 function Invoke-ProjectGodot {
     param([string[]]$Arguments)
-    $log = & $Godot --headless --path $PSScriptRoot @Arguments 2>&1
-    $code = $LASTEXITCODE
+    $previousEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        $log = & $Godot --headless --path $PSScriptRoot @Arguments 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        [Console]::OutputEncoding = $previousEncoding
+    }
     $log | Where-Object { $_ -notmatch '^\[' } | Write-Output
     if ($code -ne 0 -or ($log -match '(^| )ERROR:')) {
         throw "Echec de Godot ($code) $($Arguments -join ' ')"

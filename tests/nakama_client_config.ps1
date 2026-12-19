@@ -1,4 +1,10 @@
 $ErrorActionPreference = 'Stop'
+$parseErrors = $null
+$tokens = $null
+[System.Management.Automation.Language.Parser]::ParseFile(
+    (Join-Path $PSScriptRoot '..\Build.ps1'), [ref]$tokens, [ref]$parseErrors) | Out-Null
+if ($parseErrors.Count -gt 0) { throw "Syntaxe Build.ps1 invalide : $($parseErrors -join '; ')" }
+
 . (Join-Path $PSScriptRoot '..\network\configure_nakama.ps1')
 $directory = Join-Path ([IO.Path]::GetTempPath()) ('nakama-config-test-' + [guid]::NewGuid().ToString('N'))
 $config = Join-Path $directory 'config.txt'

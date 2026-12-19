@@ -42,6 +42,7 @@ func _initialize() -> void:
 	assert(state.phase == "combat")
 	assert(state.room == 1 and state.enemies.size() >= 1)
 	assert(state.enemies.all(func(enemy): return enemy.type in ["SLIME", "GOBLIN"]))
+	assert(state.enemies.all(func(enemy): return enemy.name != enemy.type.capitalize()))
 	assert(state.currentTurn.begins_with("P:"))
 
 	var resumed := Expedition.new()

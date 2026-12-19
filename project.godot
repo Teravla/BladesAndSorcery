@@ -27,6 +27,10 @@ window/energy_saving/keep_screen_on=false
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[gameplay]
+
+combat_animation_speed=2.0
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

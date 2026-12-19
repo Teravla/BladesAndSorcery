@@ -161,7 +161,8 @@ func _fighters(_stats: Dictionary) -> void:
 			_fallen(fighter, member)
 			continue
 		if member.id == account:
-			hero.chosen.connect(inventory)
+			fighter.target.disabled = true
+			fighter.target.mouse_default_cursor_shape = Control.CURSOR_ARROW
 		else:
 			fighter.target.tooltip_text = member.id + "\n" + fighter.target.tooltip_text
 			fighter.chosen.connect(_inspect_ally.bind(member.id))

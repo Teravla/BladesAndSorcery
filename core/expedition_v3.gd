@@ -3,6 +3,7 @@ extends RefCounted
 const Loader = preload("res://models/v3_loader.gd")
 const Combat = preload("res://core/combat_v3.gd")
 const Dungeons = preload("res://core/dungeons.gd")
+const Actors = preload("res://core/actors.gd")
 
 const HERO_IDS := [
 	"ADVENTURER", "WARRIOR", "ROGUE", "HUNTER", "MAGE", "NECROMANCER", "ALCHEMIST",
@@ -295,6 +296,9 @@ func _enter_room() -> void:
 		var enemy := _combatant(model, stats)
 		enemy.id = "%s_%d_%d" % [id, _state.room, i]
 		enemy.type = id
+		var name_rng := RandomNumberGenerator.new()
+		name_rng.seed = hash(enemy.id)
+		enemy.name = Actors.enemy_name(id.capitalize(), name_rng)
 		enemy.score = int(stats.Score)
 		enemy.shieldIntact = id == "GOBLIN"
 		enemy.markState = "ready"
