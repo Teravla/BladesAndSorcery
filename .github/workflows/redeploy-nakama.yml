@@ -1,0 +1,86 @@
+name: Redeploy Nakama
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: redeploy-nakama
+  cancel-in-progress: false
+
+jobs:
+  update-gitops:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check GitOps token
+        env:
+          GITOPS_TOKEN: ${{ secrets.NAKAMA_GITOPS_TOKEN }}
+        run: |
+          if [[ -z "$GITOPS_TOKEN" ]]; then
+            echo "::error::The NAKAMA_GITOPS_TOKEN secret is required."
+            exit 1
+          fi
+
+      - name: Checkout GitOps repository
+        uses: actions/checkout@v4
+        with:
+          repository: Techops-inc/K8s-Argo
+          ref: main
+          token: ${{ secrets.NAKAMA_GITOPS_TOKEN }}
+
+      - name: Update Nakama revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          export SOURCE_REVISION
+          SOURCE_REVISION="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ ! "$SOURCE_REVISION" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve the source repository's main revision."
+            exit 1
+          fi
+
+          file=projects/nakama/workload/nakama.yaml
+          python3 - "$file" <<'PY'
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          content = path.read_text()
+          updated, count = re.subn(
+              r'(?m)^(        bladesandsorcery\.techops\.tf/revision: )"[^"]*"$',
+              lambda match: match.group(1) + '"' + os.environ["SOURCE_REVISION"] + '"',
+              content,
+          )
+          if count != 1:
+              raise SystemExit(f"Expected one Nakama revision annotation, found {count}")
+          path.write_text(updated)
+          PY
+
+          if git diff --quiet -- "$file"; then
+            echo "Nakama already references $SOURCE_REVISION."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$file"
+          git commit -m "chore(nakama): redeploy for BladesAndSorcery $SOURCE_REVISION"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              git pull --rebase origin main
+            fi
+          done
+          echo "::error::Failed to push the Nakama revision after three attempts."
+          exit 1
