@@ -16,14 +16,27 @@ jobs:
   deploy:
     runs-on: github-runner-scale-set-blades-and-sorcery
 
-    container:
-      image: barichello/godot-ci:4.5.1
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Install Godot and export templates
+        shell: bash
+        run: |
+          godot_dir=$(mktemp -d "$RUNNER_TEMP/godot.XXXXXX")
+          release_url="https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable"
+          curl -fL "$release_url/Godot_v4.5.1-stable_linux.x86_64.zip" -o "$godot_dir/godot.zip"
+          unzip -q "$godot_dir/godot.zip" -d "$godot_dir"
+          mv "$godot_dir/Godot_v4.5.1-stable_linux.x86_64" "$godot_dir/godot"
+          chmod +x "$godot_dir/godot"
+          curl -fL "$release_url/Godot_v4.5.1-stable_export_templates.tpz" -o "$godot_dir/templates.zip"
+          unzip -q "$godot_dir/templates.zip" -d "$godot_dir"
+          mkdir -p "$godot_dir/data/godot/export_templates"
+          mv "$godot_dir/templates" "$godot_dir/data/godot/export_templates/4.5.1.stable"
+          echo "$godot_dir" >> "$GITHUB_PATH"
+          echo "XDG_DATA_HOME=$godot_dir/data" >> "$GITHUB_ENV"
 
       - name: Import assets
         run: godot --headless --editor --import
