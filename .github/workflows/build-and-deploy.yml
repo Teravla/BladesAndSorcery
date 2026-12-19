@@ -41,16 +41,12 @@ jobs:
       - name: Build Windows
         shell: bash
         env:
-          NAKAMA_ENV: ${{ secrets.NAKAMA_ENV }}
+          NAKAMA_SERVER_KEY: ${{ secrets.NAKAMA_ENV }}
         run: |
           umask 077
-          dotenv=$(mktemp "$RUNNER_TEMP/nakama-env.XXXXXX")
-          trap 'rm -f -- "$dotenv" network/nakama_client.txt' EXIT
-          printf '%s\n' "$NAKAMA_ENV" | sed 's/\r$//' > "$dotenv"
-          unset NAKAMA_ENV NAKAMA_SERVER_KEY
-          source "$dotenv"
+          trap 'rm -f -- network/nakama_client.txt' EXIT
           if [[ ! "${NAKAMA_SERVER_KEY:-}" =~ ^[a-zA-Z0-9._+/=-]+$ ]]; then
-            echo "Missing or invalid NAKAMA_SERVER_KEY in the NAKAMA_ENV GitHub secret." >&2
+            echo "Missing or invalid client key in the NAKAMA_ENV GitHub secret." >&2
             exit 1
           fi
           printf '%s' "$NAKAMA_SERVER_KEY" > network/nakama_client.txt

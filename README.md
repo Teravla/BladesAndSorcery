@@ -39,7 +39,7 @@ All participants must use the same game version. Legacy modes and their data are
 
 The generated executable contains the Nakama client key. Copy `.env.example` to `.env` and set `NAKAMA_SERVER_KEY`, or set that environment variable directly, then run `.\Build.ps1`. The script writes only this key to `network/nakama_client.txt`, which is ignored by Git and included in exports. The client key can be extracted from the distributed game. Keep signing keys and console and database credentials out of this file. The server name is defined in `network/nakama_api.gd`.
 
-For GitHub Actions, set the `NAKAMA_ENV` repository secret to the contents of the client `.env` file. The workflow sources this trusted file and embeds `NAKAMA_SERVER_KEY` in the executable; it does not distribute the full `.env`. The embedded client key is public to anyone who can inspect the executable.
+For GitHub Actions, set the `NAKAMA_ENV` repository secret to the client key alone, without `NAKAMA_SERVER_KEY=`. The workflow embeds this key in the executable; the key is public to anyone who can inspect the executable.
 
 ## Saves and settings
 
