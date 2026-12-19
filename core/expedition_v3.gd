@@ -62,7 +62,7 @@ func add_player(player: Dictionary) -> bool:
 	_state.players.append({
 		"userId": player.userId,
 		"username": str(player.get("username", player.userId)),
-		"hero": "", "hp": 0, "maxHp": 0, "stats": {}, "modifiers": {},
+		"equipment": {}, "hero": "", "hp": 0, "maxHp": 0, "stats": {}, "modifiers": {},
 		"damageType": "", "ability": "", "ready": false, "dead": false,
 		"deathRoom": 0, "turnTaken": false, "pendingStun": false,
 		"tempResistance": 0, "protectedTurn": false, "bodyguardTarget": "",
@@ -109,6 +109,9 @@ func restore(saved: Dictionary) -> bool:
 	if _dungeon.is_empty():
 		push_error("Donjon de l'expédition introuvable.")
 		return false
+	for player in saved.players:
+		if not player is Dictionary or not _valid_equipment(player.get("equipment", {})):
+			return false
 	_state = saved.duplicate(true)
 	_rng.state = saved.rngState
 	return true
@@ -131,12 +134,64 @@ func choose_hero(user_id: String, hero_id: String) -> bool:
 	player.stats = model.stats.duplicate(true)
 	player.modifiers = model.modifiers.duplicate(true)
 	player.damageType = model.damage_type
+	var slots: Dictionary = player.get("equipment", {})
+	# Les totaux XML incluent déjà les effets de l'arme de départ.
+	if slots.has("Weapon"):
+		for initial in Loader.children(model.model, "StartingEquipment"):
+			for entry in Loader.children(initial, "Item"):
+				var starter: Dictionary = _catalog.items.get(entry.attributes.ref, {})
+				if starter.get("attributes", {}).get("type") == "Weapon":
+					_apply_item(player, starter, -1)
+		_apply_item(player, _catalog.items[slots.Weapon])
+	if slots.has("Armor"):
+		_apply_item(player, _catalog.items[slots.Armor])
 	player.ability = model.ability.attributes.id
 	player.maxHp = int(player.stats.MaxHP)
 	player.hp = player.maxHp
 	player.ready = false
 	_log("%s choisit %s." % [player.username, hero_id])
 	return true
+
+
+func set_equipment(user_id: String, slots: Variant) -> bool:
+	var player := _player(user_id)
+	if _state.get("phase") != "selection" or player.is_empty() or player.ready or not _valid_equipment(slots):
+		return false
+	player.equipment = slots.duplicate()
+	return choose_hero(user_id, player.hero)
+
+
+func _valid_equipment(slots: Variant) -> bool:
+	if not slots is Dictionary or slots.size() > 2:
+		return false
+	for slot in slots:
+		var id: Variant = slots[slot]
+		if slot not in ["Weapon", "Armor"] or not id is String or not _catalog.items.has(id) \
+				or _catalog.items[id].attributes.type != slot:
+			return false
+	return true
+
+
+func _apply_item(player: Dictionary, item: Dictionary, direction := 1) -> void:
+	if item.attributes.type == "Weapon":
+		player.damageType = item.attributes.damageType
+	for effects in Loader.children(item, "Effects"):
+		for effect in effects.children:
+			var key: String = effect.tag
+			var amount: float = effect.value
+			match key:
+				"Speed":
+					player.stats.Speed *= pow(1.0 + amount, direction)
+				"LifeDrain":
+					player.stats.LifeDrain = player.stats.get(key, 0.0) + direction * amount
+				"Accuracy", "CritChance", "Dodge", "Stun":
+					player.stats[key] += direction * roundi(amount * 100)
+				"DamageMin", "DamageMax", "Soak", "MaxHP":
+					player.stats[key] += direction * int(amount)
+	for modifiers in Loader.children(item, "Modifiers"):
+		for modifier in modifiers.children:
+			var kind: String = modifier.attributes.damageType
+			player.modifiers[kind] = maxf(0.01, player.modifiers.get(kind, 1.0) + direction * modifier.attributes.value)
 
 
 func set_ready(user_id: String, ready: bool) -> bool:
@@ -174,6 +229,8 @@ func apply_action(user_id: String, command: Dictionary) -> bool:
 	if player.is_empty():
 		return false
 	match command.type:
+		"equipment":
+			return set_equipment(user_id, command.get("slots"))
 		"select":
 			return choose_hero(user_id, str(command.get("hero", "")))
 		"ready":
@@ -363,10 +420,10 @@ func _build_round() -> void:
 	_state.turnIndex = 0
 
 
-func _initiative(entity: Dictionary) -> int:
-	var speed := int(entity.stats.Speed)
+func _initiative(entity: Dictionary) -> float:
+	var speed := float(entity.stats.Speed)
 	if int(entity.slowRolls) > 0:
-		speed = maxi(0, speed - int(entity.slowAmount))
+		speed = maxf(0, speed - int(entity.slowAmount))
 		entity.slowRolls -= 1
 	var first := _rng.randi_range(1, 6)
 	var second := first
@@ -478,6 +535,8 @@ func _attack(attacker: Dictionary, target: Dictionary, forced_type := "",
 		return {}
 	var removed := mini(int(result.damage), int(target.hp))
 	target.hp = maxi(0, int(target.hp) - int(result.damage))
+	if stats.has("LifeDrain"):
+		attacker.hp = mini(int(attacker.maxHp), int(attacker.hp) + roundi(removed * stats.LifeDrain))
 	if target.get("ability", "") == "scrap_shield" and target.get("shieldIntact", false):
 		target.shieldIntact = false
 	_log("%s inflige %d à %s%s." % [

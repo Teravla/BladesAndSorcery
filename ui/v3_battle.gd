@@ -1,6 +1,7 @@
 extends Control
 
 const Dungeons = preload("res://core/dungeons.gd")
+const Merchants = preload("res://core/merchant_catalog.gd")
 const DungeonProgress = preload("res://core/dungeon_progress.gd")
 const Loader = preload("res://models/v3_loader.gd")
 const Fighter = preload("res://ui/fighter.gd")
@@ -27,6 +28,7 @@ var u
 var client
 var state: Dictionary = {}
 var dungeons: Dictionary = {}
+var crafted := {}
 var progress := DungeonProgress.new()
 var progress_error := ""
 var unlocked_heroes: Array[String] = []
@@ -58,6 +60,7 @@ func setup(root) -> void:
 	status.name = "Status"
 	dungeon_choice = OptionButton.new()
 	dungeons = Dungeons.load_catalog()
+	crafted = Merchants.crafted_counts(Loader.load_catalog(), app.store.merchant_inventory())
 	var heroes_root := Loader.read_document(Loader.HERO_PATH)
 	for hero in Loader.children(heroes_root, "Hero"):
 		if hero.attributes.get("unlockedByDefault") == true:
@@ -188,7 +191,7 @@ func _search_selected() -> void:
 		return
 	var dungeon: String = dungeon_choice.get_item_metadata(dungeon_choice.selected)
 	var model := Dungeons.by_transport(dungeons, dungeon)
-	if model.is_empty() or not Dungeons.is_unlocked(model, progress.summary()):
+	if model.is_empty() or not Dungeons.is_unlocked(model, _progress_summary()):
 		$Status.text = "Ce donjon est verrouillé."
 		return
 	if not client.nakama.is_socket_ready():
@@ -214,10 +217,17 @@ func _disable_actions() -> void:
 			button.disabled = true
 
 
+func _progress_summary() -> Dictionary:
+	var summary := progress.summary()
+	summary.crafted = crafted
+	return summary
+
+
 func _refresh_dungeons() -> void:
+	var summary := _progress_summary()
 	dungeon_choice.clear()
 	for dungeon in dungeons.values():
-		var unlocked: bool = progress_error.is_empty() and Dungeons.is_unlocked(dungeon, progress.summary())
+		var unlocked: bool = progress_error.is_empty() and Dungeons.is_unlocked(dungeon, summary)
 		var index := dungeon_choice.item_count
 		dungeon_choice.add_item("%s · %s%s" % [dungeon.id, dungeon.name, "" if unlocked else " (verrouillé)"])
 		dungeon_choice.set_item_metadata(index, dungeon.transport)
@@ -436,6 +446,9 @@ func _selection(status: Label) -> void:
 		u.label(dynamic, hero_name, Rect2(70, y + 34, 330, 32), 16, u.MUTED)
 		u.button(dynamic, "Voter chef", Rect2(390, y + 33, 155, 32),
 			func(id = str(player.userId)): client.vote_leader(id), "ghost")
+		var gear: Dictionary = player.get("equipment", {})
+		if not gear.is_empty():
+			u.label(dynamic, " · ".join(gear.values()), Rect2(70, y + 66, 475, 26), 15, u.GOLD)
 		y += 100
 
 	u.label(dynamic, "Choisissez votre héros", Rect2(620, 145, 500, 45), 22, u.GOLD)

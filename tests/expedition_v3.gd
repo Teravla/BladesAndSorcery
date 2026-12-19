@@ -6,6 +6,33 @@ const Rewards = preload("res://core/expedition_rewards.gd")
 
 func _initialize() -> void:
 	quit(1)
+	var equipped := Expedition.new()
+	assert(equipped.start([{"userId": "a"}], "dungeon_01", 123))
+	var base: Dictionary = equipped.snapshot().players[0]
+	assert(not equipped.set_equipment("a", {"Armor": "MilitiaSword"}))
+	assert(not equipped.set_equipment("a", {"Weapon": "Unknown"}))
+	assert(equipped.set_equipment("a", {"Armor": "BronzeArmor", "Weapon": "ApprenticeStaff"}))
+	assert(equipped.choose_hero("a", "ADVENTURER"))
+	var hero: Dictionary = equipped.snapshot().players[0]
+	assert(hero.stats.CritChance == base.stats.CritChance + 3)
+	assert(hero.stats.Soak == base.stats.Soak + 3)
+	assert(is_equal_approx(hero.modifiers.Blunt, base.modifiers.Blunt - 0.25))
+	assert(hero.damageType == "Magical")
+	assert(equipped.set_equipment("a", {}))
+	assert(equipped.snapshot().players[0].stats == base.stats)
+	assert(equipped.choose_hero("a", "MAGE"))
+	var mage: Dictionary = equipped.snapshot().players[0]
+	assert(equipped.set_equipment("a", {"Weapon": "ApprenticeStaff"}))
+	assert(equipped.snapshot().players[0].stats == mage.stats)
+	assert(equipped.choose_hero("a", "ADVENTURER"))
+	assert(equipped.set_equipment("a", {"Weapon": "SoulReaverScythe"}))
+	var attacker: Dictionary = equipped.snapshot().players[0]
+	attacker.hp = 50
+	attacker.stats.Accuracy = 150
+	var hit := equipped._attack(attacker, base, "Standard", 21, 21, false)
+	assert(hit.damage == 20 and attacker.hp == 54)
+	equipped.finish_selection()
+	assert(not equipped.set_equipment("a", {"Armor": "BronzeArmor"}))
 	var reward_state := {"phase": "ended", "endReason": "team_wipe", "room": 3,
 		"players": [{"userId": "a", "dead": false}, {"userId": "b", "dead": true, "deathRoom": 2},
 			{"userId": "c", "dead": false}, {"userId": "d", "dead": false}],

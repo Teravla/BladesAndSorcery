@@ -18,7 +18,11 @@ Une connexion est nécessaire pour rejoindre une aventure, même seul ; les pré
 
 Cliquez sur **Connexion** en haut à gauche ou sur **Enter in the univers**. Créez un compte avec votre adresse e-mail, un mot de passe d’au moins huit caractères et un pseudo, ou connectez-vous à votre compte existant. Le lobby présente le forgeron, le marché noir, le marchand et l'auberge. La session Nakama reste active jusqu’à **Déconnexion** ou à la fermeture du jeu ; le jeu ne conserve ni mot de passe ni jeton sur disque.
 
-Les trois boutiques affichent les objets et les coûts du catalogue. Seules les ressources peuvent être achetées pour le moment : elles sont conservées sur le profil Nakama et ne sont pas encore utilisables, car la fabrication n'est pas implémentée. L'achat d'équipement reste désactivé tant que son utilisation en combat n'est pas disponible. Le catalogue ne fournit pas de consommables ni de règles de prix ou d'effets pour les améliorations. Si un achat n'est pas confirmé, réessayez le même objet ; après une déconnexion, vérifiez la quantité possédée avant de réessayer.
+Les trois boutiques vendent des ressources. Chez le **forgeron**, sélectionnez une arme ou une armure pour voir votre stock et le coût en or. **Fabriquer** consomme les matériaux et l’or indiqués. **Acheter** suffit pour les objets sans matériaux. Chaque équipement est acquis une seule fois. Si la confirmation échoue, réessayez le même objet. Les achats et les matériaux sont conservés dans le profil Nakama.
+
+Dans **Mon équipement**, choisissez **Équiper** ou **Retirer**. Vous pouvez porter une arme principale et une armure par profil. Le héros sélectionné les utilise pendant la prochaine expédition. Retirer un objet le conserve dans l’inventaire et rétablit les statistiques de départ de cet emplacement. Les recettes avec matériaux comptent pour les conditions de fabrication des donjons. Les vêtements, artefacts et améliorations restent indisponibles.
+
+Le client vérifie la possession et transmet au groupe les identifiants des objets équipés. L’hôte vérifie les emplacements et calcule les effets à partir du catalogue local. Il ne peut pas vérifier l’inventaire privé des autres joueurs. Utilisez la même version du jeu pour tous les membres du groupe.
 
 ## Expédition en coopération
 
@@ -31,7 +35,7 @@ Les trois boutiques affichent les objets et les coûts du catalogue. Seules les 
 
 Les conditions sont définies dans `models/dungeons.xml` et contrôlées individuellement avant la recherche. Ce contrôle est local et ne peut pas empêcher un client modifié de rejoindre une file verrouillée. Les noms et descriptions en anglais sont dans `language/en/dungeons/` ; les textes communs aux conditions sont dans `language/en/dungeon_conditions.xml`. Dans les libellés, `{minimum}` et `{target}` reprennent les valeurs de la condition. Les éliminations personnelles et les victoires sont enregistrées localement pour chaque compte ; D02 exige une victoire en D01 et 20 Slimes éliminés. Les expéditions terminées ou extraites avec les quatre héros vivants sont aussi comptabilisées. Cette progression reste sur l'appareil : elle n'est pas synchronisée par Nakama et ne peut pas être récupérée sur un autre appareil.
 
-Le nombre de salles et les ennemis proviennent du catalogue. Les boss et les mécaniques spécifiques ne sont pas encore implémentés : actuellement, la victoire est accordée après la dernière salle normale. Les autres fonctionnalités des hubs, l'équipement, la fabrication et la distribution aux joueurs absents restent à développer ; leurs conditions de déblocage restent donc non satisfaites. La reprise d'une expédition après une coupure n'est pas garantie.
+Le nombre de salles et les ennemis proviennent du catalogue. Les boss et les mécaniques spécifiques ne sont pas encore implémentés : actuellement, la victoire est accordée après la dernière salle normale. Les autres fonctionnalités des hubs, les niveaux d’équipement et la distribution aux joueurs absents restent à développer ; leurs conditions de déblocage restent donc non satisfaites. La reprise d'une expédition après une coupure n'est pas garantie.
 
 Tous les participants doivent utiliser la même version du jeu. Les anciens modes et leurs données sont conservés pour compatibilité, mais ne sont plus accessibles depuis le menu principal.
 

@@ -94,6 +94,8 @@ func _solo_and_four_players() -> void:
 	var clients := []
 	for index in range(5):
 		clients.append(_client(server, index))
+	clients[0].nakama.profile = {"equipment": {"Armor": "BronzeArmor"}, "merchant_inventory": {"BronzeArmor": 1}}
+	clients[1].nakama.profile = {"equipment": {"Weapon": "MilitiaSword"}, "merchant_inventory": {"MilitiaSword": 1}}
 	var host = clients[0].relay
 	host.search("dungeon_01")
 	assert(clients[0].nakama.writes[-1].match_create.name == "bas-lobby2-dungeon_01-0")
@@ -115,6 +117,11 @@ func _solo_and_four_players() -> void:
 			assert(clients[peer].relay._last_state.players.size() == index + 1)
 			assert(clients[peer].relay._last_state.players[index].hero == "ADVENTURER")
 		assert(clients[index].relay._last_state.rngState == host._last_state.rngState)
+	for peer in range(4):
+		var group: Array = clients[peer].relay._last_state.players
+		assert(group[0].stats.Soak == group[2].stats.Soak + 3)
+		assert(group[1].stats.DamageMin == group[2].stats.DamageMin + 4)
+		assert(group[1].damageType == "Cut")
 	clients[4].relay.search("dungeon_01")
 	server.flush()
 	assert(clients[4].relay.match_id == "bas-lobby2-dungeon_01-1")
