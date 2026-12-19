@@ -56,6 +56,7 @@ jobs:
           godot --headless \
             --export-release "Windows Desktop" \
             build/windows/BladesAndSorcery.exe
+          cp .itch.toml build/windows/.itch.toml
 
       - name: Select channel
         run: |

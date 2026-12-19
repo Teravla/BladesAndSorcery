@@ -46,7 +46,7 @@ func _ready() -> void:
 	lost.connect(_recover)
 
 
-func login(email: String, password: String, nickname: String, register: bool, starters: Dictionary = Store.DEFAULT_STARTERS) -> void:
+func login(email: String, password: String, nickname: String, register: bool, starters: Dictionary = Store.DEFAULT_STARTERS, link_itch_account := false) -> void:
 	if _connecting or socket != null:
 		return
 	if register and not Store.valid_starters(starters):
@@ -55,10 +55,25 @@ func login(email: String, password: String, nickname: String, register: bool, st
 	_reset()
 	_connecting = true
 	var reason := await authenticate(email, password, nickname, register)
+	if reason.is_empty() and link_itch_account:
+		reason = await link_itch(OS.get_environment("ITCHIO_API_KEY"))
 	if reason.is_empty() and register and _version == "*":
 		profile.starters = starters.duplicate()
 		if not await save_profile():
 			reason = "Compte créé mais choix non enregistrés. Réessayez la création avec les mêmes identifiants."
+	await _finish_login(reason)
+
+
+func login_itch(token: String) -> void:
+	if _connecting or socket != null:
+		return
+	_reset()
+	_connecting = true
+	var reason := await authenticate_itch(token)
+	await _finish_login(reason)
+
+
+func _finish_login(reason: String) -> void:
 	if reason.is_empty() and not await open_socket():
 		reason = "Connexion temps réel à Nakama impossible."
 	if not reason.is_empty():

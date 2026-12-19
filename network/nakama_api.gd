@@ -29,9 +29,34 @@ var _last_packet := 0
 var _last_ping := 0
 
 
+func local_mode() -> bool:
+	return OS.get_environment("BAS7_NAKAMA_LOCAL") == "1"
+
+
+func server_host() -> String:
+	if not local_mode():
+		return HOST
+	var port := OS.get_environment("BAS7_NAKAMA_PORT")
+	if port.is_empty():
+		port = "7350"
+	if not port.is_valid_int() or int(port) < 1 or int(port) > 65535:
+		push_error("Port Nakama local invalide : BAS7_NAKAMA_PORT doit être compris entre 1 et 65535.")
+		return ""
+	return "127.0.0.1:" + str(int(port))
+
+
+func server_url(websocket := false) -> String:
+	var host := server_host()
+	if host.is_empty():
+		return ""
+	if local_mode():
+		return ("ws://" if websocket else "http://") + host
+	return ("wss://" if websocket else "https://") + host
+
+
 func _basic() -> String:
-	var key := OS.get_environment("NAKAMA_SERVER_KEY").strip_edges()
-	if key.is_empty() and FileAccess.file_exists(KEY_FILE):
+	var key := "defaultkey" if local_mode() else OS.get_environment("NAKAMA_SERVER_KEY").strip_edges()
+	if not local_mode() and key.is_empty() and FileAccess.file_exists(KEY_FILE):
 		key = FileAccess.get_file_as_string(KEY_FILE).strip_edges()
 	if key.is_empty():
 		return ""
@@ -39,6 +64,9 @@ func _basic() -> String:
 
 
 func _http(method: int, path: String, body: Dictionary = {}, basic := false) -> Dictionary:
+	var base := server_url()
+	if base.is_empty():
+		return {"status": 0}
 	var request := HTTPRequest.new()
 	request.timeout = 12.0
 	request.max_redirects = 0
@@ -47,7 +75,7 @@ func _http(method: int, path: String, body: Dictionary = {}, basic := false) -> 
 	var headers := PackedStringArray(["Content-Type: application/json",
 		"Authorization: " + (_basic() if basic else "Bearer " + _token)])
 	var data := "" if body.is_empty() else JSON.stringify(body)
-	if request.request("https://" + HOST + "/v2/" + path, headers, method, data) != OK:
+	if request.request(base + "/v2/" + path, headers, method, data) != OK:
 		request.queue_free()
 		return {"status": 0}
 	var response: Array = await request.request_completed
@@ -73,6 +101,34 @@ func authenticate(email: String, password: String, nickname: String, register: b
 		return "Nakama est inaccessible. Vérifiez la connexion Internet."
 	if session.status != 200:
 		return "Adresse, pseudo ou mot de passe refusé." if register else "Adresse e-mail ou mot de passe incorrect."
+	return await _load_session(session)
+
+
+func authenticate_itch(token: String) -> String:
+	if _basic().is_empty():
+		return "Clé client Nakama manquante. Configurez NAKAMA_SERVER_KEY ou .env, puis lancez Build.ps1."
+	var session := await _http(HTTPClient.METHOD_POST, "account/authenticate?create=true",
+		{"provider": "itchio", "payload": {"access_token": token}}, true)
+	if session.status == 0:
+		return "Nakama est inaccessible. Vérifiez la connexion Internet."
+	if session.status != 200:
+		return "Connexion itch.io refusée ou indisponible. Vérifiez le serveur et réessayez."
+	return await _load_session(session)
+
+
+func link_itch(token: String) -> String:
+	if not await _valid_session():
+		return "La session Nakama a expiré. Reconnectez-vous."
+	var result := await _http(HTTPClient.METHOD_POST, "account/link",
+		{"provider": "itchio", "payload": {"access_token": token}})
+	if result.status == 0:
+		return "Nakama est inaccessible. Vérifiez la connexion Internet."
+	if result.status != 200:
+		return "Association itch.io impossible. Cette identité est peut-être déjà associée à un autre compte."
+	return ""
+
+
+func _load_session(session: Dictionary) -> String:
 	_set_session(session)
 	var account := await _http(HTTPClient.METHOD_GET, "account")
 	if account.status != 200:
@@ -236,11 +292,14 @@ func save_profile(changes: Dictionary = {}, abandoned_code := "", marker := {"cl
 func open_socket() -> bool:
 	if not await _valid_session():
 		return false
+	var base := server_url(true)
+	if base.is_empty():
+		return false
 	var peer := WebSocketPeer.new()
 	peer.inbound_buffer_size = 131072
 	peer.outbound_buffer_size = 65536
 	peer.heartbeat_interval = 10
-	if peer.connect_to_url("wss://" + HOST + "/ws?lang=fr&status=false&format=json&token=" + _token.uri_encode()) != OK:
+	if peer.connect_to_url(base + "/ws?lang=fr&status=false&format=json&token=" + _token.uri_encode()) != OK:
 		return false
 	var deadline := Time.get_ticks_msec() + 12000
 	while peer.get_ready_state() == WebSocketPeer.STATE_CONNECTING and Time.get_ticks_msec() < deadline:

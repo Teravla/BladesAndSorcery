@@ -127,7 +127,7 @@ function Invoke-ProjectGodot {
 Invoke-ProjectGodot -Arguments @('--import')
 foreach ($suite in @('items', 'combat', 'store', 'inventory', 'game', 'multiplayer_only', 'coop', 'accounts', 'server_rules',
         'v3_models', 'v3_combat', 'expedition_v3', 'v3_ui', 'nakama_v3_relay', 'nakama_client_key',
-        'character_uids', 'dungeons', 'nakama_storage_format')) {
+        'character_uids', 'dungeons', 'nakama_storage_format', 'itch_auth')) {
     Write-Output "Test $suite"
     Invoke-ProjectGodot -Arguments @('--script', "res://tests/$suite.gd")
 }

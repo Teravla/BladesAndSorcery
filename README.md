@@ -16,7 +16,9 @@ Expeditions bring together one to four players connected to Nakama. The Adventur
 
 A connection is required to join an adventure, even alone; graphics and audio preferences remain on the device.
 
-Click **Connexion** (Log in) at the top left or **Enter in the univers**. Create an account with your email address, a password of at least eight characters and a username, or log in to your existing account. The lobby contains the blacksmith, black market, merchant and tavern. The Nakama session remains active until you select **Déconnexion** (Log out) or close the game; the game stores neither passwords nor tokens on disk.
+When launched from the itch.io app, the game signs in automatically and opens the lobby if the server's itch.io provider is deployed. Otherwise, click **Connexion** (Log in) at the top left or **Enter in the univers**. Create an account with your email address, a password of at least eight characters and a username, or log in to your existing account. The lobby contains the blacksmith, black market, merchant and tavern. The Nakama session remains active until you select **Déconnexion** (Log out) or close the game; the game stores neither passwords nor tokens on disk.
+
+To keep an existing email account, choose **Associer un compte existant** in the itch.io app's launch actions **before** launching with **Play**, and sign in with that email account. Subsequent **Play** launches use the linked account automatically. **Play** creates a separate account immediately if the itch.io identity is not yet linked. Nakama does not merge accounts: if an identity is already linked to another account, the link is refused and neither account's progress is merged. Contact the server administrator before making any account migration. Editor and direct executable launches keep the normal email login.
 
 All three shops sell resources. At the **Forgeron** (Blacksmith), select a weapon or piece of armor to see its gold cost and how many of the required materials you have. Select **Fabriquer** (Craft) to spend the listed gold and materials, or **Acheter** (Buy) for items that cost only gold. You can own one copy of each piece of equipment. If a purchase is not confirmed, retry the same item. If you disconnected, check your inventory first.
 
@@ -44,6 +46,52 @@ All participants must use the same game version. Legacy modes and their data are
 The generated executable contains the Nakama client key. Copy `.env.example` to `.env` and set `NAKAMA_SERVER_KEY`, or set that environment variable directly, then run `.\Build.ps1`. The script writes only this key to `network/nakama_client.txt`, which is ignored by Git and included in exports. The client key can be extracted from the distributed game. Keep signing keys and console and database credentials out of this file. The server name is defined in `network/nakama_api.gd`.
 
 For GitHub Actions, set the `NAKAMA_ENV` repository secret to the client key alone, without `NAKAMA_SERVER_KEY=`. The workflow embeds this key in the executable; the key is public to anyone who can inspect the executable.
+
+### Local Nakama development
+
+Each developer can run an isolated Nakama 3.41.0 and PostgreSQL instance using Docker Desktop and Docker Compose. From the project root:
+
+```powershell
+docker compose up --build -d --wait
+```
+
+The image compiles and tests the itch.io provider. Nakama and its console are available only on this computer at `127.0.0.1:7350` and `127.0.0.1:7351`; PostgreSQL is not exposed on the host. The console's development-only credentials are `admin` / `password`. These defaults and the unencrypted local connection must never be exposed to a network or used in production.
+
+To run the game against this instance, start the Godot editor from a PowerShell terminal with the opt-in variable set:
+
+```powershell
+$env:BAS7_NAKAMA_LOCAL = '1'
+.\Ouvrir` Godot.cmd
+```
+
+Press F5 in the editor and create a local email account; local accounts and data are separate from production. The login screen identifies the unencrypted local connection. The variable is inherited by programs launched from that terminal, including exports: remove it with `Remove-Item Env:\BAS7_NAKAMA_LOCAL` and restart the editor to use the normal HTTPS production server again. Local mode always uses Nakama's `defaultkey`, not the configured production client key. Never use real passwords or production data in the local instance.
+
+If ports are occupied, set `$env:BAS7_NAKAMA_PORT` and `$env:BAS7_NAKAMA_CONSOLE_PORT` before starting Compose; keep `BAS7_NAKAMA_PORT` set when starting Godot. Rebuild with the same `up --build` command after changing the Go module; a running Go plugin does not reload automatically. To stop the services without deleting the database:
+
+```powershell
+docker compose down
+```
+
+The named Docker volume persists across restarts. It contains only the accounts created in this local instance. To run the optional integration test against it, set `BAS7_NAKAMA_LOCAL=1` as above and run `godot --headless --path . --script res://tests/nakama_local.gd`. The test creates and deletes a test account. The regular test suite does not require this server.
+
+### Deploying itch.io authentication on Nakama
+
+The itch.io integration requires the Go provider in `server/itchio/` on the **Nakama server**; deploying the game alone does not install it. The included module targets Nakama **3.41.0** and `nakama-common` **1.48.0**. Check the actual server version and hosting capabilities first. Older versions do not support this provider API; for a different version at or above 3.41, use the matching [Nakama Common version](https://heroiclabs.com/docs/nakama/server-framework/go-runtime/) and rebuild with the exact matching Nakama plugin-builder image. Upgrading Nakama can require database migrations: back up the database and test the upgrade and rollback separately before production.
+
+1. Copy only `server/itchio/` to a trusted build machine. Do not copy game `.env` files, API keys, or database credentials into the module or container image.
+2. On Linux with Docker, in that directory, build and test using the image matching the server. For Nakama 3.41.0:
+
+   ```sh
+   docker run --rm -v "$(pwd):/work" -w /work \
+     --entrypoint sh registry.heroiclabs.com/heroiclabs/nakama-pluginbuilder:3.41.0 \
+     -c 'go mod download && go test ./... && go build --trimpath --buildmode=plugin -o itchio.so .'
+   ```
+
+3. Install `itchio.so` into the server's configured Nakama runtime module directory (normally `/nakama/data/modules`), preserving existing modules and configuration. Ensure every Nakama node loads the same module. Restart or roll out according to the hosting setup and check startup logs for successful loading. Go plugins must match the Nakama build and dependencies; see [Nakama Go runtime](https://heroiclabs.com/docs/nakama/server-framework/go-runtime/).
+4. Ensure the server can reach `https://api.itch.io/profile` over HTTPS and the game reaches Nakama over HTTPS/WSS. Do not log request bodies, authorization headers, or tokens in Nakama, proxies, or diagnostics. The provider verifies the token with itch.io and uses its stable user ID; it does not verify game ownership.
+5. Test on a staging server with a real itch.io launcher: new account, repeat launch, invalid/expired token, email login, and association of an existing email account before its first **Play** launch. Test an identity already associated with another account to confirm it is refused. No real credentials are needed in the module.
+
+The GitHub workflow copies `.itch.toml` to the root of the itch.io build next to `BladesAndSorcery.exe`; the standalone executable and editor still support email login. The manifest requests `profile:me` and provides the separate account-linking action. Until the provider is deployed, automatic itch.io login fails and the player can use email login instead. Steam authentication and account migration are not implemented. Dungeon progress described below remains local even when the Nakama account is linked.
 
 ## Saves and settings
 
@@ -128,6 +176,7 @@ godot --headless --path . --script res://tests/dungeons.gd
 godot --headless --path . --script res://tests/expedition_v3.gd
 godot --headless --path . --script res://tests/nakama_v3_relay.gd
 godot --headless --path . --script res://tests/nakama_storage_format.gd
+godot --headless --path . --script res://tests/itch_auth.gd
 godot --headless --path . --script res://tests/coop.gd
 godot --headless --path . --script res://tests/accounts.gd
 godot --headless --path . --script res://tests/server_rules.gd

@@ -13,9 +13,9 @@ class FakeClient extends Node:
 	var logins := []
 	var messages := []
 
-	func login(email: String, password: String, nickname: String, register: bool, starters: Dictionary) -> void:
+	func login(email: String, password: String, nickname: String, register: bool, starters: Dictionary, link_itch := false) -> void:
 		logins.append({"email": email, "password": password, "nickname": nickname,
-			"register": register, "starters": starters})
+			"register": register, "starters": starters, "link_itch": link_itch})
 
 	func send(message: Dictionary) -> void:
 		messages.append(message.duplicate(true))
@@ -101,6 +101,11 @@ func _run() -> void:
 	online._authenticate(false)
 	assert(client.logins.size() == 2 and not client.logins[1].register)
 	assert(client.logins[1].starters.is_empty())
+	app.itch_link_pending = true
+	online.password.text = "fixture-password"
+	online._authenticate(false)
+	assert(client.logins.size() == 3 and client.logins[2].link_itch)
+	app.itch_link_pending = false
 
 	online.local = true
 	online._local_login()

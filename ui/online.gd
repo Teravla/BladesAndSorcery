@@ -106,7 +106,10 @@ func _login() -> void:
 		_local_login()
 		return
 	_base("Multijoueur · Nakama")
-	u.label(panel, Nakama.HOST + "   ·   Connexion chiffrée", Rect2(85, 78, 1010, 40), 17, u.SEA, u.CENTER)
+	var server_label: String = client.server_host() + ("   ·   Local, connexion non chiffrée" if client.local_mode() else "   ·   Connexion chiffrée")
+	u.label(panel, server_label, Rect2(85, 78, 1010, 40), 17, u.SEA, u.CENTER)
+	if app.itch_link_pending:
+		u.label(panel, "Connectez-vous pour associer votre compte itch.io.", Rect2(245, 695, 690, 42), 17, u.GOLD, u.CENTER)
 	var login_tab: Button = u.button(panel, "Connexion", Rect2(245, 139, 340, 54), Callable())
 	var signup_tab: Button = u.button(panel, "Créer un compte", Rect2(595, 139, 340, 54), Callable())
 	u.label(panel, "Adresse e-mail", Rect2(245, 213, 690, 36))
@@ -171,7 +174,11 @@ func _authenticate(register: bool) -> void:
 		return
 	status.add_theme_color_override("font_color", u.SEA)
 	status.text = "Création du compte…" if register else "Connexion en cours…"
-	client.login(last_email, password.text, nick, register, Store.DEFAULT_STARTERS.duplicate(true) if register else {})
+	var starters: Dictionary = Store.DEFAULT_STARTERS.duplicate(true) if register else {}
+	if app.itch_link_pending:
+		client.login(last_email, password.text, nick, register, starters, true)
+	else:
+		client.login(last_email, password.text, nick, register, starters)
 	password.clear()
 
 
@@ -248,6 +255,7 @@ func _received(message: Dictionary) -> void:
 			u.button(panel, "Annuler la recherche", Rect2(350, 420, 480, 60), _leave)
 		"welcome":
 			if not local:
+				app.itch_link_pending = false
 				app.navigate("lobby", "start_menu")
 				return
 			if profile_only:
