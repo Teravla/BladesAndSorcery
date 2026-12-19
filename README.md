@@ -18,7 +18,11 @@ A connection is required to join an adventure, even alone; graphics and audio pr
 
 Click **Connexion** (Log in) at the top left or **Enter in the univers**. Create an account with your email address, a password of at least eight characters and a username, or log in to your existing account. The lobby contains the blacksmith, black market, merchant and tavern. The Nakama session remains active until you select **Déconnexion** (Log out) or close the game; the game stores neither passwords nor tokens on disk.
 
-The three shops display catalog items and costs. Only resources can currently be purchased: they are stored in the Nakama profile but cannot yet be used because crafting is not implemented. Equipment purchases remain disabled until equipment can be used in combat. The catalog contains no consumables or rules for upgrade prices or effects. If a purchase is not confirmed, retry the same item; after disconnecting, check the quantity owned before retrying.
+All three shops sell resources. At the **Forgeron** (Blacksmith), select a weapon or piece of armor to see its gold cost and how many of the required materials you have. Select **Fabriquer** (Craft) to spend the listed gold and materials, or **Acheter** (Buy) for items that cost only gold. You can own one copy of each piece of equipment. If a purchase is not confirmed, retry the same item. If you disconnected, check your inventory first.
+
+Open **Mon équipement** (My equipment) at the blacksmith and select **Équiper** (Equip) or **Retirer** (Unequip). Each profile can equip one primary weapon and one piece of armor. Your chosen hero uses them in the next expedition. Unequipping an item keeps it in your inventory and restores the hero's starting stats for that slot. Only recipes that require materials count toward dungeon crafting requirements. Apparel, artifacts, consumables and upgrades are still unavailable.
+
+Your Nakama profile stores your inventory and equipment choices. Each client checks ownership and sends the IDs of equipped items to the group. The host checks that each item fits its slot and calculates its effects using the local catalog. The host cannot verify another player's private inventory. Everyone in the group should use the same game version.
 
 ## Cooperative expeditions
 
@@ -31,7 +35,7 @@ At the end of an expedition, treasures are converted to gold and shared equally 
 
 Requirements are defined in `models/dungeons.xml` and checked individually before searching. This check is local and cannot prevent a modified client from joining a locked queue. English names and descriptions are in `language/en/dungeons/`; common requirement text is in `language/en/dungeon_conditions.xml`. In labels, `{minimum}` and `{target}` use the requirement's values. Personal kills and victories are recorded locally for each account; D02 requires a victory in D01 and 20 Slimes killed. Expeditions completed or extracted with all four heroes alive are also counted. This progress remains on the device: it is not synchronized by Nakama and cannot be recovered on another device.
 
-The number of rooms and enemies come from the catalog. Bosses and dungeon-specific mechanics are not yet implemented: victory is currently awarded after the last normal room. Other hub features, equipment, crafting and distribution to absent players remain to be developed, so their unlock requirements remain unmet. Resuming an expedition after a disconnection is not guaranteed.
+The number of rooms and enemies come from the catalog. Bosses and dungeon-specific mechanics are not yet implemented: victory is currently awarded after the last normal room. Other hub features, equipment upgrades and reward distribution to absent players remain to be developed, so their unlock requirements remain unmet. Resuming an expedition after a disconnection is not guaranteed.
 
 All participants must use the same game version. Legacy modes and their data are retained for compatibility but are no longer accessible from the main menu.
 
@@ -43,7 +47,7 @@ For GitHub Actions, set the `NAKAMA_ENV` repository secret to the client key alo
 
 ## Saves and settings
 
-Legacy saves remain on disk or in the account. The balance and previously credited rewards are stored in the Nakama profile; expeditions themselves are not persisted. Unlock counters, including gold earned from treasures, are stored locally.
+Legacy saves remain on disk or in the account. The balance and previously credited rewards are stored in the Nakama profile; expeditions themselves are not persisted. Dungeon crafting requirements use your Nakama inventory. Other progress counters, including gold earned from treasures, are stored locally.
 
 Godot uses `user://`, usually `%APPDATA%\Godot\app_userdata\Blades and Sorcery VII\` on Windows. In the editor, select **Project → Open User Data Folder** to locate it.
 

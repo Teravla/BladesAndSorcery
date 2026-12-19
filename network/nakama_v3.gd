@@ -1,5 +1,7 @@
 extends Node
 
+const Merchants = preload("res://core/merchant_catalog.gd")
+
 signal state_received(state)
 signal match_error(message)
 signal matched
@@ -262,6 +264,9 @@ func _become_host() -> void:
 		leave_match()
 		match_error.emit("Impossible de créer l'expédition.")
 		return
+	var gear := Merchants.equipped(nakama.profile)
+	if not gear.is_empty():
+		_engine.set_equipment(nakama.uid, gear)
 	_selection_deadline = Time.get_ticks_msec() + SELECTION_MS
 	_join_deadline = 0
 	searching = false
@@ -413,7 +418,8 @@ func _receive(event: Dictionary) -> void:
 		_expected.clear()
 		for player in players:
 			_expected.append(str(player.userId))
-		if not _started:
+		var first_state := not _started
+		if first_state:
 			_host_id = sender_id
 			searching = false
 			matched.emit()
@@ -421,6 +427,10 @@ func _receive(event: Dictionary) -> void:
 		_started = true
 		_join_deadline = 0
 		state_received.emit(_last_state)
+		if first_state and _last_state.phase == "selection":
+			var gear := Merchants.equipped(nakama.profile)
+			if not gear.is_empty():
+				_submit({"type": "equipment", "slots": gear})
 
 
 func _reset_match() -> void:

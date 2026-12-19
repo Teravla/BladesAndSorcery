@@ -47,3 +47,48 @@ static func cost(item: Dictionary) -> Dictionary:
 			return {}
 		materials[id] = quantity
 	return {"gold": amount, "materials": materials}
+
+
+static func missing_cost(price: Dictionary, gold: int, inventory: Dictionary) -> String:
+	if price.is_empty():
+		return "Recette indisponible."
+	var missing := PackedStringArray()
+	if gold < price.gold:
+		missing.append("%d or" % (price.gold - gold))
+	for id in price.materials:
+		var count: Variant = inventory.get(id, 0)
+		if not valid_count(count):
+			return "Inventaire invalide."
+		if count < price.materials[id]:
+			missing.append("%s × %d" % [id, price.materials[id] - int(count)])
+	return "" if missing.is_empty() else "Il manque " + ", ".join(missing) + "."
+
+
+static func valid_count(count: Variant) -> bool:
+	return (count is int or count is float) and is_finite(float(count)) \
+		and count >= 0 and count <= 9007199254740991 and count == floorf(count)
+
+
+static func equipped(profile: Dictionary) -> Dictionary:
+	var slots: Variant = profile.get("equipment", {})
+	var inventory: Variant = profile.get("merchant_inventory", {})
+	var result := {}
+	if slots is Dictionary and inventory is Dictionary:
+		for slot in ["Weapon", "Armor"]:
+			var id: Variant = slots.get(slot)
+			if id is String and valid_count(inventory.get(id)) and inventory[id] > 0:
+				result[slot] = id
+	return result
+
+
+# Les objets fabriqués restent dans l'inventaire, même une fois retirés.
+static func crafted_counts(catalog: Dictionary, inventory: Dictionary) -> Dictionary:
+	var counts := {"weapon": 0, "armor": 0}
+	for id in inventory:
+		if not valid_count(inventory[id]) or inventory[id] < 1:
+			continue
+		var item: Dictionary = catalog.get("items", {}).get(id, {})
+		var kind: String = item.get("attributes", {}).get("type", "")
+		if kind in ["Weapon", "Armor"] and not cost(item).get("materials", {}).is_empty():
+			counts[kind.to_lower()] += 1
+	return counts

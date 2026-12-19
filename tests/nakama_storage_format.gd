@@ -44,7 +44,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	create_timer(15.0).timeout.connect(func(): quit(1))
+	create_timer(25.0).timeout.connect(func(): quit(1))
 	var serialized := JSON.stringify({"wallet": 12, "run": {}})
 	var parsed: Variant = StorageCodec.decode_storage_value(serialized)
 	var native: Variant = StorageCodec.decode_storage_value({"wallet": 15, "run": {}})
@@ -107,22 +107,44 @@ func _run() -> void:
 	shopper.profile = {"wallet": 30, "run": {}, "earned": {}}
 	var shopping := AccountStore.new()
 	shopping.attach(shopper)
-	assert(not (await shopping.buy_resource("Merchant", "IronIngot", "bad")).is_empty())
-	assert(not (await shopping.buy_resource("Blacksmith", "MilitiaSword", "bad")).is_empty())
+	assert(not (await shopping.buy_item("Merchant", "IronIngot", "bad")).is_empty())
+	assert(not (await shopping.buy_item("Blacksmith", "MilitiaSword", "bad")).is_empty())
 	shopper.responses_lost = 1
-	assert((await shopping.buy_resource("Blacksmith", "IronIngot", "buy-1")).is_empty())
+	assert((await shopping.buy_item("Blacksmith", "IronIngot", "buy-1")).is_empty())
 	assert(shopper.remote.wallet == 18 and shopper.remote.merchant_inventory.IronIngot == 1)
-	assert((await shopping.buy_resource("Blacksmith", "IronIngot", "buy-1")).is_empty())
+	assert((await shopping.buy_item("Blacksmith", "IronIngot", "buy-1")).is_empty())
 	assert(shopper.remote.wallet == 18 and shopper.remote.merchant_inventory.IronIngot == 1)
-	assert(not (await shopping.buy_resource("Merchant", "SlimeBall", "buy-2")).is_empty())
+	assert(not (await shopping.buy_item("Merchant", "SlimeBall", "buy-2")).is_empty())
 	assert(shopper.remote.wallet == 18)
 	shopper.responses_lost = 3
-	assert(not (await shopping.buy_resource("Blacksmith", "IronIngot", "buy-3")).is_empty())
+	assert(not (await shopping.buy_item("Blacksmith", "IronIngot", "buy-3")).is_empty())
 	assert(shopper.remote.wallet == 6 and shopping.gold() == 18)
-	assert(not (await shopping.buy_resource("Blacksmith", "IronIngot", "other")).is_empty())
-	assert((await shopping.buy_resource("Blacksmith", "IronIngot", "buy-3")).is_empty())
+	assert(not (await shopping.buy_item("Blacksmith", "IronIngot", "other")).is_empty())
+	assert((await shopping.buy_item("Blacksmith", "IronIngot", "buy-3")).is_empty())
 	assert(shopper.remote.wallet == 6 and shopping.gold() == 6)
 	assert(shopper.remote.merchant_inventory.IronIngot == 2)
+	assert(not (await shopping.set_equipped("BronzeArmor", true)).is_empty())
+	shopper.profile.wallet = 100
+	shopper.profile.merchant_inventory.BronzeIngot = 3
+	assert(not (await shopping.buy_item("Blacksmith", "BronzeArmor", "armor")).is_empty())
+	assert(shopping.gold() == 100 and shopping.merchant_inventory().BronzeIngot == 3)
+	shopper.profile.merchant_inventory.BronzeIngot = 4
+	shopper.responses_lost = 3
+	assert(not (await shopping.buy_item("Blacksmith", "BronzeArmor", "armor")).is_empty())
+	assert(shopping.gold() == 100 and shopping.merchant_inventory().BronzeIngot == 4)
+	assert(shopper.remote.wallet == 60 and shopper.remote.merchant_inventory.BronzeIngot == 0)
+	assert((await shopping.buy_item("Blacksmith", "BronzeArmor", "armor")).is_empty())
+	assert((await shopping.buy_item("Blacksmith", "BronzeArmor", "armor")).is_empty())
+	assert(shopper.remote.wallet == 60 and shopper.remote.merchant_inventory.BronzeIngot == 0)
+	assert(not (await shopping.buy_item("Blacksmith", "BronzeArmor", "duplicate")).is_empty())
+	assert((await shopping.buy_item("Blacksmith", "MilitiaSword", "sword")).is_empty())
+	assert(shopper.remote.wallet == 40 and shopper.remote.merchant_inventory.IronIngot == 0)
+	assert((await shopping.set_equipped("BronzeArmor", true)).is_empty())
+	assert((await shopping.set_equipped("MilitiaSword", true)).is_empty())
+	assert(Merchants.equipped(shopper.remote) == {"Armor": "BronzeArmor", "Weapon": "MilitiaSword"})
+	assert((await shopping.set_equipped("MilitiaSword", false)).is_empty())
+	assert(Merchants.equipped(shopper.remote) == {"Armor": "BronzeArmor"})
+	assert(shopper.remote.merchant_inventory.MilitiaSword == 1)
 	api.free()
 	reloaded.free()
 	delayed.free()

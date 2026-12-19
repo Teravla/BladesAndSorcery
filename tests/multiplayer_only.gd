@@ -139,12 +139,27 @@ func _run() -> void:
 		if id == "Blacksmith":
 			app.screen._select_item("MilitiaSword")
 			assert(app.screen.find_child("Buy", true, false).disabled)
+			reward_session.profile.wallet = 20
+			reward_session.profile.merchant_inventory = {"IronIngot": 2}
+			app.screen._select_item("MilitiaSword")
+			var craft: Button = app.screen.find_child("Buy", true, false)
+			assert(not craft.disabled and craft.text == "Fabriquer")
+			craft.pressed.emit()
+			assert(reward_session.profile.wallet == 0)
+			app.screen._toggle_owned()
+			app.screen._select_item("MilitiaSword")
+			app.screen.find_child("Equip", true, false).pressed.emit()
+			assert(reward_session.profile.equipment.Weapon == "MilitiaSword")
+			app.screen.find_child("Equip", true, false).pressed.emit()
+			assert(reward_session.profile.equipment.is_empty())
+			reward_session.saves = 0
 		app.screen.back()
 	assert(not app.screen.find_child("Tavern", true, false).disabled)
 	app.screen.find_child("Tavern", true, false).pressed.emit()
 	assert(app.screen.name == "Adventure" and not app.overlay.visible)
 	assert(not app.screen.find_children("*", "Label", true, false).any(
 		func(label): return "V3" in label.text))
+	assert(app.screen._progress_summary().crafted.weapon == 1)
 	assert(app.screen.dungeon_choice.item_count == 11)
 	assert(not app.screen.dungeon_choice.is_item_disabled(0))
 	for index in range(1, 11):

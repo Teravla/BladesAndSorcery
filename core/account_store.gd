@@ -71,7 +71,49 @@ func merchant_inventory() -> Dictionary:
 	return inventory.duplicate(true)
 
 
-func buy_resource(vendor: String, item_id: String, transaction_id: String) -> String:
+func set_equipped(item_id: String, wear: bool) -> String:
+	if is_guest() or not merchant_pending.is_empty() or syncing:
+		return "Terminez la transaction en cours."
+	var current = session
+	if sync_failed and not _dirty:
+		var error: String = current.accept_profile_conflict()
+		if not error.is_empty():
+			return error
+		sync_failed = false
+	if not await flush() or current != session:
+		return "Impossible de synchroniser le profil."
+	var profile: Dictionary = current.profile
+	var item: Dictionary = MerchantLoader.load_catalog().get("items", {}).get(item_id, {})
+	var slot: String = item.get("attributes", {}).get("type", "")
+	var inventory := merchant_inventory()
+	if slot not in ["Weapon", "Armor"] or not MerchantCatalog.valid_count(inventory.get(item_id)) or inventory[item_id] < 1:
+		return "Équipement non possédé."
+	var slots := MerchantCatalog.equipped(profile)
+	if wear:
+		slots[slot] = item_id
+	elif slots.get(slot) == item_id:
+		slots.erase(slot)
+	else:
+		return "Objet non équipé."
+	var previous: Variant = profile.get("equipment")
+	profile.equipment = slots
+	syncing = true
+	sync_changed.emit()
+	var saved: bool = await current.save_profile({})
+	if not saved:
+		if previous == null:
+			profile.erase("equipment")
+		else:
+			profile.equipment = previous
+	syncing = false
+	sync_failed = not saved
+	sync_changed.emit()
+	if saved and _dirty and session == current:
+		flush()
+	return "" if saved and current == session else "Équipement non confirmé. Réessayez."
+
+
+func buy_item(vendor: String, item_id: String, transaction_id: String) -> String:
 	if is_guest() or transaction_id.is_empty():
 		return "Compte ou transaction invalide."
 	if not merchant_pending.is_empty() and (merchant_pending.id != transaction_id \
@@ -101,26 +143,27 @@ func buy_resource(vendor: String, item_id: String, transaction_id: String) -> St
 	if catalog.is_empty() or not catalog.items.has(item_id):
 		return "Objet introuvable dans le catalogue."
 	var item: Dictionary = catalog.items[item_id]
-	if item.attributes.get("type") != "Resource" or MerchantCatalog.vendor_for(item) != vendor:
+	var kind: String = item.attributes.type
+	if kind not in ["Weapon", "Armor", "Resource"] or MerchantCatalog.vendor_for(item) != vendor:
 		return "Cet achat n'est pas disponible chez ce marchand."
 	var price := MerchantCatalog.cost(item)
-	if price.is_empty() or not price.materials.is_empty():
-		return "Prix de la ressource invalide."
+	if price.is_empty() or (kind == "Resource" and not price.materials.is_empty()):
+		return "Prix invalide."
 	var balance: Variant = profile.get("wallet")
 	var owned: Variant = inventory.get(item_id, 0)
-	if not (balance is int or balance is float) or not is_finite(float(balance)) \
-			or float(balance) < 0 or float(balance) != floorf(float(balance)) \
-			or float(balance) > 9007199254740991.0 \
-			or not (owned is int or owned is float) or not is_finite(float(owned)) \
-			or float(owned) < 0 or float(owned) != floorf(float(owned)) \
-			or float(owned) >= 9007199254740991.0:
+	if not MerchantCatalog.valid_count(balance) or not MerchantCatalog.valid_count(owned) or owned >= 9007199254740991:
 		return "Solde ou inventaire invalide."
-	if int(balance) < price.gold:
-		return "Vous n'avez pas assez d'or."
+	if kind != "Resource" and owned > 0:
+		return "Équipement déjà possédé."
+	var missing := MerchantCatalog.missing_cost(price, int(balance), inventory)
+	if not missing.is_empty():
+		return missing
 	var had_inventory := profile.has("merchant_inventory")
 	var had_receipts := profile.has("merchant_receipts")
 	var next_inventory: Dictionary = inventory.duplicate(true)
 	var next_receipts: Dictionary = receipts.duplicate(true)
+	for material in price.materials:
+		next_inventory[material] = int(inventory[material]) - price.materials[material]
 	next_inventory[item_id] = int(owned) + 1
 	next_receipts[transaction_id] = item_id
 	merchant_pending = {"id": transaction_id, "item": item_id, "vendor": vendor}
