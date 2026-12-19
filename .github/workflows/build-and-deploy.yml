@@ -79,6 +79,13 @@ jobs:
           git push origin "refs/tags/$tag"
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          files: build/windows/BladesAndSorcery.exe
+          fail_on_unmatched_files: true
+
       - name: Deploy to itch.io
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
