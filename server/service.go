@@ -101,6 +101,7 @@ type response struct {
 	State     *expedition `json:"state,omitempty"`
 	Active    string      `json:"activeRun,omitempty"`
 	Remaining int64       `json:"selectionRemainingMs"`
+	Status    string      `json:"status,omitempty"`
 	Error     string      `json:"error,omitempty"`
 }
 
@@ -219,6 +220,8 @@ func (c *catalog) join(b *batch, uid, name string, cmd command, now int64) (resp
 
 func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, error) {
 	switch cmd.Type {
+	case "ping":
+		return response{Status: "ok"}, nil
 	case "buy", "equip", "unequip":
 		return c.trade(b, uid, cmd)
 	case "rename":

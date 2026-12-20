@@ -2,11 +2,31 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestPingCommand(t *testing.T) {
+	cmd, err := parse(`{"version":"bas7-v3.1","type":"ping"}`)
+	if err != nil {
+		t.Fatalf("parse ping command: %v", err)
+	}
+
+	got, err := (&catalog{}).execute(nil, "user", "", cmd)
+	if err != nil {
+		t.Fatalf("execute ping command: %v", err)
+	}
+	payload, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("marshal ping response: %v", err)
+	}
+	if string(payload) != `{"status":"ok"}` {
+		t.Fatalf("unexpected ping response: %s", payload)
+	}
+}
 
 func TestAuthenticate(t *testing.T) {
 	status := http.StatusOK
