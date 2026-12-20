@@ -1,6 +1,9 @@
 extends RefCounted
 
 const Loader = preload("res://models/v3_loader.gd")
+const GEAR_TYPES := ["Weapon", "Armor", "Apparel", "Artifact"]
+const ARTIFACT_SLOTS := ["Artifact1", "Artifact2", "Artifact3"]
+const EQUIPMENT_SLOTS := ["Weapon", "Armor", "Apparel", "Artifact1", "Artifact2", "Artifact3"]
 const RESOURCE_VENDORS := {
 	"Blacksmith": ["IronIngot", "ObsidianShard", "MithrilIngot", "DragonScale", "SteelIngot", "BronzeIngot"],
 	"Merchant": ["SlimeBall", "Cloth", "SilkThread", "WolfPelt", "GoblinTooth", "WolfFang", "Leather", "Timber"],
@@ -11,6 +14,13 @@ const RESOURCE_VENDORS := {
 
 static func vendor_for(item: Dictionary) -> String:
 	var attributes: Dictionary = item.get("attributes", {})
+	match attributes.get("vendor"):
+		"merchant":
+			return "Merchant"
+		"blacksmith":
+			return "Blacksmith"
+		"cagliostro_black_market":
+			return "BlackMarket"
 	match attributes.get("type"):
 		"Weapon", "Armor":
 			return "Blacksmith"
@@ -69,12 +79,12 @@ static func valid_count(count: Variant) -> bool:
 		and count >= 0 and count <= 9007199254740991 and count == floorf(count)
 
 
-static func equipped(profile: Dictionary) -> Dictionary:
-	var slots: Variant = profile.get("equipment", {})
+static func equipped(profile: Dictionary, hero: String) -> Dictionary:
+	var slots: Variant = profile.get("equipmentByHero", {}).get(hero, {})
 	var inventory: Variant = profile.get("merchant_inventory", {})
 	var result := {}
 	if slots is Dictionary and inventory is Dictionary:
-		for slot in ["Weapon", "Armor"]:
+		for slot in EQUIPMENT_SLOTS:
 			var id: Variant = slots.get(slot)
 			if id is String and valid_count(inventory.get(id)) and inventory[id] > 0:
 				result[slot] = id
@@ -83,12 +93,12 @@ static func equipped(profile: Dictionary) -> Dictionary:
 
 # Les objets fabriqués restent dans l'inventaire, même une fois retirés.
 static func crafted_counts(catalog: Dictionary, inventory: Dictionary) -> Dictionary:
-	var counts := {"weapon": 0, "armor": 0}
+	var counts := {"weapon": 0, "armor": 0, "apparel": 0, "artifact": 0}
 	for id in inventory:
 		if not valid_count(inventory[id]) or inventory[id] < 1:
 			continue
 		var item: Dictionary = catalog.get("items", {}).get(id, {})
 		var kind: String = item.get("attributes", {}).get("type", "")
-		if kind in ["Weapon", "Armor"] and not cost(item).get("materials", {}).is_empty():
+		if kind in GEAR_TYPES and not cost(item).get("materials", {}).is_empty():
 			counts[kind.to_lower()] += 1
 	return counts

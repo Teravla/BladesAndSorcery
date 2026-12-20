@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Merchants = preload("res://core/merchant_catalog.gd")
 const Loader = preload("res://models/v3_loader.gd")
 const Combat = preload("res://core/combat_v3.gd")
 const Dungeons = preload("res://core/dungeons.gd")
@@ -144,8 +145,13 @@ func choose_hero(user_id: String, hero_id: String) -> bool:
 				if starter.get("attributes", {}).get("type") == "Weapon":
 					_apply_item(player, starter, -1)
 		_apply_item(player, _catalog.items[slots.Weapon])
-	if slots.has("Armor"):
-		_apply_item(player, _catalog.items[slots.Armor])
+	for slot in Merchants.EQUIPMENT_SLOTS:
+		if slot == "Weapon" or not slots.has(slot):
+			continue
+		if slot == "Artifact3" and model.model.attributes.equipmentProfile not in ["FLEXIBLE", "SINGLE_WEAPON"]:
+			continue
+		_apply_item(player, _catalog.items[slots[slot]])
+	player.stats.DamageMax = maxi(player.stats.DamageMin, player.stats.DamageMax)
 	player.ability = model.ability.attributes.id
 	player.maxHp = int(player.stats.MaxHP)
 	player.hp = player.maxHp
@@ -163,12 +169,14 @@ func set_equipment(user_id: String, slots: Variant) -> bool:
 
 
 func _valid_equipment(slots: Variant) -> bool:
-	if not slots is Dictionary or slots.size() > 2:
+	if not slots is Dictionary or slots.size() > Merchants.EQUIPMENT_SLOTS.size():
 		return false
 	for slot in slots:
 		var id: Variant = slots[slot]
-		if slot not in ["Weapon", "Armor"] or not id is String or not _catalog.items.has(id) \
-				or _catalog.items[id].attributes.type != slot:
+		var kind: String = "Artifact" if slot in Merchants.ARTIFACT_SLOTS else str(slot)
+		if slot not in Merchants.EQUIPMENT_SLOTS or slots.values().count(id) != 1 \
+				or not id is String or not _catalog.items.has(id) \
+				or _catalog.items[id].attributes.type != kind:
 			return false
 	return true
 
@@ -185,9 +193,9 @@ func _apply_item(player: Dictionary, item: Dictionary, direction := 1) -> void:
 					player.stats.Speed *= pow(1.0 + amount, direction)
 				"LifeDrain":
 					player.stats.LifeDrain = player.stats.get(key, 0.0) + direction * amount
-				"Accuracy", "CritChance", "Dodge", "Stun":
+				"Accuracy", "CritChance", "Dodge", "Stun", "RegenChance":
 					player.stats[key] += direction * roundi(amount * 100)
-				"DamageMin", "DamageMax", "Soak", "MaxHP":
+				"DamageMin", "DamageMax", "Soak", "MaxHP", "RegenValue":
 					player.stats[key] += direction * int(amount)
 	for modifiers in Loader.children(item, "Modifiers"):
 		for modifier in modifiers.children:

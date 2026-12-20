@@ -83,12 +83,13 @@ func (b *batch) commit() error {
 	return err
 }
 
-func (b *batch) account(uid string) (*account, error) {
+func (c *catalog) account(b *batch, uid string) (*account, error) {
 	a := newAccount()
 	_, err := b.read(profiles, "profile", uid, a)
 	if err != nil {
 		return nil, err
 	}
+	c.migrateGear(a)
 	user, err := b.nk.AccountGetId(b.ctx, uid)
 	if err != nil {
 		return nil, err

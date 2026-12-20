@@ -38,9 +38,20 @@ func _key(code: Key) -> void:
 	root.push_input(release, true)
 
 
+# Deterministic short campaigns for the legacy battle UI tests.
+class CampaignFixture extends Store:
+	var short_campaign := true
+
+	func rules_for() -> Dictionary:
+		return settings.duplicate(true) if short_campaign else super.rules_for()
+
+	func _is_unlocked(category: String, id: String) -> bool:
+		return short_campaign or super._is_unlocked(category, id)
+
+
 func _launch() -> void:
 	app = Main.instantiate()
-	app.store = Store.new(directory)
+	app.store = CampaignFixture.new(directory)
 	root.add_child(app)
 
 
@@ -50,7 +61,6 @@ func _run() -> void:
 	var store := Store.new(directory)
 	store.access.DisableAnimations = true
 	store.access.MasterVolume = 0
-	store.creative_mode = true
 	store.settings.GlobalHeroTurnChance = 1.0
 	store.settings.SaveCharacterStatsAfterFightIfEnemyAttack = false
 	store.settings.GlobalHeroDamageMultiplier = 0.1
@@ -199,12 +209,9 @@ func _run() -> void:
 	assert(app.overlay.visible)
 	app.nakama.message_received.emit({"type": "welcome", "reason": ""})
 	assert(app.screen.name == "Home" and not app.overlay.visible)
+	assert(app.screen.get_node("Profile").disabled)
 	_click(135, 80)
-	assert(app.overlay.visible)
-	var field = app.preferences_view.find_children("*", "LineEdit", true, false)[0]
-	field.text_changed.emit("  Aurore  ")
-	app.preferences_view._apply()
-	assert(app.store.player_name == "Aurore" and not app.overlay.visible)
+	assert(not app.overlay.visible)
 	_click(135, 820)
 	assert(app.preferences_view._tab == "access")
 	var slider = app.preferences_view.find_children("*", "HSlider", true, false)[0]
@@ -218,9 +225,7 @@ func _run() -> void:
 	assert(app.store.access.Fullscreen)
 	_key(KEY_F11)
 	_click(135, 820)
-	app.preferences_view._page("gameplay")
-	var rooms: HSlider = app.preferences_view.find_children("*", "HSlider", true, false)[0]
-	rooms.value = 2
+	assert(app.preferences_view._nav.keys() == ["access", "graphics"])
 	app.preferences_view._page("access")
 	var toggles: Array = app.preferences_view.find_children("*", "CheckButton", true, false)
 	for toggle in toggles:
@@ -250,7 +255,7 @@ func _run() -> void:
 	slider = app.preferences_view.find_children("*", "HSlider", true, false)[0]
 	slider.value = 50
 	app.preferences_view._apply()
-	assert(app.store.settings.MaxRooms == 2 and app.u.high_contrast)
+	assert(app.store.settings.MaxRooms == 3 and app.u.high_contrast)
 	assert(app.u.opaque and app.screen.get_node("Shade").visible)
 	assert(app.screen.get_node("NewGame").get_theme_font_size("font_size") == 29)
 	assert(app.screen.get_node("NewGame").get_theme_font("font") is SystemFont)
@@ -263,7 +268,7 @@ func _run() -> void:
 	assert(is_equal_approx(app.music.volume_linear, 0.19))
 	var reloaded := Store.new(directory)
 	reloaded.load_settings()
-	assert(reloaded.settings.MaxRooms == 2 and reloaded.access.HighContrast)
+	assert(reloaded.settings.MaxRooms == 3 and reloaded.access.HighContrast)
 	assert(reloaded.access.FontSize == "xl" and reloaded.access.FontFamily == "serif")
 	assert(reloaded.access.LargeUi and reloaded.access.DisableTransparency)
 	assert(reloaded.access.Resolution == "1280x800" and reloaded.access.TextureFilter == "linear")
@@ -412,7 +417,7 @@ func _run() -> void:
 	assert(store.saves().size() == 1)
 	app.free()
 	_launch()
-	assert(app.store.player_name == "Aurore")
+	assert(app.store.player_name == "Aventurier")
 	assert(app.screen.get_node("NewGame").get_theme_font_size("font_size") == 29)
 	assert(app.screen.get_node("NewGame").get_theme_font("font") is SystemFont)
 	assert(app.screen.get_node("Shade").visible)
@@ -446,7 +451,7 @@ func _run() -> void:
 	assert(app.overlay.visible)
 	_click(846, 542)
 	assert(store.saves().is_empty())
-	app.store.creative_mode = false
+	app.store.short_campaign = false
 	app.store.settings.MaxRooms = 2
 	app.store.settings.GlobalHeroHPModifier = 3.0
 	assert(app.store.save_settings())
@@ -464,45 +469,17 @@ func _run() -> void:
 	app.screen.inventory()
 	var sale_inventory = app.overlay.get_child(0)
 	assert(sale_inventory._sell_item.is_valid())
+	var balance_before_sale: int = app.store.gold()
 	sale_inventory._sell(0)
 	assert(app.screen.saved and app.game.state.inventory.is_empty())
-	assert(app.store.gold() == Inventory.Items.item("AncientCoin").value)
+	assert(app.store.gold() == balance_before_sale + Inventory.Items.item("AncientCoin").value)
 	app.close_modal()
 	app.home()
-	app.store.creative_mode = true
-	assert(app.store.save_settings())
-	app.home()
-	assert(not app.screen.find_children("*", "Label", true, false).any(func(label): return label.text == "Mode Créatif"))
-	app.begin("Libre", "Warrior", "Standard", "RingOfVigor")
-	assert(app.game.state.creative and app.game.state.max_rooms == 2 and app.game.state.hero.max_hp == 345)
-	app.screen.inventory()
-	assert(not app.overlay.get_child(0)._sell_item.is_valid())
-	app.close_modal()
-	assert(app.screen.get_node("HUD").find_children("*", "Label", true, false).any(func(label): return label.text == "Mode Créatif"))
-	app.game.state.score = 99999
-	app.screen.checkpoint()
-	app.home()
-	var home_labels: Array = app.screen.find_children("*", "Label", true, false)
-	assert(not home_labels.any(func(label): return label.text.contains("Record du profil")))
-	assert(not home_labels.any(func(label): return label.text.contains("99999")))
-	app.history()
-	assert(app.screen.find_children("*", "Label", true, false).any(func(label): return label.text.contains("Mode Créatif")))
-	var creative: Dictionary = app.store.saves().filter(func(game): return game.hero.name == "Libre")[0]
 	var normal: Dictionary = app.store.saves().filter(func(game): return game.hero.name == "Normale")[0]
-	app.store.creative_mode = false
-	assert(app.store.save_settings())
-	app.free()
-	_launch()
-	assert(not app.store.creative_mode)
-	creative = app.store.saves().filter(func(game): return game.hero.name == "Libre")[0]
-	normal = app.store.saves().filter(func(game): return game.hero.name == "Normale")[0]
-	app.resume(creative)
-	assert(app.game.state.creative and app.game.settings.MaxRooms == 2)
-	app.home()
-	app.store.creative_mode = true
 	app.resume(normal)
 	assert(not app.game.state.creative and app.game.settings.MaxRooms == 200)
 	app.home()
+	app.store.short_campaign = true
 	app.begin("Potion", "Alchemist", "Standard", "RingOfVigor")
 	app.game.state.hero.hp = 10
 	app.screen._refresh()
@@ -550,7 +527,7 @@ func _run() -> void:
 	assert(app.screen._menu_shade.get_global_rect().is_equal_approx(Rect2(Vector2.ZERO, app.size)))
 	assert(app.screen._floor_shade.get_global_rect().position.x == 0 and app.screen._floor_shade.size.x == app.size.x)
 	assert(app.screen.get_node("Shade").get_global_rect().position.x == 0)
-	_click(355 + 135, 80)
+	_click(355 + 135, 820)
 	assert(app.overlay.visible and app.get_node("Dimmer").visible)
 	assert(app.overlay.position.is_equal_approx(screen_area.position))
 	assert(app.get_node("Dimmer").size.is_equal_approx(app.size))

@@ -20,7 +20,9 @@ To keep an existing email account, choose **Associer un compte existant** in the
 
 All three shops sell resources. At the **Forgeron** (Blacksmith), select a weapon or piece of armor to see its gold cost and how many of the required materials you have. Select **Fabriquer** (Craft) to spend the listed gold and materials, or **Acheter** (Buy) for items that cost only gold. You can own one copy of each piece of equipment. If a purchase is not confirmed, retry the same item. If you disconnected, check your inventory first.
 
-Open **Mon équipement** (My equipment) at the blacksmith and select **Équiper** (Equip) or **Retirer** (Unequip). Each profile can equip one primary weapon and one piece of armor. Your chosen hero uses them in the next expedition. Unequipping an item keeps it in your inventory and restores the hero's starting stats for that slot. Only recipes that require materials count toward dungeon crafting requirements. Each distinct crafted recipe adds one equipment level in its category. Black market artifacts count toward collection requirements. Apparel and artifact equipment slots are unavailable.
+Select an unlocked hero in any shop. The choice carries over to the next expedition, and selecting a hero in the expedition lobby also updates the shop. Scroll through the products on the left. Selecting the same product again restores the equipment panel on the right. Use **Équiper** (Equip) or **Retirer** (Unequip) to change only the selected hero’s loadout.
+
+All heroes share one inventory. The same item can be equipped by multiple heroes. Each hero has a primary weapon, armor, an outfit and up to three distinct artifacts. The Warrior, Rogue and Alchemist have two artifact slots. Existing shared equipment is copied once to each unlocked hero within their slot limits. Removing an artifact moves the remaining ones up. Your chosen hero uses them in the next expedition. Unequipping an item keeps it in your inventory and restores the hero's starting stats for that slot. Only recipes that require materials count toward dungeon crafting requirements. Each distinct crafted recipe adds one equipment level in its category. Black market artifacts count toward collection requirements. Buy or craft outfits and artifacts at the black market, except for `BattleMonkAttire` at the merchant and `CelestialGarment` at the blacksmith.
 
 Nakama determines prices, validates ownership and applies equipment to the selected hero. Retrying a purchase with the same receipt returns the current profile without charging twice. After a restart, check the inventory before submitting a fresh purchase.
 
@@ -128,7 +130,7 @@ Godot uses `user://`, usually `%APPDATA%\Godot\app_userdata\Blades and Sorcery V
 - `dungeon_progress/` contains legacy files only.
 - **Options → Profil** (Profile) lets you rename the account profile, among other things.
 
-Legacy creative settings do not affect multiplayer games.
+Options contain only Interface and Graphics. The game uses the Nakama username assigned at account creation (the itch.io username for new itch.io accounts). Clients cannot rename the account or set an alternate display name.
 
 ## Archives
 

@@ -144,11 +144,11 @@ func TestCatalogProgress(t *testing.T) {
 	a.Wallet = 200
 	purchase := command{Type: "buy", Vendor: "Blacksmith"}
 	m := c.items["MilitiaSword"]
-	if a.shop(m, purchase) || a.Wallet != 200 {
+	if c.shop(a, m, purchase) || a.Wallet != 200 {
 		t.Fatal("missing material")
 	}
 	a.Inventory["IronIngot"] = 2
-	if !a.shop(m, purchase) || a.shop(m, purchase) || a.Wallet != 180 || a.Levels["weapon"] != 1 {
+	if !c.shop(a, m, purchase) || c.shop(a, m, purchase) || a.Wallet != 180 || a.Levels["weapon"] != 1 {
 		t.Fatal("craft")
 	}
 	for _, hero := range c.heroes {
@@ -158,7 +158,7 @@ func TestCatalogProgress(t *testing.T) {
 			}
 			a.Heroes[hero.ID] = true
 			a.Inventory[item.ID] = 1
-			if !a.shop(item, command{Type: "equip"}) {
+			if !c.shop(a, item, command{Type: "equip", Hero: hero.ID}) {
 				t.Fatal(item.ID)
 			}
 			p := &fighter{}

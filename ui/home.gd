@@ -22,15 +22,17 @@ func setup(root) -> void:
 	$Shade.visible = u.opaque
 	_menu_shade = u.shade($Background, app.FULL, MENU_SHADE)
 	_floor_shade = u.shade($Background, Rect2(0, 620, 1440, 280), [Color("050c1600"), Color("050c16bf")], true)
-	$Profile.text = app.store.player_name + "   ✎"
-	$Profile.pressed.connect(app.preferences.bind("data"))
-	$Profile.tooltip_text = "Renommer le profil"
+	$Profile.text = app.store.player_name
+	$Profile.disabled = not app.store.is_guest()
+	if $Profile.disabled:
+		$Profile.mouse_default_cursor_shape = Control.CURSOR_ARROW
+		$Profile.focus_mode = Control.FOCUS_NONE
+		$Profile.add_theme_color_override("font_disabled_color", u.IVORY)
 	if app.store is AccountStore:
 		var guest: bool = app.store.is_guest()
 		if guest:
 			$Profile.text = "Connexion requise"
 			$Profile.tooltip_text = "Connexion à Nakama"
-			$Profile.pressed.disconnect(app.preferences.bind("data"))
 			$Profile.pressed.connect(_online.bind(true))
 			u.button(self, "Connexion", Rect2(396, 50, 180, 50), _online.bind(true), "primary")
 		else:

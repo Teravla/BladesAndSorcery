@@ -124,8 +124,6 @@ func _describe(actor: Dictionary) -> String:
 	var info: String = actor.name + "\n"
 	if actor.has("combat_stats"):
 		var stats: Dictionary = actor.combat_stats
-		if actor.get("placeholder_art", false):
-			info += "Portrait provisoire\n"
 		info += "Dégâts : %d–%d · %s" % [int(stats.get("DamageMin", 0)),
 			int(stats.get("DamageMax", 0)), str(actor.get("damage_type", ""))]
 		for row in [["Accuracy", "Précision", " %"], ["Speed", "Vitesse", ""],

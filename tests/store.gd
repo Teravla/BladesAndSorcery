@@ -49,13 +49,11 @@ func _run() -> void:
 	old_rules.DangerLimit = 10
 	assert(store._write(ProjectSettings.globalize_path(temp).path_join("settings.json"), {
 		"settings": old_rules, "access": Store.ACCESS,
-		"locked": ["user1/Warrior/Curious", "user2/Rogue/Brave"],
+		"creative_mode": true,
 	}))
 	store.load_settings()
-	assert(store.settings.DangerLimit == 200 and not store.creative_unlocked("Warrior", "Curious"))
-	assert(not store.creative_mode and not store.unlocked("Warrior", "Curious"))
-	assert(not store.unlocked("Rogue", "Brave"))
-	assert(store.set_unlocked("Warrior", "Curious", true))
+	assert(store.settings.DangerLimit == 200)
+	assert(not store.unlocked("Warrior", "Curious") and not store.class_unlocked("Rogue"))
 	store.player_name = "Nuit"
 
 	store.access.HighContrast = true
@@ -65,22 +63,17 @@ func _run() -> void:
 	store.settings.GlobalHeroHPModifier = 1.6
 	store.settings.MaxRooms = 10
 	assert(not store.unlocked("Warrior", "Curious"))
-	assert(not store.set_unlocked("Warrior", "Standard", false))
-	assert(store.set_unlocked("Warrior", "Curious", false))
-	store.creative_mode = true
 	assert(store.save_settings())
 	store = Store.new(temp)
 	store.load_settings()
-	assert(store.creative_mode)
 	assert(store.access.MusicVolume == 38 and store.access.HighContrast)
 	assert(store.access.FontSize == "large")
 	assert(store.settings.AllowedEnemyTypes == ["Wolf"])
 	assert(store.unlocked("Warrior", "Standard"))
 	assert(not store.unlocked("Warrior", "Curious"))
-	assert(store.unlocked("Rogue", "Curious"))
+	assert(not store.unlocked("Rogue", "Curious"))
 	assert(is_equal_approx(store.settings.GlobalHeroHPModifier, 1.6))
-	assert(store.rules_for(false).MaxRooms == 200 and store.rules_for(false).AllowedEnemyTypes.size() == 6)
-	assert(store.rules_for(true).MaxRooms == 10)
+	assert(store.rules_for().MaxRooms == 200 and store.rules_for().AllowedEnemyTypes.size() == 6)
 	var adventure := Adventure.new()
 	adventure.rng.seed = 827
 	adventure.start("Élodie", "Warrior", "Brave", "RingOfVigor", store.settings)
@@ -120,7 +113,7 @@ func _run() -> void:
 	old_save.erase("creative")
 	assert(store.save(old_save))
 	var creative := Adventure.new()
-	creative.start("Libre", "Warrior", "Standard", "RingOfVigor", store.rules_for(true), true)
+	creative.start("Libre", "Warrior", "Standard", "RingOfVigor", store.settings, true)
 	creative.state.score = 99999
 	assert(store.save(creative.state))
 	assert(store.saves().size() == 5 and store.statistical_saves().size() == 4)
@@ -134,36 +127,17 @@ func _run() -> void:
 
 	var menu := Settings.new()
 	root.add_child(menu)
-	store.creative_mode = false
-	menu.setup(store)
-	for key in Settings.CREATIVE_TABS:
-		assert(menu._nav[key].disabled)
-	menu._page("hero")
-	assert(menu._tab == "access")
-	menu._page("data")
-	assert(menu._content.find_children("*", "CheckBox", true, false).is_empty())
-	menu._page("access")
-	menu._creative_toggle.button_pressed = true
-	assert(not menu._nav.gameplay.disabled and not store.creative_mode)
-	menu._creative_toggle.button_pressed = false
-	assert(menu._nav.gameplay.disabled and not store.creative_mode)
-	menu._creative_toggle.button_pressed = true
-	for key in Settings.TABS:
+	menu.setup(store, "data")
+	assert(menu._tab == "access" and menu._nav.keys() == ["access", "graphics"])
+	for key in ["gameplay", "hero", "enemy", "sprites", "data"]:
 		menu._page(key)
-		assert(menu._content.get_child_count() > 0)
-	var traits := menu._content.find_children("*", "CheckBox", true, false)
-	assert(traits.size() == 36 and traits[0].disabled)
-	assert(not traits[3].button_pressed)
-	traits[3].button_pressed = true
-	assert(store.creative_unlocked("Warrior", "Curious"))
-	menu._page("sprites")
-	var enemies := menu._content.find_children("*", "CheckBox", true, false)
-	assert(enemies.size() == 6 and enemies[-1].button_pressed)
-	enemies[-1].button_pressed = false
-	assert(enemies[-1].button_pressed and menu._rules.AllowedEnemyTypes == ["Wolf"])
-	menu._set_scale(0.65, 0.5)
-	assert(menu._rules.HeroSpriteScaleHeight == 0.5 and store.settings.HeroSpriteScaleHeight == 1.0)
+		assert(menu._tab == "access")
+	menu._page("graphics")
+	assert(menu._content.get_child_count() > 0)
 	menu._page("access")
+	assert(menu._content.find_children("*", "LineEdit", true, false).is_empty())
+	for check in menu._content.find_children("*", "CheckButton", true, false):
+		assert("Créatif" not in check.text)
 	var slider: HSlider = menu.find_children("*", "HSlider", true, false)[0]
 	slider.value = 25
 	assert(store.access.MasterVolume == 100)
@@ -182,7 +156,6 @@ func _run() -> void:
 	menu._apply()
 	assert(store.access.MasterVolume == 25 and store.access.FontSize == "xl")
 	assert(store.access.FontFamily == "serif" and store.access.LargeUi)
-	assert(store.creative_mode)
 	menu.free()
 	store.access.Resolution = "3440x1440"
 	assert(store.save_settings())

@@ -11,7 +11,7 @@ const HERO_NAMES := {
 	"ALCHEMIST": "Alchimiste",
 }
 const HERO_ART := {
-	"ADVENTURER": "Warrior", "WARRIOR": "Warrior", "ROGUE": "Rogue",
+	"ADVENTURER": "Adventurer", "WARRIOR": "Warrior", "ROGUE": "Rogue",
 	"HUNTER": "Archer", "MAGE": "Sorcerer", "NECROMANCER": "Necromancer",
 	"ALCHEMIST": "Alchemist",
 }
@@ -299,7 +299,6 @@ func _expedition(status: Label) -> void:
 		var name: String = HERO_NAMES.get(hero_id, hero_id)
 		name += " · vous" if player.userId == app.nakama.uid else " · " + str(player.get("username", player.userId))
 		var actor := _actor(player, HERO_ART[hero_id], name)
-		actor.placeholder_art = hero_id == "ADVENTURER"
 		actor.active = state.currentTurn == "P:" + str(player.userId)
 		var fighter := _place_fighter(actor, -1, i, count, mini(2, count), 23.0, 568.0)
 		fighter.name = "Hero" + str(i)
@@ -532,7 +531,10 @@ func _selection(status: Label) -> void:
 			func(id = str(player.userId)): client.vote_leader(id), "ghost")
 		var gear: Dictionary = player.get("equipment", {})
 		if not gear.is_empty():
-			u.label(dynamic, " · ".join(gear.values()), Rect2(70, y + 66, 475, 26), 15, u.GOLD)
+			var detail: Label = u.label(dynamic, " · ".join(gear.values()), Rect2(70, y + 66, 475, 26), 15, u.GOLD)
+			detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			detail.tooltip_text = "\n".join(gear.values())
+			detail.mouse_filter = Control.MOUSE_FILTER_PASS
 		y += 100
 
 	u.label(dynamic, "Choisissez votre héros", Rect2(620, 145, 500, 45), 22, u.GOLD)

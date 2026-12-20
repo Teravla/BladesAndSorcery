@@ -20,6 +20,19 @@ func _initialize() -> void:
 	assert(hero.damageType == "Magical")
 	assert(equipped.set_equipment("a", {}))
 	assert(equipped.snapshot().players[0].stats == base.stats)
+	assert(not equipped.set_equipment("a", {"Artifact1": "AshBomb", "Artifact2": "AshBomb"}))
+	assert(equipped.set_equipment("a", {"Apparel": "ApprenticeRobe", "Artifact1": "AshBomb",
+		"Artifact2": "CharmOfFocus", "Artifact3": "OakLeafTalisman"}))
+	var outfitted: Dictionary = equipped.snapshot().players[0]
+	assert(outfitted.stats.RegenChance == base.stats.RegenChance + 15)
+	assert(outfitted.stats.RegenValue == base.stats.RegenValue + 6)
+	assert(outfitted.stats.Dodge == base.stats.Dodge + 5)
+	assert(equipped.choose_hero("a", "WARRIOR"))
+	var warrior_stats: Dictionary = equipped.snapshot().players[0].stats
+	assert(equipped.set_equipment("a", {"Apparel": "ApprenticeRobe", "Artifact1": "AshBomb",
+		"Artifact2": "CharmOfFocus"}))
+	assert(equipped.snapshot().players[0].stats == warrior_stats)
+	assert(equipped.set_equipment("a", {}))
 	assert(equipped.choose_hero("a", "MAGE"))
 	var mage: Dictionary = equipped.snapshot().players[0]
 	assert(equipped.set_equipment("a", {"Weapon": "ApprenticeStaff"}))

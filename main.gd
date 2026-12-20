@@ -308,13 +308,13 @@ func begin(hero_name: String, kind: String, personality: String, artifact: Strin
 		return
 	game = Adventure.new()
 	tutorial = false
-	game.start(hero_name, kind, personality, artifact, store.rules_for(store.creative_mode), store.creative_mode,
+	game.start(hero_name, kind, personality, artifact, store.rules_for(), false,
 		not store.is_guest(), store.skill_tree(kind))
 	navigate("battle", "fight_room")
 
 
 func resume(data: Dictionary) -> void:
-	if Adventure.is_valid(data) and game.restore(data, store.rules_for(data.get("creative", false))):
+	if Adventure.is_valid(data) and not data.get("creative", false) and game.restore(data, store.rules_for()):
 		tutorial = false
 		navigate("battle", "fight_room")
 	else:

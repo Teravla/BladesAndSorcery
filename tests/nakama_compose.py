@@ -139,6 +139,41 @@ def run():
     prepared = rpc(token, "join", dungeon="dungeon_01")["state"]
     assert prepared["players"][0]["equipment"]["Weapon"] == "MilitiaSword"
     rpc(token, "leave", runId=prepared["runId"], revision=prepared["revision"])
+    # Use another party member to check the black market independently.
+    buyer = next(t for t in users.values() if t != token and rpc(t, "profile")["profile"]["wallet"] >= 50)
+    before = rpc(buyer, "profile")["profile"]["wallet"]
+    for item in ("ApprenticeRobe", "AshBomb"):
+        purchase = dict(item=item, vendor="BlackMarket", transaction=secrets.token_hex(16))
+        for reply in repeat(lambda: rpc(buyer, "buy", **purchase)):
+            assert reply["profile"]["merchant_inventory"][item] == 1
+        rpc(buyer, "equip", item=item)
+    profile = rpc(buyer, "profile")["profile"]
+    assert profile["wallet"] == before - 50 and profile["distinctArtifacts"] == 1
+    prepared = rpc(buyer, "join", dungeon="dungeon_01")["state"]
+    assert prepared["players"][0]["equipment"] == {"Apparel": "ApprenticeRobe", "Artifact1": "AshBomb"}
+    rpc(buyer, "leave", runId=prepared["runId"], revision=prepared["revision"])
+    for item in ("ApprenticeRobe", "AshBomb"):
+        rpc(buyer, "unequip", item=item)
+    assert not rpc(buyer, "profile")["profile"]["equipmentByHero"]["ADVENTURER"]
+    assert call(path, dict(version=VERSION, type="shop_hero", hero="MAGE"), buyer).get("error")
+    assert call(path, dict(version=VERSION, type="equip", hero="MAGE", item="AshBomb"), buyer).get("error")
+    winner = next(t for t in users.values() if rpc(t, "profile")["profile"]["wins"])
+    profile = rpc(winner, "profile")["profile"]
+    if not profile["merchant_inventory"].get("PeasantTunic"):
+        rpc(winner, "buy", item="PeasantTunic", vendor="BlackMarket", transaction=secrets.token_hex(16))
+    for hero in ("ADVENTURER", "WARRIOR"):
+        rpc(winner, "equip", item="PeasantTunic", hero=hero)
+    rpc(winner, "unequip", item="PeasantTunic", hero="ADVENTURER")
+    rpc(winner, "shop_hero", hero="WARRIOR")
+    profile = rpc(winner, "profile")["profile"]
+    assert profile["selectedHero"] == "WARRIOR" and profile["merchant_inventory"]["PeasantTunic"] == 1
+    assert "Apparel" not in profile["equipmentByHero"]["ADVENTURER"]
+    prepared = rpc(winner, "join", dungeon="dungeon_01")["state"]
+    assert prepared["players"][0]["hero"] == "WARRIOR" and prepared["players"][0]["equipment"]["Apparel"] == "PeasantTunic"
+    prepared = rpc(winner, "select", hero="ADVENTURER", runId=prepared["runId"], revision=prepared["revision"])["state"]
+    assert "Apparel" not in prepared["players"][0]["equipment"]
+    assert rpc(winner, "profile")["profile"]["selectedHero"] == "ADVENTURER"
+    rpc(winner, "leave", runId=prepared["runId"], revision=prepared["revision"])
     print("OK - 4 users, authorization, replay, recovery, victory, rewards and trade")
 
 
