@@ -9,6 +9,15 @@ const PORTRAITS := {
 	"Merchant": "res://assets/merchants/merchant.png",
 }
 
+const INTERIORS := {
+	"Blacksmith": "res://assets/merchants/forge_interior.png",
+	"BlackMarket": "res://assets/merchants/market_interior.png",
+	"Merchant": "res://assets/merchants/merchant_interior.png",
+}
+
+@onready var lobby_view: Texture2D = $Background.texture
+@onready var lobby_tint: Color = $Tint.color
+var shop_shade: TextureRect
 var app
 var u
 var content: Control
@@ -23,6 +32,11 @@ var owned_only := false
 func setup(root) -> void:
 	app = root
 	u = app.u
+	shop_shade = u.shade($Tint, Rect2(), [
+		Color("060a12ee"), Color("060a1277"), Color.TRANSPARENT,
+		Color.TRANSPARENT, Color.TRANSPARENT, Color("060a1240"), Color("060a12ef"), Color("060a12ff")
+	], true)
+	shop_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	content = Control.new()
 	add_child(content)
 	_show_lobby()
@@ -36,6 +50,9 @@ func _portrait(parent: Control, vendor: String, rect: Rect2) -> TextureRect:
 
 func _show_lobby() -> void:
 	shop = ""
+	$Background.texture = lobby_view
+	$Tint.color = lobby_tint
+	shop_shade.hide()
 	u.clear(content)
 	u.label(content, "Blades & Sorcery · Lobby", Rect2(220, 95, 1000, 60), 32, u.GOLD, u.CENTER, true)
 	u.label(content, "Choisissez une destination", Rect2(300, 165, 840, 40), 19, u.SEA, u.CENTER)
@@ -76,6 +93,9 @@ func _open_shop(vendor: String) -> void:
 		return
 	owned_only = false
 	shop = vendor
+	$Background.texture = load(INTERIORS[vendor])
+	$Tint.color = Color("060a1220")
+	shop_shade.show()
 	page = 0
 	selected = ""
 	_show_shop()
@@ -84,14 +104,13 @@ func _open_shop(vendor: String) -> void:
 func _show_shop() -> void:
 	u.clear(content)
 	var title: String = {"Blacksmith": "Forgeron", "BlackMarket": "Marché noir", "Merchant": "Marchand"}[shop]
-	_portrait(content, shop, Rect2(110, 30, 84, 84))
-	u.label(content, title, Rect2(212, 40, 390, 64), 29, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	u.label(content, title, Rect2(110, 40, 390, 64), 29, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	u.label(content, "%d or" % app.store.gold(), Rect2(1050, 50, 280, 50), 22, u.GOLD, u.RIGHT)
 	var gear := Merchants.equipped(app.nakama.profile)
 	var items := Merchants.items_for(catalog, shop)
 	var inventory: Dictionary = app.store.merchant_inventory()
 	u.button(content, "Tout afficher" if owned_only else "Mon équipement",
-		Rect2(624, 48, 290, 48), _toggle_owned, "ghost")
+		Rect2(405, 48, 265, 48), _toggle_owned, "normal")
 	if owned_only:
 		items = items.filter(func(entry): return entry.attributes.type != "Resource" and inventory.get(entry.attributes.id, 0) > 0)
 		if items.is_empty():
@@ -112,10 +131,6 @@ func _show_shop() -> void:
 		u.button(content, "Suivant", Rect2(450, 695, 220, 50), _change_page.bind(1))
 	if not selected.is_empty():
 		_show_item(catalog.items[selected])
-	else:
-		var welcome: Panel = u.panel(content, Rect2(720, 135, 600, 570))
-		_portrait(welcome, shop, Rect2(62, 18, 476, 476))
-		u.label(welcome, "Sélectionnez un objet", Rect2(20, 500, 560, 55), 19, u.GOLD, u.CENTER)
 	var summary := "Arme : %s     ·     Armure : %s     ·     Tenue : %s" % [
 		gear.get("Weapon", "aucune"), gear.get("Armor", "aucune"), gear.get("Apparel", "aucune")]
 	var artifacts := PackedStringArray()
@@ -137,7 +152,10 @@ func _show_item(item: Dictionary) -> void:
 	var panel: Panel = u.panel(content, Rect2(720, 135, 600, 570))
 	var id: String = item.attributes.id
 	var price := Merchants.cost(item)
-	u.label(panel, id, Rect2(25, 20, 550, 45), 23, u.GOLD)
+	u.label(panel, id, Rect2(25, 20, 420, 45), 23, u.GOLD)
+	var close: Button = u.button(panel, "Fermer", Rect2(455, 20, 125, 45), _select_item.bind(""), "ghost")
+	close.name = "CloseItem"
+	close.disabled = purchasing
 	var kind: String = item.attributes.type
 	var inventory: Dictionary = app.store.merchant_inventory()
 	var owned := int(inventory.get(id, 0))

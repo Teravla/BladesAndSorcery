@@ -132,6 +132,8 @@ func _run() -> void:
 	app.nakama._welcome()
 	assert(app.screen.name == "Lobby" and not app.overlay.visible)
 	assert(app.store.player_name == "Joueur")
+	var lobby_view: Texture2D = app.screen.get_node("Background").texture
+	var interiors := []
 	var portraits := []
 	for vendor in ["Blacksmith", "BlackMarket", "Merchant"]:
 		var art: TextureRect = app.screen.find_child("Portrait" + vendor, true, false)
@@ -144,6 +146,9 @@ func _run() -> void:
 		assert(not app.screen.find_child(id, true, false).disabled)
 		app.screen.find_child(id, true, false).pressed.emit()
 		assert(app.screen.shop == id)
+		var interior: Texture2D = app.screen.get_node("Background").texture
+		assert(interior != lobby_view and interior.resource_path not in portraits and interior.resource_path not in interiors)
+		interiors.append(interior.resource_path)
 		var outfit: String = {"Merchant": "BattleMonkAttire", "Blacksmith": "CelestialGarment",
 			"BlackMarket": "ShadowWeaverCloak"}[id]
 		var vendor_items := preload("res://core/merchant_catalog.gd").items_for(app.screen.catalog, id)
@@ -194,7 +199,10 @@ func _run() -> void:
 			assert(reward_session.profile.equipment.Weapon == "MilitiaSword")
 			app.screen.find_child("Equip", true, false).pressed.emit()
 			assert(reward_session.profile.equipment.is_empty())
+		app.screen.find_child("CloseItem", true, false).pressed.emit()
+		assert(app.screen.selected.is_empty() and app.screen.get_node("Background").texture == interior)
 		app.screen.back()
+		assert(app.screen.get_node("Background").texture == lobby_view)
 	assert(not app.screen.find_child("Tavern", true, false).disabled)
 	app.screen.find_child("Tavern", true, false).pressed.emit()
 	assert(app.screen.name == "Adventure" and not app.overlay.visible)
