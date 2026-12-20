@@ -157,6 +157,10 @@ func _run() -> void:
 		var left: Rect2 = scroll.get_parent().get_global_rect()
 		var right: Rect2 = app.screen.detail.get_global_rect()
 		assert(right.position.x - left.end.x == 12 and right.position.y == left.position.y and right.size.y == left.size.y)
+		assert(left.size == right.size)
+		assert(right.end.x == app.screen.balance.get_global_rect().end.x)
+		assert(right.end.x == app.screen.find_child("ShopBack", true, false).get_global_rect().end.x)
+		assert(is_equal_approx(left.position.x + right.end.x, app.size.x))
 		scroll.scroll_vertical = 65
 		assert(scroll.scroll_vertical == 65)
 		var interior: Texture2D = app.screen.get_node("Background").texture
@@ -302,9 +306,9 @@ func _run() -> void:
 		else app.screen.dynamic.get_node("Hero1")
 	var ally = app.screen.dynamic.get_node("Hero1") if combat.players[0].userId == account_id \
 		else app.screen.dynamic.get_node("Hero0")
-	assert(hero.sprite.texture.resource_path.ends_with("Warrior.png"))
+	assert(hero.sprite.texture.resource_path.ends_with("Adventurer.png"))
 	assert(ally.sprite.texture.resource_path.ends_with("Sorcerer.png"))
-	assert("Portrait provisoire" in hero.target.tooltip_text)
+	assert("Portrait provisoire" not in hero.target.tooltip_text)
 	assert("Vitesse : %d" % int(combat.players[0].stats.Speed) in
 		app.screen.dynamic.get_node("Hero0").target.tooltip_text)
 	assert(hero.hp_caption.text == "%d / %d PV" % [hero.max_hp, hero.max_hp])

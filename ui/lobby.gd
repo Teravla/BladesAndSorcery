@@ -5,6 +5,7 @@ const Merchants = preload("res://core/merchant_catalog.gd")
 
 const Battle = preload("res://ui/v3_battle.gd")
 const SHOP_GAP := 12.0
+const SHOP_MARGIN := 52.0
 const KINDS := {"Weapon": "Arme", "Armor": "Armure", "Artifact": "Artefact", "Apparel": "Tenue", "Resource": "Ressource"}
 const SLOTS := {"Weapon": "Arme", "Armor": "Armure", "Apparel": "Tenue",
 	"Artifact1": "Artefact I", "Artifact2": "Artefact II", "Artifact3": "Artefact III"}
@@ -41,11 +42,9 @@ var detail: Panel
 var hero := "ADVENTURER"
 var selected := ""
 var purchasing := false
-var shop_material := ShaderMaterial.new()
 
 
 func setup(root) -> void:
-	shop_material.shader = preload("res://ui/shop_background.gdshader")
 	app = root
 	u = app.u
 	shop_shade = u.shade($Tint, Rect2(), [
@@ -67,7 +66,6 @@ func _portrait(parent: Control, vendor: String, rect: Rect2) -> TextureRect:
 func _show_lobby() -> void:
 	shop = ""
 	rows.clear()
-	$Background.material = null
 	$Background.texture = lobby_view
 	$Tint.color = lobby_tint
 	shop_shade.hide()
@@ -109,7 +107,6 @@ func _open_shop(vendor: String) -> void:
 	if catalog.is_empty():
 		app.message("Catalogue indisponible", "Impossible de charger le catalogue des objets.")
 		return
-	$Background.material = shop_material
 	shop = vendor
 	$Background.texture = load(INTERIORS[vendor])
 	$Tint.color = Color("060a1220")
@@ -120,18 +117,20 @@ func _open_shop(vendor: String) -> void:
 
 func _show_shop() -> void:
 	u.clear(content)
+	var right := size.x - SHOP_MARGIN
+	var width := (right - SHOP_MARGIN - SHOP_GAP) / 2.0
 	var title: String = {"Blacksmith": "Forgeron", "BlackMarket": "Marché noir", "Merchant": "Marchand"}[shop]
-	u.label(content, title, Rect2(52, 26, 500, 60), 32, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	balance = u.label(content, "", Rect2(1070, 29, 318, 52), 24, u.GOLD, u.RIGHT)
-	var left: Panel = u.panel(content, Rect2(52, 104, 468, 692))
+	u.label(content, title, Rect2(SHOP_MARGIN, 26, width, 60), 32, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	balance = u.label(content, "", Rect2(right - 318, 29, 318, 52), 24, u.GOLD, u.RIGHT)
+	var left: Panel = u.panel(content, Rect2(SHOP_MARGIN, 104, width, 692))
 	var items := Merchants.items_for(catalog, shop)
 	u.label(left, "En vente", Rect2(22, 10, 260, 46), 21, u.IVORY)
-	u.label(left, "%d objets" % items.size(), Rect2(285, 10, 156, 46), 16, u.MUTED, u.RIGHT)
+	u.label(left, "%d objets" % items.size(), Rect2(width - 178, 10, 156, 46), 16, u.MUTED, u.RIGHT)
 	var scroll := ScrollContainer.new()
 	scroll.name = "ShopList"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	u.place(left, scroll, Rect2(12, 65, 444, 602))
+	u.place(left, scroll, Rect2(12, 65, width - 24, 602))
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 6)
@@ -144,13 +143,13 @@ func _show_shop() -> void:
 		row.name = id
 		row.custom_minimum_size.y = 70
 		row.mouse_force_pass_scroll_events = true
-		var name_label: Label = u.label(row, id.capitalize(), Rect2(16, 5, 277, 32), 18, u.IVORY)
-		u.label(row, KINDS[kind], Rect2(16, 36, 270, 27), 14, u.MUTED)
-		var status: Label = u.label(row, "", Rect2(291, 9, 118, 52), 16, u.GOLD, u.RIGHT)
+		var name_label: Label = u.label(row, id.capitalize(), Rect2(16, 5, width - 191, 32), 18, u.IVORY)
+		u.label(row, KINDS[kind], Rect2(16, 36, width - 191, 27), 14, u.MUTED)
+		var status: Label = u.label(row, "", Rect2(width - 177, 9, 118, 52), 16, u.GOLD, u.RIGHT)
 		rows[id] = {"button": row, "title": name_label, "status": status, "price": Merchants.cost(item).gold}
 		row.tooltip_text = id.capitalize()
-	detail = u.panel(content, Rect2(left.get_rect().end.x + SHOP_GAP, left.position.y, 483, left.size.y))
-	u.button(content, "Retour au lobby", Rect2(1148, 820, 240, 52), back, "normal")
+	detail = u.panel(content, Rect2(left.get_rect().end.x + SHOP_GAP, left.position.y, width, left.size.y))
+	u.button(content, "Retour au lobby", Rect2(right - 240, 820, 240, 52), back, "normal").name = "ShopBack"
 	_refresh_shop()
 
 
@@ -179,13 +178,14 @@ func _refresh_shop() -> void:
 
 func _hero_selector(profile: Dictionary) -> void:
 	var art: String = Battle.HERO_ART[hero]
-	u.picture(detail, "res://assets/characters/%s.png" % art, Rect2(19, 12, 84, 84))
+	var portrait: TextureRect = u.picture(detail, "res://assets/characters/%s.png" % art, Rect2(19, 12, 84, 84))
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	u.label(detail, "HÉROS", Rect2(115, 11, 315, 26), 14, u.MUTED)
 	var picker := OptionButton.new()
 	picker.name = "ShopHero"
 	picker.clip_text = true
 	picker.fit_to_longest_item = false
-	u.place(detail, picker, Rect2(115, 41, 343, 46))
+	u.place(detail, picker, Rect2(115, 41, detail.size.x - 140, 46))
 	var unlocked: Dictionary = profile.get("heroes", {"ADVENTURER": true})
 	for id in Battle.HERO_NAMES:
 		if unlocked.get(id, false):
@@ -195,7 +195,7 @@ func _hero_selector(profile: Dictionary) -> void:
 				picker.select(picker.item_count - 1)
 	picker.disabled = purchasing or not app.store.merchant_pending.is_empty()
 	picker.item_selected.connect(func(index): _choose_hero(picker.get_item_metadata(index)))
-	u.color_rect(detail, Rect2(22, 105, 439, 1), Color("524739"))
+	u.color_rect(detail, Rect2(22, 105, detail.size.x - 44, 1), Color("524739"))
 
 
 func _choose_hero(id: String) -> void:
@@ -223,7 +223,7 @@ func _starting_weapon() -> String:
 
 
 func _show_equipment(gear: Dictionary) -> void:
-	var heading: Label = u.label(detail, "Équipement", Rect2(23, 117, 438, 44), 23, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var heading: Label = u.label(detail, "Équipement", Rect2(23, 117, detail.size.x - 46, 44), 23, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	heading.name = "Equipment"
 	var y := 174
 	for slot in Merchants.EQUIPMENT_SLOTS:
@@ -232,15 +232,15 @@ func _show_equipment(gear: Dictionary) -> void:
 		var id: String = gear.get(slot, "")
 		var starter: bool = slot == "Weapon" and id.is_empty()
 		var value := _starting_weapon() if starter else id
-		var row: Panel = u.panel(detail, Rect2(20, y, 443, 74), "inset")
+		var row: Panel = u.panel(detail, Rect2(20, y, detail.size.x - 40, 74), "inset")
 		row.name = slot
 		u.label(row, SLOTS[slot], Rect2(15, 5, 280, 26), 14, u.SEA)
-		u.label(row, "Libre" if value.is_empty() else value.capitalize(), Rect2(15, 30, 302, 36),
+		u.label(row, "Libre" if value.is_empty() else value.capitalize(), Rect2(15, 30, row.size.x - 141, 36),
 			18, u.MUTED if value.is_empty() else u.IVORY)
 		if starter:
-			u.label(row, "De base", Rect2(307, 10, 116, 52), 15, u.MUTED, u.RIGHT)
+			u.label(row, "De base", Rect2(row.size.x - 136, 10, 116, 52), 15, u.MUTED, u.RIGHT)
 		elif not id.is_empty():
-			var inspect: Button = u.button(row, "Détails", Rect2(317, 14, 111, 46), _select_item.bind(id), "ghost")
+			var inspect: Button = u.button(row, "Détails", Rect2(row.size.x - 126, 14, 111, 46), _select_item.bind(id), "ghost")
 			inspect.disabled = purchasing
 		y += 83
 
@@ -249,8 +249,8 @@ func _detail_line(box: VBoxContainer, title: String, value: String, color: Color
 	var row := Control.new()
 	row.custom_minimum_size.y = 33
 	box.add_child(row)
-	u.label(row, title, Rect2(3, 0, 284, 33), 16, u.IVORY)
-	u.label(row, value, Rect2(282, 0, 130, 33), 16, color, u.RIGHT)
+	u.label(row, title, Rect2(3, 0, detail.size.x - 206, 33), 16, u.IVORY)
+	u.label(row, value, Rect2(detail.size.x - 201, 0, 130, 33), 16, color, u.RIGHT)
 
 
 func _section(box: VBoxContainer, title: String) -> void:
@@ -272,18 +272,18 @@ func _show_item(item: Dictionary, equipped: Dictionary, inventory: Dictionary) -
 	var category: String = KINDS[kind]
 	if kind == "Weapon":
 		category += "   ·   " + str(DAMAGE.get(item.attributes.damageType, item.attributes.damageType))
-	u.label(detail, category.to_upper(), Rect2(24, 119, 308, 30), 15, u.SEA)
-	var close: Button = u.button(detail, "Fermer", Rect2(341, 115, 120, 40), _select_item.bind(""), "ghost")
+	u.label(detail, category.to_upper(), Rect2(24, 119, detail.size.x - 175, 30), 15, u.SEA)
+	var close: Button = u.button(detail, "Fermer", Rect2(detail.size.x - 142, 115, 120, 40), _select_item.bind(""), "ghost")
 	close.name = "CloseItem"
 	close.disabled = purchasing
-	u.label(detail, id.capitalize(), Rect2(23, 155, 440, 44), 23, u.IVORY)
-	var banner: Panel = u.panel(detail, Rect2(22, 211, 439, 58), "inset")
+	u.label(detail, id.capitalize(), Rect2(23, 155, detail.size.x - 46, 44), 23, u.IVORY)
+	var banner: Panel = u.panel(detail, Rect2(22, 211, detail.size.x - 44, 58), "inset")
 	u.label(banner, "Équipement" if gear and owned else "Prix", Rect2(14, 4, 195, 50), 17, u.MUTED)
 	var amount := ("Équipé" if worn else "Acquis") if gear and owned else "%d or" % price.gold
-	u.label(banner, amount, Rect2(212, 4, 210, 50), 20, u.SEA if gear and owned else (u.RED if app.store.gold() < price.gold else u.GOLD), u.RIGHT)
+	u.label(banner, amount, Rect2(banner.size.x - 227, 4, 210, 50), 20, u.SEA if gear and owned else (u.RED if app.store.gold() < price.gold else u.GOLD), u.RIGHT)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	u.place(detail, scroll, Rect2(23, 280, 437, 241))
+	u.place(detail, scroll, Rect2(23, 280, detail.size.x - 46, 241))
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 1)
@@ -340,7 +340,7 @@ func _show_item(item: Dictionary, equipped: Dictionary, inventory: Dictionary) -
 		reason = Merchants.missing_cost(price, app.store.gold(), inventory)
 	if not pending.is_empty() and not retry:
 		reason = "Terminez l’achat de %s." % pending.item
-	var button: Button = u.button(detail, caption, Rect2(22, 609, 439, 59), action, "primary")
+	var button: Button = u.button(detail, caption, Rect2(22, 609, detail.size.x - 44, 59), action, "primary")
 	button.name = "Equip" if equipping else "Buy"
 	button.disabled = purchasing or not reason.is_empty()
 	button.tooltip_text = reason
@@ -350,7 +350,7 @@ func _show_item(item: Dictionary, equipped: Dictionary, inventory: Dictionary) -
 			reason = "Remplace " + replaced.capitalize()
 	elif not reason.is_empty() and pending.is_empty() and not equipping and not price.get("materials", {}).is_empty():
 		reason = "Or ou matériaux insuffisants."
-	u.paragraph(detail, reason, Rect2(22, 535, 439, 70), 15, u.MUTED, u.CENTER)
+	u.paragraph(detail, reason, Rect2(22, 535, detail.size.x - 44, 70), 15, u.MUTED, u.CENTER)
 
 
 func _equip(id: String, wear: bool) -> void:
@@ -392,9 +392,6 @@ func _buy(id: String) -> void:
 func set_background_bounds(bounds: Rect2) -> void:
 	$Tint.position = bounds.position
 	$Tint.size = bounds.size
-	# Keep the counter visible to the right of the two panels, even with a cropped backdrop.
-	var image_width := maxf(bounds.size.x, bounds.size.y * 1.6)
-	shop_material.set_shader_parameter("shift", maxf(0.0, 495.0 / image_width - 0.19))
 
 
 func back() -> void:

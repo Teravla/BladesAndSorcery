@@ -11,7 +11,7 @@ const HERO_NAMES := {
 	"ALCHEMIST": "Alchimiste",
 }
 const HERO_ART := {
-	"ADVENTURER": "Warrior", "WARRIOR": "Warrior", "ROGUE": "Rogue",
+	"ADVENTURER": "Adventurer", "WARRIOR": "Warrior", "ROGUE": "Rogue",
 	"HUNTER": "Archer", "MAGE": "Sorcerer", "NECROMANCER": "Necromancer",
 	"ALCHEMIST": "Alchemist",
 }
@@ -299,7 +299,6 @@ func _expedition(status: Label) -> void:
 		var name: String = HERO_NAMES.get(hero_id, hero_id)
 		name += " · vous" if player.userId == app.nakama.uid else " · " + str(player.get("username", player.userId))
 		var actor := _actor(player, HERO_ART[hero_id], name)
-		actor.placeholder_art = hero_id == "ADVENTURER"
 		actor.active = state.currentTurn == "P:" + str(player.userId)
 		var fighter := _place_fighter(actor, -1, i, count, mini(2, count), 23.0, 568.0)
 		fighter.name = "Hero" + str(i)
