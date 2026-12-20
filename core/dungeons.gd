@@ -159,7 +159,8 @@ static func _node_met(node: Dictionary, progress: Dictionary) -> bool:
 			value = int(progress.get("crafted", {}).get(target, 0))
 		"equipmentLevel":
 			var levels: Dictionary = progress.get("equipmentLevels", {})
-			value = maxi(int(levels.get("weapon", 0)), int(levels.get("armor", 0))) \
+			value = maxi(maxi(int(levels.get("weapon", 0)), int(levels.get("armor", 0))), \
+				maxi(int(levels.get("apparel", 0)), int(levels.get("artifact", 0)))) \
 				if target == "any" else int(levels.get(target, 0))
 		"bossDefeatedAllAlive":
 			value = int(progress.get("flawlessBosses", {}).get(target, 0))

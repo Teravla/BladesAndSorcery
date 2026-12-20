@@ -36,6 +36,8 @@ type price struct {
 
 type model struct {
 	attrID
+	Profile  string `xml:"equipmentProfile,attr"`
+	Vendor   string `xml:"vendor,attr"`
 	Kind     string `xml:"type,attr"`
 	Damage   string `xml:"damageType,attr"`
 	Default  bool   `xml:"unlockedByDefault,attr"`
@@ -106,7 +108,7 @@ func loadCatalog(root string) (*catalog, error) {
 	if c.boss.HP <= 0 || c.boss.Damage <= 0 {
 		return nil, fmt.Errorf("missing Boss tier")
 	}
-	for _, file := range []string{"entities/heroes", "entities/ennemies", "items/weapon", "items/armor", "items/resource", "items/artifact"} {
+	for _, file := range []string{"entities/heroes", "entities/ennemies", "items/weapon", "items/armor", "items/apparel", "items/resource", "items/artifact"} {
 		var doc struct {
 			Heroes  []model `xml:"Hero"`
 			Enemies []model `xml:"Enemy"`
@@ -225,7 +227,17 @@ func (c *catalog) selectHero(p *fighter, id string, a *account) bool {
 		}
 		f.applyItem(c.items[w], 1)
 	}
-	f.applyItem(c.items[f.Gear["Armor"]], 1)
+	// The third artifact is optional for Flexible and absent on dual wielders.
+	if m.Profile != "FLEXIBLE" && m.Profile != "SINGLE_WEAPON" {
+		delete(f.Gear, "Artifact3")
+	}
+	for _, slot := range []string{"Armor", "Apparel", "Artifact1", "Artifact2", "Artifact3"} {
+		if id := f.Gear[slot]; id != "" {
+			f.applyItem(c.items[id], 1)
+		}
+	}
+	// Some outfits raise the minimum more than the maximum.
+	f.Stats["DamageMax"] = max(f.Stats["DamageMin"], f.Stats["DamageMax"])
 	f.Max = f.Stats.n("MaxHP")
 	f.HP = f.Max
 	*p = *f
@@ -304,7 +316,7 @@ func (q condition) met(a *account) bool {
 		case "equipmentLevel":
 			n = a.Levels[t]
 			if t == "any" {
-				n = max(a.Levels["weapon"], a.Levels["armor"])
+				n = max(a.Levels["weapon"], a.Levels["armor"], a.Levels["apparel"], a.Levels["artifact"])
 			}
 		default:
 			return false
@@ -316,10 +328,18 @@ func (q condition) met(a *account) bool {
 }
 
 func (m model) vendor() string {
+	switch m.Vendor {
+	case "merchant":
+		return "Merchant"
+	case "blacksmith":
+		return "Blacksmith"
+	case "cagliostro_black_market":
+		return "BlackMarket"
+	}
 	switch m.Kind {
 	case "Weapon", "Armor":
 		return "Blacksmith"
-	case "Artifact":
+	case "Artifact", "Apparel":
 		return "BlackMarket"
 	case "Resource":
 		switch m.ID {
@@ -334,12 +354,39 @@ func (m model) vendor() string {
 	return ""
 }
 
+// Keep the first two slots occupied when a player removes an artifact:
+// heroes with two slots always use the first two choices.
+func (a *account) setArtifact(id string, wear bool) bool {
+	slots := [...]string{"Artifact1", "Artifact2", "Artifact3"}
+	for i, slot := range slots {
+		if a.Gear[slot] == id {
+			if wear {
+				return true
+			}
+			delete(a.Gear, slot)
+			for j := i + 1; j < len(slots) && a.Gear[slots[j]] != ""; j++ {
+				a.Gear[slots[j-1]] = a.Gear[slots[j]]
+				delete(a.Gear, slots[j])
+			}
+			return true
+		}
+		if wear && a.Gear[slot] == "" {
+			a.Gear[slot] = id
+			return true
+		}
+	}
+	return false
+}
+
 func (a *account) shop(m model, cmd command) bool {
 	id, k := m.ID, m.Kind
-	gear := k == "Weapon" || k == "Armor"
+	gear := k == "Weapon" || k == "Armor" || k == "Apparel" || k == "Artifact"
 	if cmd.Type == "equip" || cmd.Type == "unequip" {
 		if !gear || a.Inventory[id] < 1 {
 			return false
+		}
+		if k == "Artifact" {
+			return a.setArtifact(id, cmd.Type == "equip")
 		}
 		if cmd.Type == "equip" {
 			a.Gear[k] = id

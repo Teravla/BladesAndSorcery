@@ -138,9 +138,40 @@ func _run() -> void:
 		assert(not app.screen.find_child(id, true, false).disabled)
 		app.screen.find_child(id, true, false).pressed.emit()
 		assert(app.screen.shop == id)
+		var outfit: String = {"Merchant": "BattleMonkAttire", "Blacksmith": "CelestialGarment",
+			"BlackMarket": "ShadowWeaverCloak"}[id]
+		var vendor_items := preload("res://core/merchant_catalog.gd").items_for(app.screen.catalog, id)
+		assert(vendor_items.any(func(entry): return entry.attributes.id == outfit))
 		var resource: String = {"Blacksmith": "IronIngot", "BlackMarket": "SoulFragment", "Merchant": "Cloth"}[id]
 		app.screen._select_item(resource)
+		assert(app.screen.find_child("Buy", true, false).disabled)
+		reward_session.profile.wallet = 100
+		app.screen._select_item(resource)
 		assert(not app.screen.find_child("Buy", true, false).disabled)
+		reward_session.profile.wallet = 0
+		if id == "BlackMarket":
+			reward_session.profile.wallet = 100
+			for item in ["ApprenticeRobe", "AshBomb"]:
+				app.screen._select_item(item)
+				assert(not app.screen.find_child("Buy", true, false).disabled)
+			app.screen._select_item("Heartstone")
+			assert(app.screen.find_child("Buy", true, false).disabled)
+			reward_session.profile.merchant_inventory.merge({"ArcaneDust": 1, "SlimeBall": 1})
+			app.screen._select_item("Heartstone")
+			assert(app.screen.find_child("Buy", true, false).text == "Fabriquer")
+			assert(not app.screen.find_child("Buy", true, false).disabled)
+			reward_session.profile.merchant_inventory.merge({"AshBomb": 1, "ApprenticeRobe": 1,
+				"CharmOfFocus": 1, "HeavyRing": 1, "Heartstone": 1})
+			reward_session.profile.equipment = {"Artifact1": "AshBomb", "Artifact2": "CharmOfFocus",
+				"Artifact3": "HeavyRing", "Apparel": "ApprenticeRobe"}
+			app.screen._toggle_owned()
+			for item in ["AshBomb", "ApprenticeRobe"]:
+				app.screen._select_item(item)
+				assert(app.screen.find_child("Equip", true, false).text == "Retirer")
+			app.screen._select_item("Heartstone")
+			assert(app.screen.find_child("Equip", true, false).disabled)
+			reward_session.profile.equipment = {}
+			reward_session.profile.wallet = 0
 		if id == "Blacksmith":
 			app.screen._select_item("MilitiaSword")
 			assert(app.screen.find_child("Buy", true, false).disabled)

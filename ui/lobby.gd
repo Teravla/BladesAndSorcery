@@ -30,9 +30,9 @@ func _show_lobby() -> void:
 	var balance: Label = u.label(content, "%d or" % app.store.gold(), Rect2(1100, 35, 250, 45), 21, u.GOLD, u.RIGHT)
 	balance.name = "Balance"
 	var destinations := [
-		{"id": "Blacksmith", "name": "Forgeron", "description": "Armes, armures et matériaux."},
+		{"id": "Blacksmith", "name": "Forgeron", "description": "Armes, armures, tenue et matériaux."},
 		{"id": "BlackMarket", "name": "Marché noir", "description": "Vêtements, artefacts et matériaux."},
-		{"id": "Merchant", "name": "Marchand", "description": "Ressources et réserves."},
+		{"id": "Merchant", "name": "Marchand", "description": "Ressources et tenue de moine."},
 		{"id": "Tavern", "name": "Auberge", "description": "Choisir un donjon et rechercher un groupe."},
 	]
 	for i in destinations.size():
@@ -68,14 +68,13 @@ func _show_shop() -> void:
 	u.label(content, "%d or" % app.store.gold(), Rect2(1050, 50, 280, 50), 22, u.GOLD, u.RIGHT)
 	var gear := Merchants.equipped(app.nakama.profile)
 	var items := Merchants.items_for(catalog, shop)
-	if shop == "Blacksmith":
-		var inventory: Dictionary = app.store.merchant_inventory()
-		u.button(content, "Tout afficher" if owned_only else "Mon équipement",
-			Rect2(425, 55, 245, 48), _toggle_owned, "ghost")
-		if owned_only:
-			items = items.filter(func(entry): return entry.attributes.type != "Resource" and inventory.get(entry.attributes.id, 0) > 0)
-			if items.is_empty():
-				u.label(content, "Aucune arme ou armure possédée.", Rect2(110, 135, 560, 56), 18, u.MUTED)
+	var inventory: Dictionary = app.store.merchant_inventory()
+	u.button(content, "Tout afficher" if owned_only else "Mon équipement",
+		Rect2(425, 55, 245, 48), _toggle_owned, "ghost")
+	if owned_only:
+		items = items.filter(func(entry): return entry.attributes.type != "Resource" and inventory.get(entry.attributes.id, 0) > 0)
+		if items.is_empty():
+			u.label(content, "Aucun équipement acheté ici.", Rect2(110, 135, 560, 56), 18, u.MUTED)
 	var start := page * 8
 	for index in range(start, mini(start + 8, items.size())):
 		var item: Dictionary = items[index]
@@ -92,9 +91,14 @@ func _show_shop() -> void:
 		u.button(content, "Suivant", Rect2(450, 695, 220, 50), _change_page.bind(1))
 	if not selected.is_empty():
 		_show_item(catalog.items[selected])
-	var summary := "Arme : %s     ·     Armure : %s" % [gear.get("Weapon", "aucune"), gear.get("Armor", "aucune")]
-	u.paragraph(content, summary + "\nÉquipez vos objets chez le forgeron avant de partir en expédition.",
-		Rect2(110, 760, 1100, 60), 16, u.MUTED)
+	var summary := "Arme : %s     ·     Armure : %s     ·     Tenue : %s" % [
+		gear.get("Weapon", "aucune"), gear.get("Armor", "aucune"), gear.get("Apparel", "aucune")]
+	var artifacts := PackedStringArray()
+	for slot in Merchants.ARTIFACT_SLOTS:
+		if gear.has(slot):
+			artifacts.append(gear[slot])
+	summary += "\nArtefacts : " + ("aucun" if artifacts.is_empty() else "  ·  ".join(artifacts))
+	u.paragraph(content, summary, Rect2(110, 760, 1240, 68), 16, u.MUTED)
 	u.button(content, "Lobby", Rect2(1180, 835, 180, 45), back, "ghost")
 
 
@@ -112,10 +116,16 @@ func _show_item(item: Dictionary) -> void:
 	var kind: String = item.attributes.type
 	var inventory: Dictionary = app.store.merchant_inventory()
 	var owned := int(inventory.get(id, 0))
-	var gear := kind in ["Weapon", "Armor"]
+	var gear := kind in Merchants.GEAR_TYPES
+	var equipped := Merchants.equipped(app.nakama.profile)
 	var lines := PackedStringArray()
-	if gear:
-		var current: String = Merchants.equipped(app.nakama.profile).get(kind, "")
+	if kind == "Artifact":
+		var slot: Variant = equipped.find_key(id)
+		if slot != null:
+			lines.append("Équipé en position %s" % str(slot).right(1))
+		lines.append("Le guerrier, le voleur et l’alchimiste utilisent les deux premiers artefacts. Les autres héros en utilisent trois.")
+	elif gear:
+		var current: String = equipped.get(kind, "")
 		lines.append("Équipé : " + ("aucun" if current.is_empty() else current))
 		if kind == "Weapon":
 			lines.append("Type de dégâts : " + str(item.attributes.damageType))
@@ -127,7 +137,7 @@ func _show_item(item: Dictionary) -> void:
 			lines.append("%s : %d / %d" % [material, inventory.get(material, 0), price.materials[material]])
 	for effects in Loader.children(item, "Effects"):
 		for effect in effects.children:
-			if effect.tag in ["DamageMin", "DamageMax", "Soak", "MaxHP"]:
+			if effect.tag in ["DamageMin", "DamageMax", "Soak", "MaxHP", "RegenValue"]:
 				lines.append("%s : %+d" % [effect.tag, effect.value])
 			else:
 				lines.append("%s : %+d %%" % [effect.tag, roundi(effect.value * 100)])
@@ -146,19 +156,17 @@ func _show_item(item: Dictionary) -> void:
 	var action := _buy.bind(id)
 	var equipping := gear and owned > 0 and not retry
 	if equipping:
-		var wear: bool = Merchants.equipped(app.nakama.profile).get(kind) != id
+		var wear := not equipped.values().has(id)
+		if wear and kind == "Artifact" and equipped.has("Artifact3"):
+			reason = "Retirez un artefact pour libérer un emplacement."
 		caption = "Équiper" if wear else "Retirer"
 		action = _equip.bind(id, wear)
 	elif retry:
 		caption = "Réessayer"
-	elif gear:
+	else:
 		if not price.get("materials", {}).is_empty():
 			caption = "Fabriquer"
 		reason = Merchants.missing_cost(price, app.store.gold(), inventory)
-	elif kind == "Artifact" and owned > 0:
-		reason = "Déjà acquis."
-	elif kind not in ["Resource", "Artifact"] or price.is_empty():
-		reason = "Disponible ultérieurement."
 	if not pending.is_empty() and not retry:
 		reason = "Terminez l’achat de %s." % pending.item
 	var button: Button = u.button(panel, caption, Rect2(115, 475, 370, 55), action, "primary")

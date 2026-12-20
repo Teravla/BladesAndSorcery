@@ -532,7 +532,10 @@ func _selection(status: Label) -> void:
 			func(id = str(player.userId)): client.vote_leader(id), "ghost")
 		var gear: Dictionary = player.get("equipment", {})
 		if not gear.is_empty():
-			u.label(dynamic, " · ".join(gear.values()), Rect2(70, y + 66, 475, 26), 15, u.GOLD)
+			var detail: Label = u.label(dynamic, " · ".join(gear.values()), Rect2(70, y + 66, 475, 26), 15, u.GOLD)
+			detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			detail.tooltip_text = "\n".join(gear.values())
+			detail.mouse_filter = Control.MOUSE_FILTER_PASS
 		y += 100
 
 	u.label(dynamic, "Choisissez votre héros", Rect2(620, 145, 500, 45), 22, u.GOLD)

@@ -139,6 +139,22 @@ def run():
     prepared = rpc(token, "join", dungeon="dungeon_01")["state"]
     assert prepared["players"][0]["equipment"]["Weapon"] == "MilitiaSword"
     rpc(token, "leave", runId=prepared["runId"], revision=prepared["revision"])
+    # Use another party member to check the black market independently.
+    buyer = next(t for t in users.values() if t != token and rpc(t, "profile")["profile"]["wallet"] >= 50)
+    before = rpc(buyer, "profile")["profile"]["wallet"]
+    for item in ("ApprenticeRobe", "AshBomb"):
+        purchase = dict(item=item, vendor="BlackMarket", transaction=secrets.token_hex(16))
+        for reply in repeat(lambda: rpc(buyer, "buy", **purchase)):
+            assert reply["profile"]["merchant_inventory"][item] == 1
+        rpc(buyer, "equip", item=item)
+    profile = rpc(buyer, "profile")["profile"]
+    assert profile["wallet"] == before - 50 and profile["distinctArtifacts"] == 1
+    prepared = rpc(buyer, "join", dungeon="dungeon_01")["state"]
+    assert prepared["players"][0]["equipment"] == {"Apparel": "ApprenticeRobe", "Artifact1": "AshBomb"}
+    rpc(buyer, "leave", runId=prepared["runId"], revision=prepared["revision"])
+    for item in ("ApprenticeRobe", "AshBomb"):
+        rpc(buyer, "unequip", item=item)
+    assert not rpc(buyer, "profile")["profile"]["equipment"]
     print("OK - 4 users, authorization, replay, recovery, victory, rewards and trade")
 
 
