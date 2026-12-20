@@ -245,7 +245,6 @@ func (c *catalog) selectHero(p *fighter, id string, a *account) bool {
 }
 
 type account struct {
-	Display   string            `json:"display_name,omitempty"`
 	Wallet    int64             `json:"wallet"`
 	Best      int               `json:"best_floor"`
 	Games     int               `json:"games"`

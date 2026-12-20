@@ -10,8 +10,6 @@ import (
 	"io"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/heroiclabs/nakama-common/api"
 	"github.com/heroiclabs/nakama-common/runtime"
@@ -20,7 +18,6 @@ import (
 const protocol = "bas7-v3.1"
 
 type command struct {
-	Display     string `json:"displayName"`
 	Version     string `json:"version"`
 	Type        string `json:"type"`
 	Dungeon     string `json:"dungeon"`
@@ -61,6 +58,14 @@ func registerGame(ctx context.Context, db *sql.DB, nk runtime.NakamaModule, i ru
 		return err
 	}
 	if err = backfillHistory(ctx, nk); err != nil {
+		return err
+	}
+	if err = i.RegisterBeforeUpdateAccount(func(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, in *api.UpdateAccountRequest) (*api.UpdateAccountRequest, error) {
+		if in.Username != nil || in.DisplayName != nil {
+			return nil, runtime.NewError("Le nom du compte est fixe.", 7)
+		}
+		return in, nil
+	}); err != nil {
 		return err
 	}
 	if err = i.RegisterBeforeWriteStorageObjects(deny[api.WriteStorageObjectsRequest]); err != nil {
@@ -200,9 +205,6 @@ func (c *catalog) join(b *batch, uid, name string, cmd command, now int64) (resp
 	if err != nil {
 		return response{}, err
 	}
-	if a.Display != "" {
-		name = a.Display
-	}
 	if !r.join(c, uid, name, a) {
 		return response{Error: "Donjon verrouillé ou salon complet."}, nil
 	}
@@ -224,17 +226,6 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 		return response{Status: "ok"}, nil
 	case "buy", "equip", "unequip":
 		return c.trade(b, uid, cmd)
-	case "rename":
-		name := strings.TrimSpace(cmd.Display)
-		if name == "" || utf8.RuneCountInString(name) > 32 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
-			return response{Error: "Nom de profil invalide."}, nil
-		}
-		a, err := b.account(uid)
-		if err != nil {
-			return response{}, err
-		}
-		a.Display = name
-		return response{Profile: a}, b.saveAccount(uid, a, nil)
 	}
 	var m membership
 	if _, err := b.read(members, "current", uid, &m); err != nil {

@@ -120,8 +120,6 @@ func _header() -> void:
 	u.picture($HUD, "res://assets/emblem.svg", Rect2(27, 16, 54, 54))
 	u.label($HUD, "Salle %d / %d" % [state.room, state.max_rooms], Rect2(97, 7, 203, 38), 21, u.GOLD)
 	u.label($HUD, "%d points" % state.score, Rect2(97, 44, 203, 31), 17, u.IVORY)
-	if state.get("creative", false):
-		u.label($HUD, "Mode Créatif", Rect2(1125, 142, 270, 42), 19, u.SEA, u.RIGHT)
 	var description := u.label($HUD, state.description, Rect2(45, 98, 1350, 45), 19, u.IVORY, u.CENTER)
 	description.add_theme_color_override("font_outline_color", Color("0a0c12"))
 	description.add_theme_constant_override("outline_size", 5)
@@ -530,9 +528,7 @@ func _ending() -> void:
 	u.label(panel, "Salle %d sur %d    ·    Ennemis vaincus  %d" % [state.room, state.max_rooms, state.kills],
 		Rect2(15, 410, 812, 43), 21, u.MUTED, u.CENTER)
 	var score := "Score final    %d" % state.score
-	if state.get("creative", false):
-		score += "   ·   Mode Créatif"
-	u.label(panel, score, Rect2(17, 457, 808, 55), 26 if state.get("creative", false) else 30, u.GOLD, u.CENTER, true)
+	u.label(panel, score, Rect2(17, 457, 808, 55), 30, u.GOLD, u.CENTER, true)
 	if not saved:
 		u.label(panel, "Échec de la sauvegarde du résultat.", Rect2(17, 510, 808, 46), 20, u.RED, u.CENTER)
 		u.button(panel, "Réessayer", Rect2(103, 569, 302, 65), _retry_end, "primary")

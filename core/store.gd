@@ -47,10 +47,8 @@ static var GAMEPLAY: Dictionary = {
 
 var settings := GAMEPLAY.duplicate(true)
 var access := ACCESS.duplicate(true)
-var creative_mode := false
 var tutorial_offered := false
 var player_name := "Aventurier"
-var _locked: Array = []
 var _progress := {}
 var _progress_dirty := false
 var _gold_ledger := {}
@@ -124,7 +122,6 @@ func load_settings() -> void:
 	var saved := _load(_directory.path_join("settings.json"))
 	settings = _normalize(saved.get("settings", {}), GAMEPLAY)
 	access = _normalize(saved.get("access", {}), ACCESS)
-	creative_mode = saved.get("creative_mode", false) == true
 	tutorial_offered = saved.get("tutorial_offered", false) == true
 	# Les anciennes préférences plafonnaient par défaut la progression à 10.
 	if not saved.has("player_name") and settings.DangerLimit == 10:
@@ -132,11 +129,6 @@ func load_settings() -> void:
 	player_name = "Aventurier"
 	if saved.get("player_name") is String and not saved.player_name.strip_edges().is_empty():
 		player_name = saved.player_name.strip_edges().left(20)
-	_locked.clear()
-	if saved.get("locked") is Array:
-		for key in saved.locked:
-			if key is String and (key.count("/") == 1 or key.begins_with("user1/")):
-				_locked.append(key.trim_prefix("user1/"))
 	_progress.clear()
 	_progress_dirty = false
 	_gold_ledger.clear()
@@ -173,7 +165,7 @@ func save_settings() -> bool:
 		return false
 	var ok := _write(_directory.path_join("settings.json"), {
 		"settings": settings, "access": access, "player_name": player_name,
-		"locked": _locked, "creative_mode": creative_mode, "progress": _progress,
+		"progress": _progress,
 		"tutorial_offered": tutorial_offered,
 		"gold_ledger": _gold_ledger,
 	})
@@ -183,23 +175,22 @@ func save_settings() -> bool:
 	return ok
 
 
-func rules_for(creative: bool) -> Dictionary:
-	return settings.duplicate(true) if creative else GAMEPLAY.duplicate(true)
+func rules_for() -> Dictionary:
+	return GAMEPLAY.duplicate(true)
 
 
-## Seules les exceptions au catalogue initial sont conservées sur disque.
 func unlocked(kind: String, personality: String) -> bool:
 	if kind not in Actors.HEROES or personality not in Actors.personalities:
 		return false
-	return creative_unlocked(kind, personality) if creative_mode else _is_unlocked("personality", personality)
+	return _is_unlocked("personality", personality)
 
 
 func class_unlocked(kind: String) -> bool:
-	return kind in UNLOCK_ORDER.kind and (creative_mode or _is_unlocked("kind", kind))
+	return kind in UNLOCK_ORDER.kind and _is_unlocked("kind", kind)
 
 
 func artifact_unlocked(id: String) -> bool:
-	return id in UNLOCK_ORDER.artifact and (creative_mode or _is_unlocked("artifact", id))
+	return id in UNLOCK_ORDER.artifact and _is_unlocked("artifact", id)
 
 
 static func valid_starters(value: Variant) -> bool:
@@ -310,28 +301,6 @@ func sell(state: Dictionary, index: int) -> Dictionary:
 		state.merge(before, true)
 		return {"ok": false, "message": "Vente impossible : la sauvegarde a échoué."}
 	return {"ok": false, "message": "Objet vendu, mais le portefeuille n’a pas pu être enregistré. Réessayez de sauvegarder."}
-
-
-func creative_unlocked(kind: String, personality: String) -> bool:
-	if kind not in Actors.HEROES or personality not in Actors.personalities:
-		return false
-	return personality == "Standard" or "/".join([kind, personality]) not in _locked
-
-
-func set_unlocked(kind: String, personality: String, allowed: bool) -> bool:
-	if kind not in Actors.HEROES or personality not in Actors.personalities:
-		return false
-	if personality == "Standard":
-		return allowed
-	var previous := _locked.duplicate()
-	var key := "/".join([kind, personality])
-	_locked.erase(key)
-	if not allowed:
-		_locked.append(key)
-	if save_settings():
-		return true
-	_locked = previous
-	return false
 
 
 func _folder(profile: String) -> String:

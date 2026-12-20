@@ -17,7 +17,7 @@ func load_settings() -> void:
 
 func attach(client) -> void:
 	session = client
-	player_name = client.profile.get("display_name", client.username)
+	player_name = client.username
 	merchant_pending = {}
 	sync_failed = false
 	sync_changed.emit()
@@ -41,24 +41,7 @@ func save_settings() -> bool:
 		player_name = _local_name
 	var ok := super.save_settings()
 	player_name = display
-	if ok and not is_guest() and session.profile.get("display_name", session.username) != display:
-		_rename(session, display)
 	return ok
-
-
-func _rename(current, display: String) -> void:
-	while syncing:
-		await sync_changed
-	if current != session:
-		return
-	syncing = true
-	var result: Dictionary = await current.game_command({"type": "rename", "displayName": display})
-	syncing = false
-	if current == session:
-		sync_failed = result.has("error")
-		if sync_failed:
-			player_name = current.profile.get("display_name", current.username)
-	sync_changed.emit()
 
 
 func gold() -> int:

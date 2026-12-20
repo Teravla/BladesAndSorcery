@@ -13,7 +13,7 @@ func setup(root) -> void:
 	$Heading.add_theme_font_override("font", u.heading)
 	u.label(self, app.store.player_name, Rect2(1160, 40, 214, 55), 19, u.IVORY, u.RIGHT)
 	var panel := $Adventures
-	var saves: Array = app.store.saves()
+	var saves: Array = app.store.statistical_saves()
 	if saves.is_empty():
 		u.picture(panel, "res://assets/emblem.svg", Rect2(560, 127, 122, 122))
 		u.label(panel, "Aucune aventure", Rect2(50, 281, 1142, 63), 32, u.GOLD, u.CENTER, true)
@@ -48,8 +48,6 @@ func _row(rows: VBoxContainer, game: Dictionary) -> void:
 	dungeon.tooltip_text = game.dungeon
 	u.label(row, "Salle %d / %d" % [game.room, game.max_rooms], Rect2(530, 53, 323, 40), 19, u.MUTED)
 	var score := "%d points" % game.score
-	if game.get("creative", false):
-		score += "   ·   Mode Créatif"
 	u.label(row, score, Rect2(530, 94, 323, 36), 19, u.GOLD)
 	if game.phase in ["dead", "victory"]:
 		var won: bool = game.phase == "victory"

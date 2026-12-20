@@ -3,6 +3,12 @@ extends Control
 const Loader = preload("res://models/v3_loader.gd")
 const Merchants = preload("res://core/merchant_catalog.gd")
 
+const PORTRAITS := {
+	"Blacksmith": "res://assets/merchants/forge.png",
+	"BlackMarket": "res://assets/merchants/market.png",
+	"Merchant": "res://assets/merchants/merchant.png",
+}
+
 var app
 var u
 var content: Control
@@ -22,6 +28,12 @@ func setup(root) -> void:
 	_show_lobby()
 
 
+func _portrait(parent: Control, vendor: String, rect: Rect2) -> TextureRect:
+	var portrait: TextureRect = u.picture(parent, PORTRAITS[vendor], rect)
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return portrait
+
+
 func _show_lobby() -> void:
 	shop = ""
 	u.clear(content)
@@ -33,19 +45,27 @@ func _show_lobby() -> void:
 		{"id": "Blacksmith", "name": "Forgeron", "description": "Armes, armures, tenue et matériaux."},
 		{"id": "BlackMarket", "name": "Marché noir", "description": "Vêtements, artefacts et matériaux."},
 		{"id": "Merchant", "name": "Marchand", "description": "Ressources et tenue de moine."},
-		{"id": "Tavern", "name": "Auberge", "description": "Choisir un donjon et rechercher un groupe."},
 	]
 	for i in destinations.size():
 		var destination: Dictionary = destinations[i]
-		var x := 260 + (i % 2) * 470
-		var y := 230 + int(i / 2) * 220
-		var card: Panel = u.panel(content, Rect2(x, y, 440, 190))
-		u.label(card, destination.description, Rect2(25, 82, 390, 40), 16, u.MUTED, u.CENTER)
-		var action := _open_shop.bind(destination.id)
-		if destination.id == "Tavern":
-			action = func(): app.navigate("adventure", "start_menu")
-		var button: Button = u.button(card, destination.name, Rect2(35, 20, 370, 55), action, "primary")
+		var card: Panel = u.panel(content, Rect2(95 + i * 425, 222, 400, 440))
+		var portrait: TextureRect = _portrait(card, destination.id, Rect2(55, 16, 290, 290))
+		portrait.name = "Portrait" + destination.id
+		portrait.mouse_filter = Control.MOUSE_FILTER_STOP
+		portrait.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		portrait.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+				_open_shop(destination.id)
+		)
+		var button: Button = u.button(card, destination.name, Rect2(22, 319, 356, 52),
+			_open_shop.bind(destination.id), "primary")
 		button.name = destination.id
+		u.paragraph(card, destination.description, Rect2(14, 376, 372, 56), 16, u.MUTED, u.CENTER)
+	var tavern: Panel = u.panel(content, Rect2(95, 690, 1250, 100))
+	var enter: Button = u.button(tavern, "Auberge", Rect2(22, 24, 356, 52),
+		func(): app.navigate("adventure", "start_menu"), "primary")
+	enter.name = "Tavern"
+	u.label(tavern, "Choisir un donjon et rechercher un groupe.", Rect2(420, 20, 790, 60), 19, u.IVORY)
 	u.button(content, "Retour", Rect2(1180, 835, 180, 45), back, "ghost")
 
 
@@ -64,13 +84,14 @@ func _open_shop(vendor: String) -> void:
 func _show_shop() -> void:
 	u.clear(content)
 	var title: String = {"Blacksmith": "Forgeron", "BlackMarket": "Marché noir", "Merchant": "Marchand"}[shop]
-	u.label(content, title, Rect2(100, 50, 900, 60), 32, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_portrait(content, shop, Rect2(110, 30, 84, 84))
+	u.label(content, title, Rect2(212, 40, 390, 64), 29, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	u.label(content, "%d or" % app.store.gold(), Rect2(1050, 50, 280, 50), 22, u.GOLD, u.RIGHT)
 	var gear := Merchants.equipped(app.nakama.profile)
 	var items := Merchants.items_for(catalog, shop)
 	var inventory: Dictionary = app.store.merchant_inventory()
 	u.button(content, "Tout afficher" if owned_only else "Mon équipement",
-		Rect2(425, 55, 245, 48), _toggle_owned, "ghost")
+		Rect2(624, 48, 290, 48), _toggle_owned, "ghost")
 	if owned_only:
 		items = items.filter(func(entry): return entry.attributes.type != "Resource" and inventory.get(entry.attributes.id, 0) > 0)
 		if items.is_empty():
@@ -91,6 +112,10 @@ func _show_shop() -> void:
 		u.button(content, "Suivant", Rect2(450, 695, 220, 50), _change_page.bind(1))
 	if not selected.is_empty():
 		_show_item(catalog.items[selected])
+	else:
+		var welcome: Panel = u.panel(content, Rect2(720, 135, 600, 570))
+		_portrait(welcome, shop, Rect2(62, 18, 476, 476))
+		u.label(welcome, "Sélectionnez un objet", Rect2(20, 500, 560, 55), 19, u.GOLD, u.CENTER)
 	var summary := "Arme : %s     ·     Armure : %s     ·     Tenue : %s" % [
 		gear.get("Weapon", "aucune"), gear.get("Armor", "aucune"), gear.get("Apparel", "aucune")]
 	var artifacts := PackedStringArray()

@@ -127,8 +127,7 @@ func _refresh() -> void:
 	for key in traits:
 		var locked: bool = not app.store.unlocked(kind, key)
 		traits[key].disabled = locked
-		traits[key].tooltip_text = _unlock_hint("personality", key) if locked and not app.store.creative_mode \
-			else ("Désactivé dans les options créatives." if locked else TRAIT_INFO[key])
+		traits[key].tooltip_text = _unlock_hint("personality", key) if locked else TRAIT_INFO[key]
 	for key in artifacts:
 		var locked: bool = not app.store.artifact_unlocked(key)
 		artifacts[key].disabled = locked
@@ -136,7 +135,7 @@ func _refresh() -> void:
 	trait_hint.text = TRAIT_INFO[personality]
 	artifact_hint.text = Items.item(artifact).description
 	u.clear(portrait)
-	var stats: Dictionary = app.game.preview(kind, personality, artifact, app.store.rules_for(app.store.creative_mode))
+	var stats: Dictionary = app.game.preview(kind, personality, artifact, app.store.rules_for())
 	var image := u.picture(portrait, "res://assets/characters/%s.png" % kind, Rect2(40, 140, 426, 288))
 	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if u.access.get("TextureFilter", "original") == "original" else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 	image.add_to_group("pixel_art")

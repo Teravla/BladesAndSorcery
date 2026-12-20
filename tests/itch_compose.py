@@ -39,13 +39,16 @@ def verify():
 
     uid, email = api.login("one@example.invalid")
     _, second = api.login("two@example.invalid")
-    api.rpc(email, "rename", displayName="Persisted")
+    original = api.call("account", {}, email, "GET")["user"]["username"]
+    api.call("account", {"username": "Changed"}, email, "PUT", reject=403)
+    api.call("account", {"display_name": "Changed"}, email, "PUT", reject=403)
+    api.call("rpc/bas7?unwrap=true", dict(version=api.VERSION, type="rename", displayName="Changed"), email, reject=400)
     run_id = api.rpc(email, "join", dungeon="dungeon_01")["state"]["runId"]
     api.call("account/link", payload("first"), email)
     linked = authenticate("rotated")
     assert account(linked) == uid
     assert api.rpc(linked, "profile")["activeRun"] == run_id
-    assert api.rpc(linked, "profile")["profile"]["display_name"] == "Persisted"
+    assert api.call("account", {}, linked, "GET")["user"]["username"] == original
     authenticate("expired", reject=True)
     token = authenticate("other")
     other = account(token)

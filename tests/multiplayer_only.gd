@@ -127,10 +127,16 @@ func _run() -> void:
 	online._use_server(false)
 	app.nakama.username = "Joueur"
 	app.nakama.uid = account_id
-	app.nakama.profile = {"wallet": 0, "best_floor": 0, "run": {}, "solo": {}}
+	app.nakama.profile = {"display_name": "Ancien alias", "wallet": 0, "best_floor": 0, "run": {}, "solo": {}}
 	app.nakama.authenticated.emit()
 	app.nakama._welcome()
 	assert(app.screen.name == "Lobby" and not app.overlay.visible)
+	assert(app.store.player_name == "Joueur")
+	var portraits := []
+	for vendor in ["Blacksmith", "BlackMarket", "Merchant"]:
+		var art: TextureRect = app.screen.find_child("Portrait" + vendor, true, false)
+		assert(art.texture != null and art.texture.resource_path not in portraits)
+		portraits.append(art.texture.resource_path)
 	var reward_session := FakeRewardSession.new()
 	reward_session.profile = app.nakama.profile
 	app.store.attach(reward_session)

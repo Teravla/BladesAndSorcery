@@ -128,7 +128,7 @@ Godot uses `user://`, usually `%APPDATA%\Godot\app_userdata\Blades and Sorcery V
 - `dungeon_progress/` contains legacy files only.
 - **Options → Profil** (Profile) lets you rename the account profile, among other things.
 
-Legacy creative settings do not affect multiplayer games.
+Options contain only Interface and Graphics. The game uses the Nakama username assigned at account creation (the itch.io username for new itch.io accounts). Clients cannot rename the account or set an alternate display name.
 
 ## Archives
 
