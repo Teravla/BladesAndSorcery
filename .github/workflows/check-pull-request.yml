@@ -1,0 +1,59 @@
+name: PR checks
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: github-runner-scale-set-blades-and-sorcery
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Check Nakama module
+        working-directory: server
+        run: |
+          go vet ./...
+          go test ./...
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate XML and launcher
+        run: |
+          python -m pip install 'xmlschema>=3,<5'
+          python -m unittest discover -s tests -p test_model_schemas.py
+          python - <<'PY'
+          import tomllib
+          with open(".itch.toml", "rb") as f:
+              actions = tomllib.load(f)["actions"]
+          assert all(a["path"] == "BladesAndSorcery.exe" and a["scope"] == "profile:me" for a in actions)
+          assert actions[0]["name"] == "play" and actions[1]["args"] == ["--", "--itch-link"]
+          assert actions[0]["args"] == ["--", "--itch-auto"]
+          assert actions[1]["locales"]["fr"]["name"]
+          PY
+
+      - name: Run offline Godot tests
+        run: |
+          curl -fL https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          godot="$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
+          chmod +x "$godot"
+          "$godot" --headless --import
+          for suite in v3_models v3_combat expedition_v3 v3_ui multiplayer_only nakama_v3_relay nakama_storage_format itch_auth; do
+            timeout 90 "$godot" --headless --script "res://tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
+            if grep -q 'ERROR:' "$RUNNER_TEMP/$suite.log"; then exit 1; fi
+          done
