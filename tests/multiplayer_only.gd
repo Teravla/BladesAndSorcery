@@ -154,6 +154,9 @@ func _run() -> void:
 		var scroll: ScrollContainer = app.screen.find_child("ShopList", true, false)
 		await process_frame
 		await process_frame
+		var left: Rect2 = scroll.get_parent().get_global_rect()
+		var right: Rect2 = app.screen.detail.get_global_rect()
+		assert(right.position.x - left.end.x == 12 and right.position.y == left.position.y and right.size.y == left.size.y)
 		scroll.scroll_vertical = 65
 		assert(scroll.scroll_vertical == 65)
 		var interior: Texture2D = app.screen.get_node("Background").texture

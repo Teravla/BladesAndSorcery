@@ -4,6 +4,7 @@ const Loader = preload("res://models/v3_loader.gd")
 const Merchants = preload("res://core/merchant_catalog.gd")
 
 const Battle = preload("res://ui/v3_battle.gd")
+const SHOP_GAP := 12.0
 const KINDS := {"Weapon": "Arme", "Armor": "Armure", "Artifact": "Artefact", "Apparel": "Tenue", "Resource": "Ressource"}
 const SLOTS := {"Weapon": "Arme", "Armor": "Armure", "Apparel": "Tenue",
 	"Artifact1": "Artefact I", "Artifact2": "Artefact II", "Artifact3": "Artefact III"}
@@ -148,7 +149,7 @@ func _show_shop() -> void:
 		var status: Label = u.label(row, "", Rect2(291, 9, 118, 52), 16, u.GOLD, u.RIGHT)
 		rows[id] = {"button": row, "title": name_label, "status": status, "price": Merchants.cost(item).gold}
 		row.tooltip_text = id.capitalize()
-	detail = u.panel(content, Rect2(905, 104, 483, 692))
+	detail = u.panel(content, Rect2(left.get_rect().end.x + SHOP_GAP, left.position.y, 483, left.size.y))
 	u.button(content, "Retour au lobby", Rect2(1148, 820, 240, 52), back, "normal")
 	_refresh_shop()
 
@@ -391,6 +392,9 @@ func _buy(id: String) -> void:
 func set_background_bounds(bounds: Rect2) -> void:
 	$Tint.position = bounds.position
 	$Tint.size = bounds.size
+	# Keep the counter visible to the right of the two panels, even with a cropped backdrop.
+	var image_width := maxf(bounds.size.x, bounds.size.y * 1.6)
+	shop_material.set_shader_parameter("shift", maxf(0.0, 495.0 / image_width - 0.19))
 
 
 func back() -> void:
