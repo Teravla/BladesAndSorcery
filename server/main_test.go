@@ -23,7 +23,7 @@ func TestPingCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal ping response: %v", err)
 	}
-	if string(payload) != `{"status":"ok"}` {
+	if string(payload) != `{"selectionRemainingMs":0,"status":"ok"}` {
 		t.Fatalf("unexpected ping response: %s", payload)
 	}
 }
