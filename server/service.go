@@ -52,22 +52,13 @@ func deny[T any](_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.Nakam
 	return nil, runtime.NewError("Écriture client interdite.", 7)
 }
 
-func registerGame(ctx context.Context, db *sql.DB, i runtime.Initializer) error {
+func registerGame(ctx context.Context, db *sql.DB, nk runtime.NakamaModule, i runtime.Initializer) error {
 	c, err := loadCatalog("/models")
 	if err != nil {
 		return err
 	}
-	for _, ddl := range []string{
-		`CREATE TABLE IF NOT EXISTS bas7_profiles(uid TEXT PRIMARY KEY, data JSONB NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS bas7_runs(id TEXT PRIMARY KEY,dungeon TEXT NOT NULL,deadline BIGINT NOT NULL,open BOOLEAN NOT NULL,state JSONB NOT NULL)`,
-		`CREATE INDEX IF NOT EXISTS bas7_queue ON bas7_runs(dungeon,deadline) WHERE open`,
-		`CREATE TABLE IF NOT EXISTS bas7_members(uid TEXT PRIMARY KEY,run TEXT NOT NULL REFERENCES bas7_runs(id),seen BIGINT NOT NULL)`,
-		`CREATE INDEX IF NOT EXISTS bas7_party ON bas7_members(run)`,
-		`CREATE TABLE IF NOT EXISTS bas7_receipts(uid TEXT,receipt TEXT,item TEXT NOT NULL,PRIMARY KEY(uid,receipt))`,
-	} {
-		if _, err = db.ExecContext(ctx, ddl); err != nil {
-			return err
-		}
+	if err = migrateLegacy(ctx, db, nk); err != nil {
+		return err
 	}
 	if err = i.RegisterBeforeWriteStorageObjects(deny[api.WriteStorageObjectsRequest]); err != nil {
 		return err
@@ -110,7 +101,7 @@ type response struct {
 	Error     string      `json:"error,omitempty"`
 }
 
-func (c *catalog) rpc(ctx context.Context, l runtime.Logger, db *sql.DB, _ runtime.NakamaModule, payload string) (string, error) {
+func (c *catalog) rpc(ctx context.Context, l runtime.Logger, _ *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
 	uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
 	name, _ := ctx.Value(runtime.RUNTIME_CTX_USERNAME).(string)
 	if uid == "" {
@@ -120,109 +111,88 @@ func (c *catalog) rpc(ctx context.Context, l runtime.Logger, db *sql.DB, _ runti
 	if err != nil {
 		return "", err
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err == nil {
-		defer tx.Rollback()
+	// A conflict means another command committed first. Re-read all inputs,
+	// including the receipt and run revision, before retrying.
+	for attempt := 0; attempt < 8; attempt++ {
+		b := newBatch(ctx, nk)
 		var res response
-		res, err = c.execute(ctx, tx, uid, name, cmd)
+		res, err = c.execute(b, uid, name, cmd)
+		if err != nil {
+			break
+		}
+		var data []byte
+		data, err = json.Marshal(res)
+		if err != nil {
+			break
+		}
+		err = b.commit()
 		if err == nil {
-			var b []byte
-			b, err = json.Marshal(res)
-			if err == nil {
-				err = tx.Commit()
-				if err == nil {
-					return string(b), nil
-				}
-			}
+			return string(data), nil
+		}
+		if !errors.Is(err, runtime.ErrStorageRejectedVersion) {
+			break
 		}
 	}
 	l.Error("bas7 transaction: %v", err)
 	return "", runtime.NewError("Service indisponible. Réessayez.", 14)
 }
 
-func readAccount(ctx context.Context, tx *sql.Tx, uid string) (*account, error) {
-	a := newAccount()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO bas7_profiles VALUES($1,'{}') ON CONFLICT DO NOTHING`, uid); err != nil {
-		return nil, err
-	}
-	var raw []byte
-	if err := tx.QueryRowContext(ctx, `SELECT data FROM bas7_profiles WHERE uid=$1 FOR UPDATE`, uid).Scan(&raw); err != nil {
-		return nil, err
-	}
-	return a, json.Unmarshal(raw, a)
-}
-
-func saveAccount(ctx context.Context, tx *sql.Tx, uid string, a *account) error {
-	data, err := json.Marshal(a)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE bas7_profiles SET data=$2 WHERE uid=$1`, uid, string(data))
-	return err
-}
-
-func (c *catalog) trade(ctx context.Context, tx *sql.Tx, uid string, cmd command) (response, error) {
-	a, err := readAccount(ctx, tx, uid)
-	out := response{Profile: a}
-	if err != nil {
-		return out, err
-	}
+func (c *catalog) trade(b *batch, uid string, cmd command) (response, error) {
+	var old receipt
+	var found bool
+	var err error
 	if cmd.Type == "buy" {
 		if _, err := hex.DecodeString(cmd.Transaction); len(cmd.Transaction) != 32 || err != nil {
 			return response{Error: "Identifiant d’achat invalide."}, nil
 		}
-		var old string
-		err = tx.QueryRowContext(ctx, `SELECT item FROM bas7_receipts WHERE uid=$1 AND receipt=$2`, uid, cmd.Transaction).Scan(&old)
-		if err == nil {
-			if old != cmd.Item || c.items[old].vendor() != cmd.Vendor {
-				out.Error = "Reçu incohérent."
-			}
-			return out, nil
+		found, err = b.read(receipts, cmd.Transaction, uid, &old)
+		if err != nil {
+			return response{}, err
 		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return out, err
+	}
+	a, err := b.account(uid)
+	out := response{Profile: a}
+	if err != nil {
+		return out, err
+	}
+	if found {
+		if old.Item != cmd.Item || c.items[old.Item].vendor() != cmd.Vendor {
+			out.Error = "Reçu incohérent."
 		}
+		return out, nil
 	}
 	if !a.shop(c.items[cmd.Item], cmd) {
 		out.Error = "Achat ou équipement refusé. Vérifiez le solde, les matériaux et l’inventaire."
 		return out, nil
 	}
 	if cmd.Type == "buy" {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO bas7_receipts VALUES($1,$2,$3)`, uid, cmd.Transaction, cmd.Item); err != nil {
+		if err = b.put(receipts, cmd.Transaction, uid, receipt{cmd.Item}); err != nil {
 			return out, err
 		}
 	}
-	return out, saveAccount(ctx, tx, uid, a)
+	return out, b.saveAccount(uid, a, map[string]any{"type": cmd.Type, "item": cmd.Item, "receipt": cmd.Transaction})
 }
 
-func saveRun(ctx context.Context, tx *sql.Tx, r *expedition) error {
-	r.Revision++
-	data, err := json.Marshal(r)
-	if err != nil {
-		return err
+func (c *catalog) join(b *batch, uid, name string, cmd command, now int64) (response, error) {
+	if _, ok := c.dungeons[cmd.Dungeon]; !ok {
+		return response{Error: "Donjon inconnu."}, nil
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO bas7_runs VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET open=excluded.open,state=excluded.state`, r.ID, r.Dungeon, r.Deadline, r.Phase == "selection" && len(r.Players) < 4 && len(r.Players) > 0, string(data))
-	return err
-}
-
-func (c *catalog) join(ctx context.Context, tx *sql.Tx, uid, name string, cmd command, now int64) (response, error) {
-	// Serialize queue allocation for this dungeon, including the first empty slot.
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(73,hashtext($1))`, cmd.Dungeon); err != nil {
+	var q queue
+	if _, err := b.read(queues, cmd.Dungeon, "", &q); err != nil {
 		return response{}, err
 	}
 	var r expedition
-	var raw []byte
-	err := tx.QueryRowContext(ctx, `SELECT state FROM bas7_runs WHERE dungeon=$1 AND open AND deadline>$2 ORDER BY deadline LIMIT 1 FOR UPDATE`, cmd.Dungeon, now).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
+	if q.Run != "" {
+		if _, err := b.read(runs, q.Run, "", &r); err != nil {
+			return response{}, err
+		}
+	}
+	if r.ID == "" || r.Phase != "selection" || r.Deadline <= now || len(r.Players) >= 4 {
 		id := make([]byte, 16)
 		rand.Read(id)
 		r = *newRun(hex.EncodeToString(id), cmd.Dungeon, now)
-	} else if err != nil {
-		return response{}, err
-	} else if err = json.Unmarshal(raw, &r); err != nil {
-		return response{}, err
 	}
-	a, err := readAccount(ctx, tx, uid)
+	a, err := b.account(uid)
 	if err != nil {
 		return response{}, err
 	}
@@ -232,78 +202,81 @@ func (c *catalog) join(ctx context.Context, tx *sql.Tx, uid, name string, cmd co
 	if !r.join(c, uid, name, a) {
 		return response{Error: "Donjon verrouillé ou salon complet."}, nil
 	}
-	if err = saveRun(ctx, tx, &r); err != nil {
+	if q.Run != r.ID {
+		if err := b.put(queues, cmd.Dungeon, "", queue{r.ID}); err != nil {
+			return response{}, err
+		}
+	}
+	if err = b.saveRun(&r); err != nil {
 		return response{}, err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO bas7_members VALUES($1,$2,$3) ON CONFLICT(uid) DO UPDATE SET run=excluded.run,seen=excluded.seen`, uid, r.ID, now)
+	err = b.put(members, "current", uid, membership{r.ID, now})
 	return response{State: &r, Profile: a, Remaining: r.Deadline - now}, err
 }
 
-func (c *catalog) execute(ctx context.Context, tx *sql.Tx, uid, name string, cmd command) (response, error) {
-	// A user can only enter one party, even with multiple sessions.
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(72,hashtext($1))`, uid); err != nil {
-		return response{}, err
-	}
+func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, error) {
 	switch cmd.Type {
 	case "buy", "equip", "unequip":
-		return c.trade(ctx, tx, uid, cmd)
+		return c.trade(b, uid, cmd)
 	case "rename":
 		name := strings.TrimSpace(cmd.Display)
 		if name == "" || utf8.RuneCountInString(name) > 32 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 			return response{Error: "Nom de profil invalide."}, nil
 		}
-		a, err := readAccount(ctx, tx, uid)
+		a, err := b.account(uid)
 		if err != nil {
 			return response{}, err
 		}
 		a.Display = name
-		return response{Profile: a}, saveAccount(ctx, tx, uid, a)
-	case "profile":
-		a, err := readAccount(ctx, tx, uid)
+		return response{Profile: a}, b.saveAccount(uid, a, nil)
+	}
+	var m membership
+	if _, err := b.read(members, "current", uid, &m); err != nil {
+		return response{}, err
+	}
+	var r expedition
+	if m.Run != "" {
+		if _, err := b.read(runs, m.Run, "", &r); err != nil {
+			return response{}, err
+		}
+	}
+	if cmd.Type == "profile" {
+		a, err := b.account(uid)
 		if err != nil {
 			return response{}, err
 		}
 		out := response{Profile: a}
-		err = tx.QueryRowContext(ctx, `SELECT run FROM bas7_members m JOIN bas7_runs r ON m.run=r.id WHERE m.uid=$1 AND r.state->>'phase'<>'ended'`, uid).Scan(&out.Active)
-		if errors.Is(err, sql.ErrNoRows) {
-			err = nil
+		if r.Phase != "ended" && r.player(uid) != nil {
+			out.Active = r.ID
+		}
+		if b.versions[runtime.StorageRead{Collection: profiles, Key: "profile", UserID: uid}] == "" {
+			err = b.saveAccount(uid, a, nil)
 		}
 		return out, err
 	}
-	var raw []byte
-	err := tx.QueryRowContext(ctx, `SELECT state FROM bas7_runs WHERE id=(SELECT run FROM bas7_members WHERE uid=$1) FOR UPDATE`, uid).Scan(&raw)
 	now := time.Now().UnixMilli()
-	var r expedition
-	if err == nil {
-		if err = json.Unmarshal(raw, &r); err != nil {
-			return response{}, err
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return response{}, err
-	}
+	var err error
 	if cmd.Type == "join" && (r.ID == "" || r.Phase == "ended") {
-		return c.join(ctx, tx, uid, name, cmd, now)
+		return c.join(b, uid, name, cmd, now)
 	}
 	if r.player(uid) == nil || cmd.Type != "join" && cmd.Run != r.ID {
 		return response{Error: "Expédition introuvable."}, nil
 	}
 	out := response{State: &r, Remaining: max(0, r.Deadline-now)}
 	if r.Phase == "ended" {
-		out.Profile, err = readAccount(ctx, tx, uid)
+		out.Profile, err = b.account(uid)
 		return out, err
 	}
 	if cmd.Type == "leave" && r.Phase == "selection" && now < r.Deadline {
 		r.leave(uid)
-		if _, err = tx.ExecContext(ctx, `DELETE FROM bas7_members WHERE uid=$1`, uid); err != nil {
-			return response{}, err
-		}
+		b.remove(members, "current", uid)
 		if len(r.Players) == 0 {
-			_, err = tx.ExecContext(ctx, `DELETE FROM bas7_runs WHERE id=$1`, r.ID)
-			return response{}, err
+			b.remove(runs, r.ID, "")
+			return response{}, nil
 		}
-		return response{}, saveRun(ctx, tx, &r)
+		return response{}, b.saveRun(&r)
 	}
-	changed, err := r.presence(ctx, tx, uid, now)
+	changed, err := r.presence(b, uid, now, m)
 	if err != nil {
 		return out, err
 	}
@@ -320,7 +293,7 @@ func (c *catalog) execute(ctx context.Context, tx *sql.Tx, uid, name string, cmd
 		} else {
 			var a *account
 			if cmd.Type == "select" {
-				a, err = readAccount(ctx, tx, uid)
+				a, err = b.account(uid)
 				if err != nil {
 					return out, err
 				}
@@ -334,16 +307,16 @@ func (c *catalog) execute(ctx context.Context, tx *sql.Tx, uid, name string, cmd
 		}
 	}
 	if r.Phase == "ended" {
-		// Only the transaction holding the live run lock can cross this boundary.
+		// The run version guards all participant rewards in the same MultiUpdate.
 		for _, p := range r.Players {
-			a, e := readAccount(ctx, tx, p.User)
+			a, e := b.account(p.User)
 			if e != nil {
 				return out, e
 			}
 			if e = c.settle(&r, p, a); e != nil {
 				return out, e
 			}
-			if e = saveAccount(ctx, tx, p.User, a); e != nil {
+			if e = b.saveAccount(p.User, a, map[string]any{"type": "expedition", "runId": r.ID, "dungeon": r.Dungeon, "reason": r.End}); e != nil {
 				return out, e
 			}
 			if p.User == uid {
@@ -352,37 +325,11 @@ func (c *catalog) execute(ctx context.Context, tx *sql.Tx, uid, name string, cmd
 		}
 	}
 	if changed {
-		err = saveRun(ctx, tx, &r)
+		err = b.saveRun(&r)
 	} else if cmd.Type == "poll" && cmd.Revision == r.Revision {
 		out.State = nil
 	}
 	return out, err
-}
-
-func (r *expedition) presence(ctx context.Context, tx *sql.Tx, uid string, now int64) (bool, error) {
-	if _, err := tx.ExecContext(ctx, `UPDATE bas7_members SET seen=$2 WHERE uid=$1 AND seen<$2::bigint-3000`, uid, now); err != nil {
-		return false, err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT uid,seen FROM bas7_members WHERE run=$1`, r.ID)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	changed := false
-	for rows.Next() {
-		var id string
-		var seen int64
-		if err = rows.Scan(&id, &seen); err != nil {
-			return false, err
-		}
-		online := now-seen < 30000
-		if r.Connected[id] != online {
-			r.Connected[id] = online
-			delete(r.EscapeVotes, id)
-			changed = true
-		}
-	}
-	return changed, rows.Err()
 }
 
 func (r *expedition) reassign() bool {

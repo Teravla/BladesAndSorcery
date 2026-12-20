@@ -53,9 +53,9 @@ def run():
     users = dict(login(mail) for mail in mails)
     assert len(users) == 4
     auth = next(iter(users.values()))
-    obj = {"collection": "bas7_v1", "key": "profile", "value": '{"wallet":9999}'}
+    obj = {"collection": "bas7_profiles", "key": "profile", "value": '{"wallet":9999}'}
     call("storage", {"objects": [obj]}, auth, "PUT", reject=True)
-    call("storage/delete", {"object_ids": [{"collection": "bas7_v1", "key": "profile"}]},
+    call("storage/delete", {"object_ids": [{"collection": "bas7_profiles", "key": "profile"}]},
          auth, "PUT", reject=True)
     path = "rpc/bas7?unwrap=true"
     for payload in [dict(type="profile", version="old"),
@@ -122,6 +122,7 @@ def run():
         profile = rpc(token, "profile")["profile"]
         assert profile["games"] == 1 and sum(profile["resources"].values()) > 0
         assert profile["wallet"] == ends[0]["state"]["rewards"][uid]
+        assert json.loads(call("account", {}, token, "GET")["wallet"]).get("gold", 0) == profile["wallet"]
         if profile["wins"]:
             assert profile["heroes"]["WARRIOR"] and profile["completed"]["D01"]
     token = users[state["leader"]]
@@ -133,6 +134,7 @@ def run():
     data = rpc(token, "buy", item="MilitiaSword", vendor="Blacksmith",
                transaction=secrets.token_hex(16))["profile"]
     assert data["merchant_inventory"]["IronIngot"] == 0 and data["equipmentLevels"]["weapon"] == 1
+    assert json.loads(call("account", {}, token, "GET")["wallet"])["gold"] == data["wallet"] == amount - 44
     rpc(token, "equip", item="MilitiaSword")
     prepared = rpc(token, "join", dungeon="dungeon_01")["state"]
     assert prepared["players"][0]["equipment"]["Weapon"] == "MilitiaSword"

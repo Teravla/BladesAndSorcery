@@ -111,7 +111,11 @@ Steam integration exposes `link_steam(ticket)` for a signed-in Nakama account an
 
 ## Saves and settings
 
-The game uses `bas7_profiles`, `bas7_members`, `bas7_runs` and `bas7_receipts` in the local Nakama PostgreSQL database. Old client-managed profiles and progress files are ignored. The V3 development reset starts with empty progression.
+In the [local Nakama console](http://127.0.0.1:17351), open a user account and inspect **Wallet** for the spendable `gold` balance. The wallet ledger records each credit and debit with its expedition or purchase reference. Godot receives this balance as `profile.wallet`. The profile's `treasureGold` tracks cumulative treasure.
+
+Under **Storage**, filter by the user's ID and collection `bas7_profiles`, key `profile`, for inventory, equipment, unlocks and statistics. The user's `bas7_members/current` points to a server-owned `bas7_runs` snapshot. Purchase receipts use `bas7_receipts` and lobby pointers use `bas7_queues`. Only the server can read or write these objects. Nakama MultiUpdate commits versioned storage changes and wallet entries together.
+
+On the first startup with legacy V3 tables, the server imports existing accounts' progress and records nonzero opening balances as a single migration entry per user. Earlier transactions cannot be reconstructed. The `bas7_migrations/native_v1` marker prevents a second import. The old SQL tables remain as a snapshot and receive no further writes.
 
 Godot uses `user://`, usually `%APPDATA%\Godot\app_userdata\Blades and Sorcery VII\` on Windows. In the editor, select **Project → Open User Data Folder** to locate it.
 

@@ -20,8 +20,8 @@ type itchProvider struct {
 	url    string
 }
 
-func InitModule(ctx context.Context, _ runtime.Logger, db *sql.DB, _ runtime.NakamaModule, initializer runtime.Initializer) error {
-	if err := registerGame(ctx, db, initializer); err != nil {
+func InitModule(ctx context.Context, _ runtime.Logger, db *sql.DB, nk runtime.NakamaModule, initializer runtime.Initializer) error {
+	if err := registerGame(ctx, db, nk, initializer); err != nil {
 		return err
 	}
 	client := &http.Client{
