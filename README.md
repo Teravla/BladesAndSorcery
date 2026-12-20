@@ -2,9 +2,7 @@
 
 A turn-based multiplayer dungeon game. The project uses **standard Godot 4.5.1 and GDScript** and connects to [Nakama](https://nakama.techops.tf) over HTTPS and WSS.
 
-The main game uses the XML catalogs in `models/` and an engine running on the host client. Nakama handles accounts and relayed rooms; no game engine is deployed on Nakama.
-
-Expeditions bring together one to four players connected to Nakama. The Adventurer is unlocked from the start; unlock rules for the other heroes are pending. The host runs combat and voting; no Nakama module is required. Players present at the end calculate their share and save it to their Nakama profile. This implementation does not protect against cheating or persist expedition state.
+Expeditions support one to four players. The Nakama Go module reads the XML catalogs in `models/`, validates commands against the authenticated account and runs the V3 engine. Godot submits commands and displays snapshots. Both ends require the `bas7-v3.1` protocol. Use the local Compose stack below until the matching module has been deployed to your target server.
 
 ## Play or edit the game
 
@@ -22,22 +20,22 @@ To keep an existing email account, choose **Associer un compte existant** in the
 
 All three shops sell resources. At the **Forgeron** (Blacksmith), select a weapon or piece of armor to see its gold cost and how many of the required materials you have. Select **Fabriquer** (Craft) to spend the listed gold and materials, or **Acheter** (Buy) for items that cost only gold. You can own one copy of each piece of equipment. If a purchase is not confirmed, retry the same item. If you disconnected, check your inventory first.
 
-Open **Mon équipement** (My equipment) at the blacksmith and select **Équiper** (Equip) or **Retirer** (Unequip). Each profile can equip one primary weapon and one piece of armor. Your chosen hero uses them in the next expedition. Unequipping an item keeps it in your inventory and restores the hero's starting stats for that slot. Only recipes that require materials count toward dungeon crafting requirements. Apparel, artifacts, consumables and upgrades are still unavailable.
+Open **Mon équipement** (My equipment) at the blacksmith and select **Équiper** (Equip) or **Retirer** (Unequip). Each profile can equip one primary weapon and one piece of armor. Your chosen hero uses them in the next expedition. Unequipping an item keeps it in your inventory and restores the hero's starting stats for that slot. Only recipes that require materials count toward dungeon crafting requirements. Each distinct crafted recipe adds one equipment level in its category. Black market artifacts count toward collection requirements. Apparel and artifact equipment slots are unavailable.
 
-Your Nakama profile stores your inventory and equipment choices. Each client checks ownership and sends the IDs of equipped items to the group. The host checks that each item fits its slot and calculates its effects using the local catalog. The host cannot verify another player's private inventory. Everyone in the group should use the same game version.
+Nakama determines prices, validates ownership and applies equipment to the selected hero. Retrying a purchase with the same receipt returns the current profile without charging twice. After a restart, check the inventory before submitting a fresh purchase.
 
 ## Cooperative expeditions
 
 1. Choose a dungeon, then select **Rechercher un groupe** (Find a group). You join or open a Nakama room; up to three other players who choose the same dungeon can join you. Only D01 is available at the start; hover over a locked dungeon to see its requirements.
-2. For 20 seconds, the shared screen displays players, their heroes and their **Ready** status. The Adventurer is selected initially; other heroes remain locked until their requirements are defined. You can confirm or cancel **Ready** and vote for the leader. The game starts when the timer expires, even if you are alone, or earlier if four players are ready.
+2. For 20 seconds, the shared screen displays players, their heroes and their **Ready** status. The Adventurer is selected initially. A first victory in each distinct dungeon unlocks the next hero in XML order, starting with the Warrior. You can confirm or cancel **Ready** and vote for the leader. The game starts when the timer expires, even if you are alone, or earlier if four players are ready.
 3. During your turn, click an enemy or use an available ability. The **1**, **2** and **3** keys also target enemies. After a room, the leader can move on to the next one. The group can also vote to extract.
-4. Open **Inventaire** (Inventory) or press **I** to see accumulated treasures, their rooms and values. Resources are not displayed in this inventory. Leaving preparation or the expedition returns you to the tavern without logging out; going back from the tavern opens the lobby.
+4. Open **Inventaire** (Inventory) or press **I** to see accumulated treasures, their rooms and values. Resources are not displayed in this inventory. Leaving selection releases the slot. Leaving combat returns to the lobby and preserves the expedition. Open the tavern and select **Reprendre l’expédition** to rejoin.
 
-At the end of an expedition, treasures are converted to gold and shared equally among participants. A dead hero receives 70% of their share of treasures from rooms reached before their death; fractions are rounded down. Each client present records its own share once in the Nakama wallet. A player absent at the end does not automatically receive their reward; retry if saving fails. Enemy scores are not currency. The Adventurer portrait temporarily uses the Warrior's image.
+After 30 seconds without a request, a participant is considered disconnected. If a living teammate remains online, the server skips absent turns and transfers leadership if needed. When everyone leaves, the stored run waits for the next request. The server checks the selection deadline and presence on incoming commands, including Godot’s half-second polls. Each accepted change increments a revision. Stale commands return the latest snapshot.
 
-Requirements are defined in `models/dungeons.xml` and checked individually before searching. This check is local and cannot prevent a modified client from joining a locked queue. English names and descriptions are in `language/en/dungeons/`; common requirement text is in `language/en/dungeon_conditions.xml`. In labels, `{minimum}` and `{target}` use the requirement's values. Personal kills and victories are recorded locally for each account; D02 requires a victory in D01 and 20 Slimes killed. Expeditions completed or extracted with all four heroes alive are also counted. This progress remains on the device: it is not synchronized by Nakama and cannot be recovered on another device.
+At the end, each participant receives an equal share of treasure gold, rounded down. Dead heroes receive 70% of their share through the room of death. Each cleared room also awards one material from the first enemy type to each eligible participant. Enemy scores are separate from gold. The server commits final state, gold, inventory, kills and unlocks in one PostgreSQL transaction, including disconnected players.
 
-The number of rooms and enemies come from the catalog. Bosses and dungeon-specific mechanics are not yet implemented: victory is currently awarded after the last normal room. Other hub features, equipment upgrades and reward distribution to absent players remain to be developed, so their unlock requirements remain unmet. Resuming an expedition after a disconnection is not guaranteed.
+Nakama evaluates `models/dungeons.xml` for every join. D02 requires victory in D01 and 20 personal Slime kills. Flawless expeditions require four surviving heroes and at least one cleared room. A final-room enemy uses the dungeon boss name and the multipliers in `models/tier.xml`. Hell uses this tier every fifth room. Dungeon-specific mechanics and unique boss attacks remain unimplemented.
 
 All participants must use the same game version. Legacy modes and their data are retained for compatibility but are no longer accessible from the main menu.
 
@@ -49,13 +47,25 @@ For GitHub Actions, set the `NAKAMA_ENV` repository secret to the client key alo
 
 ### Local Nakama development
 
+For a one-command Windows development launch, start Docker Desktop and set `ITCHIO_API_KEY` in the project root's ignored `.env` file. Run the following in Git Bash or WSL from the project directory.
+
+```bash
+./build.sh -Local
+```
+
+In PowerShell use `.\Build.ps1 -Local`. The script starts Compose, waits for Nakama, exports `builds/itch-local/BladesAndSorcery.exe` headlessly and opens it with automatic itch.io login. The first login creates a Nakama account on the local instance. The launcher passes the key to the game through its process environment. The game sends it to the local Nakama provider for verification with itch.io. Keep this key private. Close the running local game before rebuilding.
+
+The fast `-Local` path skips the full client test suite. Use `.\Build.ps1 -ItchLocal` to run the suite and export without launching.
+
+On Windows, start Docker Desktop and open **Jouer en local.cmd** to launch the local client with Compose. This launcher selects the local server and preserves any inherited itch.io session. It prefers the export in `builds/itch-local/` when present. Double-clicking an executable or a command file does not create an itch.io session, even if the itch.io app is running. Rebuild the image after server or catalog changes.
+
 Each developer can run an isolated Nakama 3.41.0 and PostgreSQL instance using Docker Desktop and Docker Compose. From the project root:
 
 ```powershell
 docker compose up --build -d --wait
 ```
 
-The image compiles and tests the itch.io provider. Nakama and its console are available only on this computer at `127.0.0.1:7350` and `127.0.0.1:7351`; PostgreSQL is not exposed on the host. The console's development-only credentials are `admin` / `password`. These defaults and the unencrypted local connection must never be exposed to a network or used in production.
+The image builds and tests the Go module including the itch.io provider. The Docker context is the project root and the allowlist is in `.dockerignore`. Nakama and its console are available only on this computer at `127.0.0.1:7350` and `127.0.0.1:17351`; PostgreSQL is not exposed on the host. The console's development-only credentials are `admin` / `password`. These defaults and the unencrypted local connection must never be exposed to a network or used in production.
 
 To run the game against this instance, start the Godot editor from a PowerShell terminal with the opt-in variable set:
 
@@ -72,36 +82,42 @@ If ports are occupied, set `$env:BAS7_NAKAMA_PORT` and `$env:BAS7_NAKAMA_CONSOLE
 docker compose down
 ```
 
-The named Docker volume persists across restarts. It contains only the accounts created in this local instance. To run the optional integration test against it, set `BAS7_NAKAMA_LOCAL=1` as above and run `godot --headless --path . --script res://tests/nakama_local.gd`. The test creates and deletes a test account. The regular test suite does not require this server.
+The named Compose volume persists across restarts. To reset this **local development project only**, first confirm the project and volumes with `docker compose config --volumes`. Then run `docker compose down --volumes` and `docker compose up -d --wait`. This deletes all local accounts and expeditions. Keep production credentials and data out of this project.
 
-### Deploying itch.io authentication on Nakama
+### Integration tests
 
-The itch.io integration requires the Go provider in `server/itchio/` on the **Nakama server**; deploying the game alone does not install it. The included module targets Nakama **3.41.0** and `nakama-common` **1.48.0**. Check the actual server version and hosting capabilities first. Older versions do not support this provider API; for a different version at or above 3.41, use the matching [Nakama Common version](https://heroiclabs.com/docs/nakama/server-framework/go-runtime/) and rebuild with the exact matching Nakama plugin-builder image. Upgrading Nakama can require database migrations: back up the database and test the upgrade and rollback separately before production.
+Use a disposable local stack. The multiplayer test creates accounts, completes D01 and can kill and restart the local Nakama service. The itch.io test creates its own temporary Compose project with a simulated profile service on the container loopback. Its host ports are 17350 and 17352. The normal image only accepts itch.io profiles over HTTPS.
 
-1. Copy only `server/itchio/` to a trusted build machine. Do not copy game `.env` files, API keys, or database credentials into the module or container image.
-2. On Linux with Docker, in that directory, build and test using the image matching the server. For Nakama 3.41.0:
+```powershell
+$env:BAS7_NAKAMA_LOCAL = '1'
+$env:BAS7_RESTART_TEST = '1'
+python tests/nakama_compose.py
+python tests/itch_compose.py
+godot --headless --path . --script res://tests/nakama_local.gd
+godot --headless --path . --script res://tests/nakama.gd
+```
 
-   ```sh
-   docker run --rm -v "$(pwd):/work" -w /work \
-     --entrypoint sh registry.heroiclabs.com/heroiclabs/nakama-pluginbuilder:3.41.0 \
-     -c 'go mod download && go test ./... && go build --trimpath --buildmode=plugin -o itchio.so .'
-   ```
+### Account providers
 
-3. Install `itchio.so` into the server's configured Nakama runtime module directory (normally `/nakama/data/modules`), preserving existing modules and configuration. Ensure every Nakama node loads the same module. Restart or roll out according to the hosting setup and check startup logs for successful loading. Go plugins must match the Nakama build and dependencies; see [Nakama Go runtime](https://heroiclabs.com/docs/nakama/server-framework/go-runtime/).
-4. Ensure the server can reach `https://api.itch.io/profile` over HTTPS and the game reaches Nakama over HTTPS/WSS. Do not log request bodies, authorization headers, or tokens in Nakama, proxies, or diagnostics. The provider verifies the token with itch.io and uses its stable user ID; it does not verify game ownership.
-5. Test on a staging server with a real itch.io launcher: new account, repeat launch, invalid/expired token, email login, and association of an existing email account before its first **Play** launch. Test an identity already associated with another account to confirm it is refused. No real credentials are needed in the module.
+The root Dockerfile pairs Nakama 3.41.0 with its matching plugin builder and nakama-common 1.48.0. The image contains `bas7.so` and the XML catalogs. Authentication requires the client version in session variables and RPC requests. This compatibility check does not establish trust. The server derives the player ID from the session and denies all direct client storage writes and deletes on this dedicated instance.
 
-The GitHub workflow copies `.itch.toml` to the root of the itch.io build next to `BladesAndSorcery.exe`; the standalone executable and editor still support email login. The manifest requests `profile:me` and provides the separate account-linking action. Until the provider is deployed, automatic itch.io login fails and the player can use email login instead. Steam authentication and account migration are not implemented. Dungeon progress described below remains local even when the Nakama account is linked.
+For a Windows build that targets Compose, run `.\Build.ps1 -ItchLocal`. This creates **both** `builds/itch-local/BladesAndSorcery.exe` and `builds/itch-local/.itch.toml`. Keep them together. Use `butler validate builds/itch-local` to validate the folder. The local manifest passes `--bas7-local` to each action. Never publish this development folder to a public channel.
+
+The [itch.io app](https://itch.io/docs/itch/integrating/manifest-actions.html) supplies a temporary `ITCHIO_API_KEY` only when it launches an action requesting access. Building locally does not update an installed itch.io game. For a test with no real credentials, set `BAS7_NAKAMA_LOCAL=1` and `BAS7_TEST_ITCH_EXPORT=1` and run `python tests/itch_compose.py` after the local export. This checks that the Windows executable reaches the lobby using a synthetic session in an isolated stack.
+
+The itch.io launcher manifest requests `profile:me`. Its two actions run `BladesAndSorcery.exe`, as named by the release workflow. The provider sends the bearer token to `https://api.itch.io/profile` and uses the returned stable ID. A real launcher test still requires an itch.io account. Verify a fresh login, linking before first launch, relaunch after token rotation and a refused duplicate link. Never log access tokens.
+
+Steam integration exposes `link_steam(ticket)` for a signed-in Nakama account and `authenticate_steam(ticket)` for subsequent logins. The server rejects Steam account creation. Linking preserves the Nakama user ID. Live Steam testing requires a ticket from a Steamworks client and the matching server configuration. No Steamworks key belongs in the client.
 
 ## Saves and settings
 
-Legacy saves remain on disk or in the account. The balance and previously credited rewards are stored in the Nakama profile; expeditions themselves are not persisted. Dungeon crafting requirements use your Nakama inventory. Other progress counters, including gold earned from treasures, are stored locally.
+The game uses `bas7_profiles`, `bas7_members`, `bas7_runs` and `bas7_receipts` in the local Nakama PostgreSQL database. Old client-managed profiles and progress files are ignored. The V3 development reset starts with empty progression.
 
 Godot uses `user://`, usually `%APPDATA%\Godot\app_userdata\Blades and Sorcery VII\` on Windows. In the editor, select **Project → Open User Data Folder** to locate it.
 
 - `settings.json` contains local preferences. **Options → Graphismes** (Graphics) offers fullscreen, window resolution including 3440 × 1440, texture filtering (original, sharp or smooth), and impact visual effects. On ultrawide screens, backgrounds, shading and banners fill the width while controls remain centered. Fullscreen uses the desktop resolution. Filtering changes rendering, not the texture files or their resolution. Animations can be disabled separately under **Interface**. Changes are previewed when possible, kept with **Enregistrer** (Save), and discarded when leaving without saving.
 - `saves/player/`, `saves/user1/`, `saves/user2/` and `saves/admin/` contain legacy local saves.
-- `dungeon_progress/` contains one dungeon progress file per account. Back up this folder to preserve that progress.
+- `dungeon_progress/` contains legacy files only.
 - **Options → Profil** (Profile) lets you rename the account profile, among other things.
 
 Legacy creative settings do not affect multiplayer games.
@@ -116,9 +132,10 @@ Legacy creative settings do not affect multiplayer games.
 | ---- | -------- |
 | `main.tscn`, `main.gd` | Navigation, profiles, audio and overlays |
 | `ui/` | Godot scenes for menus, character creation, adventures and combat, controls and theme |
-| `core/expedition_v3.gd`, `core/combat_v3.gd` | Client-side expedition and combat rules |
+| `server/` | Authoritative Go engine, economy, account providers and persistence |
+| `core/expedition_v3.gd`, `core/combat_v3.gd` | Reference rules for regression tests |
 | `models/` | XML models for dungeons, characters, enemies, items, effects and settings |
-| `core/dungeons.gd`, `core/dungeon_progress.gd` | Dungeon requirements and local progress |
+| `core/dungeons.gd`, `core/dungeon_progress.gd` | Dungeon display requirements and legacy local progress |
 | `core/store.gd` | Versioned local files and statistics |
 | `network/` | Accounts, matchmaking and multiplayer transport; legacy server retained |
 | `legacy_models/`, `core/coop.gd` | Legacy mode data and rules |

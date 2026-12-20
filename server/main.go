@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/heroiclabs/nakama-common/runtime"
@@ -19,7 +20,10 @@ type itchProvider struct {
 	url    string
 }
 
-func InitModule(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, initializer runtime.Initializer) error {
+func InitModule(ctx context.Context, _ runtime.Logger, db *sql.DB, _ runtime.NakamaModule, initializer runtime.Initializer) error {
+	if err := registerGame(ctx, db, initializer); err != nil {
+		return err
+	}
 	client := &http.Client{
 		Timeout: 10 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
@@ -52,16 +56,25 @@ func (p *itchProvider) Authenticate(ctx context.Context, _ runtime.Logger, _ *sq
 	}
 	var profile struct {
 		User struct {
-			ID json.Number `json:"id"`
+			ID       json.Number `json:"id"`
+			Username string      `json:"username"`
 		} `json:"user"`
 		Errors []string `json:"errors"`
 	}
-	decoder := json.NewDecoder(io.LimitReader(response.Body, 65537))
+	limited := &io.LimitedReader{R: response.Body, N: 65537}
+	decoder := json.NewDecoder(limited)
 	decoder.UseNumber()
-	if err := decoder.Decode(&profile); err != nil || len(profile.Errors) != 0 || !itchID.MatchString(profile.User.ID.String()) {
+	if err := decoder.Decode(&profile); err != nil || decoder.Decode(new(any)) != io.EOF || limited.N == 0 || len(profile.Errors) != 0 || !itchID.MatchString(profile.User.ID.String()) {
 		return nil, runtime.NewError("Invalid itch.io profile response", 14)
 	}
-	return &runtime.DefaultAuthenticateProviderResult{ProviderUserID: profile.User.ID.String()}, nil
+	username := strings.TrimSpace(profile.User.Username)
+	if username == "" {
+		return nil, runtime.NewError("Missing itch.io username", 14)
+	}
+	return &runtime.DefaultAuthenticateProviderResult{
+		ProviderUserID: profile.User.ID.String(),
+		Username:       username,
+	}, nil
 }
 
 func (p *itchProvider) GetFriends(_ context.Context, _ runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, _ map[string]any, _ runtime.AuthenticateProviderResult) ([]string, bool, error) {

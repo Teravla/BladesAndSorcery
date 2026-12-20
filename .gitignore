@@ -6,7 +6,7 @@ builds/
 *.tmp
 .env
 network/nakama_client.txt
-server/itchio/itchio.so
+server/*.so
 *.translation
 *.pfx
 *.p12

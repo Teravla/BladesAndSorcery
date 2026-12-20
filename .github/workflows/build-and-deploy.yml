@@ -1,6 +1,7 @@
 name: Build and Deploy
 
 on:
+  pull_request:
   push:
     branches:
       - main
@@ -9,11 +10,57 @@ permissions:
   contents: write
 
 concurrency:
-  group: deploy
+  group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    env:
+      BAS7_NAKAMA_LOCAL: "1"
+      BAS7_RESTART_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate XML and launcher
+        run: |
+          python3 -m pip install 'xmlschema>=3,<5'
+          python3 -m unittest discover -s tests -p test_model_schemas.py
+          python3 - <<'PY'
+          import tomllib
+          with open(".itch.toml", "rb") as f:
+              actions = tomllib.load(f)["actions"]
+          assert all(a["path"] == "BladesAndSorcery.exe" and a["scope"] == "profile:me" for a in actions)
+          assert actions[0]["name"] == "play" and actions[1]["args"] == ["--", "--itch-link"]
+          assert actions[0]["args"] == ["--", "--itch-auto"]
+          assert actions[1]["locales"]["fr"]["name"]
+          PY
+      - name: Test Go module and start local Nakama
+        run: docker compose up --build -d --wait
+      - name: Check multiplayer, replay and server restart
+        run: python3 tests/nakama_compose.py
+      - name: Check itch.io linking with simulated identities
+        run: python3 tests/itch_compose.py
+      - name: Check Godot commands and reconnection
+        shell: bash
+        run: |
+          curl -fL https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          godot="$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64"
+          chmod +x "$godot"
+          "$godot" --headless --import
+          for suite in v3_models v3_combat expedition_v3 v3_ui multiplayer_only nakama_v3_relay nakama_storage_format itch_auth nakama_local nakama; do
+            timeout 90 "$godot" --headless --script "res://tests/$suite.gd" 2>&1 | tee "$RUNNER_TEMP/$suite.log"
+            if grep -q 'ERROR:' "$RUNNER_TEMP/$suite.log"; then exit 1; fi
+          done
+      - if: always()
+        run: docker compose down
+
   deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: github-runner-scale-set-blades-and-sorcery
 
     steps:
@@ -72,6 +119,7 @@ jobs:
             -o /tmp/butler.zip
           unzip -o /tmp/butler.zip -d /tmp/butler
           chmod +x /tmp/butler/butler
+          /tmp/butler/butler validate --platform windows --arch amd64 build/windows
 
       - name: Create version tag
         shell: bash

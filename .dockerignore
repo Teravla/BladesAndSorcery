@@ -1,5 +1,14 @@
 *
 !Dockerfile
-!go.mod
-!go.sum
-!*.go
+!server/
+server/*
+!server/go.*
+!server/*.go
+!models/
+models/**
+!models/dungeons.xml
+!models/entities/
+!models/entities/*.xml
+!models/items/
+!models/items/*.xml
+!models/tier.xml

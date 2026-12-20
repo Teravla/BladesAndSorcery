@@ -49,12 +49,20 @@ func _ready() -> void:
 	resized.connect(_extend_background)
 	_extend_background.call_deferred()
 	soundtrack("launch_menu")
-	if not OS.has_feature("editor") and not OS.get_environment("ITCHIO_API_KEY").is_empty():
-		itch_link_pending = "--itch-link" in OS.get_cmdline_user_args()
-		if itch_link_pending:
-			screen._online.call_deferred(true)
-		else:
-			_start_itch.call_deferred()
+	var args := OS.get_cmdline_user_args()
+	var requested := "--itch-auto" in args or "--itch-link" in args
+	if OS.get_environment("ITCHIO_API_KEY").strip_edges().is_empty():
+		if requested:
+			message.call_deferred("Connexion itch.io indisponible",
+				"Aucun jeton reçu. Ouvrez le jeu depuis l’application itch.io avec un compte connecté.")
+		return
+	if OS.has_feature("editor") and not requested and not nakama.local_mode():
+		return
+	itch_link_pending = "--itch-link" in args
+	if itch_link_pending:
+		screen._online.call_deferred(true)
+	else:
+		_start_itch.call_deferred()
 
 
 func _start_itch() -> void:
@@ -88,6 +96,7 @@ func _itch_authenticated() -> void:
 	if nakama.disconnected.is_connected(_itch_failed):
 		nakama.disconnected.disconnect(_itch_failed)
 	navigate("lobby", "start_menu")
+	print("itch.io — connexion Nakama réussie, lobby ouvert")
 
 
 func _new_session() -> void:

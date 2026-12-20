@@ -7,19 +7,13 @@ signal refreshed(ok: bool)
 
 const HOST := "nakama.techops.tf"
 const KEY_FILE := "res://network/nakama_client.txt"
-const COLLECTION := "bas7_v1"
-const ADVENTURE_CID_PREFIX := "adventure:"
-const StorageCodec = preload("res://network/nakama_storage_codec.gd")
+const PROTOCOL := "bas7-v3.1"
+var active_run := ""
 
 var uid := ""
 var username := ""
 var profile := {}
-var adventures := {}
 var socket: WebSocketPeer
-var adventure_request_cid := ""
-var adventure_request_counter := 0
-var _version := "*"
-var _profile_conflict := {}
 var _token := ""
 var _refresh := ""
 var _expires := 0
@@ -30,7 +24,7 @@ var _last_ping := 0
 
 
 func local_mode() -> bool:
-	return OS.get_environment("BAS7_NAKAMA_LOCAL") == "1"
+	return OS.get_environment("BAS7_NAKAMA_LOCAL") == "1" or "--bas7-local" in OS.get_cmdline_user_args()
 
 
 func server_host() -> String:
@@ -96,7 +90,7 @@ func authenticate(email: String, password: String, nickname: String, register: b
 	var path := "account/authenticate/email?create=" + ("true" if register else "false")
 	if register:
 		path += "&username=" + nickname.uri_encode()
-	var session := await _http(HTTPClient.METHOD_POST, path, {"email": email, "password": password}, true)
+	var session := await _http(HTTPClient.METHOD_POST, path, {"email": email, "password": password, "vars": {"bas7": PROTOCOL}}, true)
 	if session.status == 0:
 		return "Nakama est inaccessible. Vérifiez la connexion Internet."
 	if session.status != 200:
@@ -104,23 +98,37 @@ func authenticate(email: String, password: String, nickname: String, register: b
 	return await _load_session(session)
 
 
+func _itch_payload(token: String) -> Dictionary:
+	var key := token.strip_edges()
+	# Le fournisseur Nakama construit lui-même l’en-tête Authorization.
+	if key.to_lower().begins_with("bearer "):
+		key = key.substr(7).strip_edges()
+	return {"provider": "itchio", "payload": {"access_token": key}}
+
+
 func authenticate_itch(token: String) -> String:
 	if _basic().is_empty():
 		return "Clé client Nakama manquante. Configurez NAKAMA_SERVER_KEY ou .env, puis lancez Build.ps1."
-	var session := await _http(HTTPClient.METHOD_POST, "account/authenticate?create=true",
-		{"provider": "itchio", "payload": {"access_token": token}}, true)
+	var body := _itch_payload(token)
+	body.vars = {"bas7": PROTOCOL}
+	var session := await _http(HTTPClient.METHOD_POST, "account/authenticate?create=true", body, true)
 	if session.status == 0:
-		return "Nakama est inaccessible. Vérifiez la connexion Internet."
+		return "Nakama local est inaccessible. Démarrez Docker Compose." if local_mode() else "Nakama est inaccessible."
+	if session.status == 401:
+		return "Jeton itch.io refusé ou expiré. Relancez le jeu depuis l’application itch.io."
+	if session.status == 404:
+		return "Le serveur Nakama ne propose pas la connexion itch.io."
+	if session.status == 503:
+		return "Nakama ne peut pas vérifier votre profil itch.io. Réessayez plus tard."
 	if session.status != 200:
-		return "Connexion itch.io refusée ou indisponible. Vérifiez le serveur et réessayez."
+		return "Connexion itch.io refusée par Nakama (HTTP %d)." % session.status
 	return await _load_session(session)
 
 
 func link_itch(token: String) -> String:
 	if not await _valid_session():
 		return "La session Nakama a expiré. Reconnectez-vous."
-	var result := await _http(HTTPClient.METHOD_POST, "account/link",
-		{"provider": "itchio", "payload": {"access_token": token}})
+	var result := await _http(HTTPClient.METHOD_POST, "account/link", _itch_payload(token))
 	if result.status == 0:
 		return "Nakama est inaccessible. Vérifiez la connexion Internet."
 	if result.status != 200:
@@ -135,25 +143,28 @@ func _load_session(session: Dictionary) -> String:
 		return "Impossible de charger le compte Nakama."
 	uid = account.user.id
 	username = account.user.username
-	var error := await read_profile()
-	if not error.is_empty():
-		return error
-	adventures = {}
-	var ids: Array = profile.get("solo", {}).keys()
-	for start in range(0, ids.size(), 12):
-		var batch := []
-		for id in ids.slice(start, start + 12):
-			batch.append({"collection": COLLECTION, "key": "solo_" + id, "user_id": uid})
-		var result := await _http(HTTPClient.METHOD_POST, "storage", {"object_ids": batch})
-		if result.status != 200 or result.get("objects", []).size() != batch.size():
-			return "Impossible de charger toutes les aventures du compte."
-		for obj in result.objects:
-			var game: Variant = StorageCodec.decode_storage_value(obj.value)
-			if not game is Dictionary or not game.get("id") is String or "solo_" + game.id != obj.key \
-					or not preload("res://core/adventure.gd").is_valid(game):
-				return "Une aventure Nakama est illisible."
-			adventures[game.id] = game
-	return ""
+	return await read_profile()
+
+
+# Le lanceur Steam doit fournir un ticket frais après association au compte Nakama.
+func authenticate_steam(ticket: String) -> String:
+	if ticket.is_empty() or _basic().is_empty():
+		return "Ticket Steam et clé Nakama requis."
+	var session := await _http(HTTPClient.METHOD_POST, "account/authenticate/steam?create=false&sync=false",
+		{"token": ticket, "vars": {"bas7": PROTOCOL}}, true)
+	if session.status != 200:
+		return "Connectez-vous à votre compte Nakama pour associer Steam."
+	return await _load_session(session)
+
+
+func link_steam(ticket: String) -> String:
+	if ticket.is_empty() or uid.is_empty() or not await _valid_session():
+		return "Session Nakama et ticket Steam requis."
+	var before := uid
+	var result := await _http(HTTPClient.METHOD_POST, "account/link/steam?sync=false", {"token": ticket})
+	if result.status != 200 or uid != before:
+		return "Association Steam refusée ou indisponible."
+	return await read_profile()
 
 
 func _set_session(session: Dictionary) -> void:
@@ -179,114 +190,32 @@ func _valid_session() -> bool:
 	return result.status == 200
 
 
-func read_profile() -> String:
-	var result := await _http(HTTPClient.METHOD_POST, "storage",
-		{"object_ids": [{"collection": COLLECTION, "key": "profile", "user_id": uid}]})
-	if result.status != 200:
-		return "Impossible de lire la progression Nakama."
-	var objects: Array = result.get("objects", [])
-	if objects.is_empty():
-		profile = {"games": 0, "wins": 0, "best_floor": 0, "wallet": 0, "earned": {}, "run": {}}
-		_version = "*"
-	else:
-		var data: Variant = StorageCodec.decode_storage_value(objects[0].value)
-		var error := _profile_error(data)
-		if not error.is_empty():
-			return error
-		profile = data
-		_version = objects[0].version
-	_profile_conflict.clear()
-	return ""
-
-
-func _profile_error(data: Variant) -> String:
-	if not data is Dictionary or not data.get("run") is Dictionary or not data.get("earned") is Dictionary:
-		return "Profil multijoueur illisible."
-	if data.has("starters") and not preload("res://core/store.gd").valid_starters(data.starters):
-		return "Choix de départ du profil illisibles."
-	if not preload("res://core/skills.gd").valid_profile(data):
-		return "Compétences du profil illisibles."
-	return ""
-
-
-func accept_profile_conflict() -> String:
-	if _profile_conflict.is_empty():
-		return ""
-	var data: Variant = _profile_conflict.data
-	var error := _profile_error(data)
-	if not error.is_empty():
-		return error
-	profile = data
-	_version = _profile_conflict.version
-	_profile_conflict.clear()
-	return ""
-
-
-# Le marqueur contient uniquement la décision de départ et, pour une
-# passation, le numéro de l’action et la place du successeur.
-func _closure_key(code: String) -> String:
-	return "closed_" + ("bas7/" + code).sha256_text()
-
-
-func departures(saved: Dictionary) -> Dictionary:
-	if not saved.get("code") is String or not saved.get("party") is Array or not await _valid_session():
-		return {}
-	var ids := []
-	for member in saved.party:
-		if not member is Dictionary or not member.get("uid") is String:
-			return {}
-		ids.append({"collection": COLLECTION, "key": _closure_key(saved.code), "user_id": member.uid})
-	var result := await _http(HTTPClient.METHOD_POST, "storage", {"object_ids": ids})
-	var markers := {}
-	if result.status == 200:
-		for object in result.get("objects", []):
-			var value: Variant = StorageCodec.decode_storage_value(object.value)
-			if value is Dictionary:
-				markers[object.user_id] = value
-	return markers
-
-
-func save_profile(changes: Dictionary = {}, abandoned_code := "", marker := {"closed": true}) -> bool:
-	_profile_conflict.clear()
-	var snapshot := profile.duplicate(true)
-	var serialized_snapshot := JSON.stringify(snapshot)
-	var comparable_snapshot: Variant = JSON.parse_string(serialized_snapshot)
+func game_command(command: Dictionary) -> Dictionary:
 	if not await _valid_session():
-		return false
-	# Une version obsolète (double connexion, réponse perdue) ne peut pas écraser la nouvelle.
-	var object := {"collection": COLLECTION, "key": "profile", "version": _version,
-		"value": serialized_snapshot, "permission_read": 1, "permission_write": 1}
-	var objects := [object]
-	if not abandoned_code.is_empty():
-		objects.append({"collection": COLLECTION, "key": _closure_key(abandoned_code),
-			"value": JSON.stringify(marker), "permission_read": 2, "permission_write": 1})
-	for id in changes:
-		objects.append({"collection": COLLECTION, "key": "solo_" + id,
-			"value": JSON.stringify(changes[id], "", true, true), "permission_read": 1, "permission_write": 1})
-	for attempt in 3:
-		if attempt > 0:
-			await get_tree().create_timer(float(attempt)).timeout
-		var result := await _http(HTTPClient.METHOD_PUT, "storage", {"objects": objects})
-		if result.status == 200 and not result.get("acks", []).is_empty():
-			for ack in result.acks:
-				if ack.key == "profile":
-					_version = ack.version
-					return true
-			return false
-		if result.status > 0 and result.status < 500:
-			# Si seule la réponse a été perdue, la version a changé mais
-			# la même écriture est déjà durable. Ne jamais recréditer l'or.
-			var check := await _http(HTTPClient.METHOD_POST, "storage",
-				{"object_ids": [{"collection": COLLECTION, "key": "profile", "user_id": uid}]})
-			if check.status == 200 and not check.get("objects", []).is_empty():
-				var remote: Dictionary = check.objects[0]
-				if StorageCodec.decode_storage_value(remote.value) == comparable_snapshot:
-					_version = remote.version
-					return true
-				_profile_conflict = {"data": StorageCodec.decode_storage_value(remote.value),
-					"version": remote.version}
-			return false
-	return false
+		return {"status": 0, "error": "Session indisponible. Reconnexion en cours…"}
+	var body := command.duplicate()
+	body.version = PROTOCOL
+	var result := await _http(HTTPClient.METHOD_POST, "rpc/bas7?unwrap=true", body)
+	if result.status != 200:
+		result.error = result.get("message", "Nakama indisponible. Réessayez.")
+		return result
+	if result.get("profile") is Dictionary:
+		profile = result.profile
+		profile.unlockedHeroes = profile.heroes.size()
+		profile.earned = {}
+		profile.run = {}
+	if result.get("state") is Dictionary:
+		active_run = "" if result.state.phase == "ended" else result.state.runId
+	elif command.type == "profile" or command.type == "leave":
+		active_run = result.get("activeRun", "")
+	return result
+
+
+func read_profile() -> String:
+	var result := await game_command({"type": "profile"})
+	if not result.get("profile") is Dictionary:
+		return result.get("error", "Impossible de charger le profil. Vérifiez la version du serveur.")
+	return ""
 
 
 func open_socket() -> bool:

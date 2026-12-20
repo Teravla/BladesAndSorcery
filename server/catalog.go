@@ -1,0 +1,379 @@
+package main
+
+import (
+	"encoding/xml"
+	"fmt"
+	"maps"
+	"math"
+	"os"
+	"strconv"
+	"strings"
+)
+
+type attrID struct {
+	ID string `xml:"id,attr"`
+}
+
+type ref struct {
+	ID  string `xml:"ref,attr"`
+	Qty int    `xml:"quantity,attr"`
+}
+
+type value struct {
+	XMLName xml.Name
+	Number  float64 `xml:",chardata"`
+}
+
+type modifier struct {
+	Kind  string  `xml:"damageType,attr"`
+	Value float64 `xml:"value,attr"`
+}
+
+type price struct {
+	Gold      int64 `xml:"amount,attr"`
+	Materials []ref `xml:"Material"`
+}
+
+type model struct {
+	attrID
+	Kind     string `xml:"type,attr"`
+	Damage   string `xml:"damageType,attr"`
+	Default  bool   `xml:"unlockedByDefault,attr"`
+	Ability  attrID `xml:"Ability"`
+	Starting []ref  `xml:"StartingEquipment>Item"`
+	Stats    struct {
+		Values []value `xml:",any"`
+	} `xml:"Stats"`
+	Effects struct {
+		Values []value `xml:",any"`
+	} `xml:"Effects"`
+	Mods  []modifier `xml:"Modifiers>Modifier"`
+	Price *price     `xml:"Cost"`
+}
+
+type condition struct {
+	XMLName  xml.Name
+	Kind     string      `xml:"type,attr"`
+	Target   string      `xml:"target,attr"`
+	Minimum  int         `xml:"minimum,attr"`
+	Children []condition `xml:",any"`
+}
+
+type dungeon struct {
+	attrID
+	Transport string `xml:"transportId,attr"`
+	Rooms     string `xml:"rooms,attr"`
+	Count     int
+	Pool      []ref     `xml:"Enemies>Enemy"`
+	Boss      attrID    `xml:"Boss"`
+	Unlock    condition `xml:"UnlockConditions"`
+}
+
+type tier struct {
+	ID     string  `xml:"id,attr"`
+	HP     float64 `xml:"hp,attr"`
+	Damage float64 `xml:"damage,attr"`
+	Score  float64 `xml:"score,attr"`
+}
+
+type catalog struct {
+	order                  []string
+	boss                   tier
+	heroes, enemies, items map[string]model
+	dungeons               map[string]dungeon
+}
+
+func loadCatalog(root string) (*catalog, error) {
+	c := &catalog{heroes: map[string]model{}, enemies: map[string]model{}, items: map[string]model{}, dungeons: map[string]dungeon{}}
+	read := func(name string, v any) error {
+		data, err := os.ReadFile(root + "/" + name + ".xml")
+		if err != nil {
+			return err
+		}
+		return xml.Unmarshal(data, v)
+	}
+	var tiers struct {
+		Entries []tier `xml:"Tier"`
+	}
+	if err := read("tier", &tiers); err != nil {
+		return nil, err
+	}
+	for _, t := range tiers.Entries {
+		if t.ID == "Boss" {
+			c.boss = t
+		}
+	}
+	if c.boss.HP <= 0 || c.boss.Damage <= 0 {
+		return nil, fmt.Errorf("missing Boss tier")
+	}
+	for _, file := range []string{"entities/heroes", "entities/ennemies", "items/weapon", "items/armor", "items/resource", "items/artifact"} {
+		var doc struct {
+			Heroes  []model `xml:"Hero"`
+			Enemies []model `xml:"Enemy"`
+			Items   []model `xml:"Item"`
+		}
+		if err := read(file, &doc); err != nil {
+			return nil, err
+		}
+		for _, m := range doc.Heroes {
+			c.heroes[m.ID] = m
+			if !m.Default {
+				c.order = append(c.order, m.ID)
+			}
+		}
+		for _, m := range doc.Enemies {
+			c.enemies[m.ID] = m
+		}
+		for _, m := range doc.Items {
+			c.items[m.ID] = m
+		}
+	}
+	var doc struct {
+		Entries []dungeon `xml:"Dungeon"`
+	}
+	if err := read("dungeons", &doc); err != nil {
+		return nil, err
+	}
+	for _, d := range doc.Entries {
+		d.Count, _ = strconv.Atoi(d.Rooms)
+		if len(d.Pool) == 0 || d.Transport == "" || d.Count <= 0 && d.Rooms != "infinite" {
+			return nil, fmt.Errorf("invalid dungeon %s", d.ID)
+		}
+		for _, e := range d.Pool {
+			if c.enemies[e.ID].ID == "" {
+				return nil, fmt.Errorf("unknown enemy %s", e.ID)
+			}
+		}
+		c.dungeons[d.Transport] = d
+	}
+	if !c.heroes["ADVENTURER"].Default || len(c.dungeons) == 0 {
+		return nil, fmt.Errorf("incomplete V3 catalog")
+	}
+	return c, nil
+}
+
+type stats map[string]float64
+
+func (s stats) n(key string) int64 { return int64(math.Round(s[key])) }
+
+func chanceStat(k string) bool {
+	switch k {
+	case "Accuracy", "RegenChance", "Dodge", "Stun", "CritChance", "BaseStunResistance":
+		return true
+	}
+	return false
+}
+
+func (m model) fighter(enemy bool) *fighter {
+	f := &fighter{Stats: stats{}, Mods: stats{}, Damage: m.Damage, Ability: m.Ability.ID}
+	for _, v := range m.Stats.Values {
+		k := v.XMLName.Local
+		x := v.Number
+		if enemy && chanceStat(k) {
+			x = math.Round(x * 100)
+		}
+		f.Stats[k] = x
+	}
+	for _, v := range m.Mods {
+		f.Mods[v.Kind] = v.Value
+	}
+	f.Max = f.Stats.n("MaxHP")
+	f.HP = f.Max
+	return f
+}
+
+func (f *fighter) applyItem(item model, sign float64) {
+	if item.Kind == "Weapon" {
+		f.Damage = item.Damage
+	}
+	for _, v := range item.Effects.Values {
+		k, x := v.XMLName.Local, v.Number
+		if k == "Speed" {
+			f.Stats[k] *= math.Pow(1+x, sign)
+			continue
+		}
+		if chanceStat(k) {
+			x = math.Round(x * 100)
+		}
+		f.Stats[k] += x * sign
+	}
+	for _, v := range item.Mods {
+		base := f.Mods[v.Kind]
+		if base == 0 {
+			base = 1
+		}
+		f.Mods[v.Kind] = max(.01, base+v.Value*sign)
+	}
+}
+
+func (c *catalog) selectHero(p *fighter, id string, a *account) bool {
+	m, ok := c.heroes[id]
+	if !ok || !m.Default && !a.Heroes[id] {
+		return false
+	}
+	f := m.fighter(false)
+	f.User = p.User
+	f.Name = p.Name
+	f.Hero = id
+	f.Kills = map[string]int{}
+	f.Gear = maps.Clone(a.Gear)
+	if w := f.Gear["Weapon"]; w != "" {
+		for _, r := range m.Starting {
+			if i := c.items[r.ID]; i.Kind == "Weapon" {
+				f.applyItem(i, -1)
+			}
+		}
+		f.applyItem(c.items[w], 1)
+	}
+	f.applyItem(c.items[f.Gear["Armor"]], 1)
+	f.Max = f.Stats.n("MaxHP")
+	f.HP = f.Max
+	*p = *f
+	return true
+}
+
+type account struct {
+	Display   string            `json:"display_name,omitempty"`
+	Wallet    int64             `json:"wallet"`
+	Best      int               `json:"best_floor"`
+	Games     int               `json:"games"`
+	Wins      int               `json:"wins"`
+	Inventory map[string]int    `json:"merchant_inventory"`
+	Gear      map[string]string `json:"equipment"`
+	Completed map[string]bool   `json:"completed"`
+	Kills     map[string]int    `json:"kills"`
+	Resources map[string]int    `json:"resources"`
+	Crafted   map[string]int    `json:"crafted"`
+	Levels    map[string]int    `json:"equipmentLevels"`
+	Bosses    map[string]int    `json:"flawlessBosses"`
+	BossKills int               `json:"bossKills"`
+	Heroes    map[string]bool   `json:"heroes"`
+	Artifacts int               `json:"distinctArtifacts"`
+	Flawless  int               `json:"flawlessExpeditions"`
+	Treasure  int64             `json:"treasureGold"`
+}
+
+func newAccount() *account {
+	return &account{Inventory: map[string]int{}, Gear: map[string]string{}, Completed: map[string]bool{}, Kills: map[string]int{}, Resources: map[string]int{}, Crafted: map[string]int{}, Levels: map[string]int{}, Bosses: map[string]int{}, Heroes: map[string]bool{"ADVENTURER": true}}
+}
+
+func (q condition) met(a *account) bool {
+	t := q.Target
+	var n int
+	switch q.XMLName.Local {
+	case "Any":
+		for _, v := range q.Children {
+			if v.met(a) {
+				return true
+			}
+		}
+		return false
+	case "All", "UnlockConditions":
+		for _, v := range q.Children {
+			if !v.met(a) {
+				return false
+			}
+		}
+		return true
+	case "Condition":
+		switch q.Kind {
+		case "enemyKills":
+			n = a.Kills[t]
+		case "dungeonCompleted":
+			if a.Completed[t] {
+				n = 1
+			}
+		case "completedDungeons":
+			n = len(a.Completed)
+		case "resourceCollected":
+			n = a.Resources[t]
+		case "crafted":
+			n = a.Crafted[t]
+		case "treasureGold":
+			return a.Treasure >= int64(q.Minimum)
+		case "flawlessExpeditions":
+			n = a.Flawless
+		case "unlockedHeroes":
+			n = len(a.Heroes)
+		case "distinctArtifacts":
+			n = a.Artifacts
+		case "bossDefeatedAllAlive":
+			n = a.Bosses[t]
+		case "bossKills":
+			n = a.BossKills
+		case "equipmentLevel":
+			n = a.Levels[t]
+			if t == "any" {
+				n = max(a.Levels["weapon"], a.Levels["armor"])
+			}
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	return n >= q.Minimum
+}
+
+func (m model) vendor() string {
+	switch m.Kind {
+	case "Weapon", "Armor":
+		return "Blacksmith"
+	case "Artifact":
+		return "BlackMarket"
+	case "Resource":
+		switch m.ID {
+		case "IronIngot", "ObsidianShard", "MithrilIngot", "DragonScale", "SteelIngot", "BronzeIngot":
+			return "Blacksmith"
+		case "SlimeBall", "Cloth", "SilkThread", "WolfPelt", "GoblinTooth", "WolfFang", "Leather", "Timber":
+			return "Merchant"
+		default:
+			return "BlackMarket"
+		}
+	}
+	return ""
+}
+
+func (a *account) shop(m model, cmd command) bool {
+	id, k := m.ID, m.Kind
+	gear := k == "Weapon" || k == "Armor"
+	if cmd.Type == "equip" || cmd.Type == "unequip" {
+		if !gear || a.Inventory[id] < 1 {
+			return false
+		}
+		if cmd.Type == "equip" {
+			a.Gear[k] = id
+		} else if a.Gear[k] == id {
+			delete(a.Gear, k)
+		} else {
+			return false
+		}
+		return true
+	}
+	p := m.Price
+	if cmd.Type != "buy" || p == nil || m.vendor() == "" || cmd.Vendor != m.vendor() || p.Gold < 0 || p.Gold > a.Wallet || k != "Resource" && a.Inventory[id] > 0 {
+		return false
+	}
+	for _, r := range p.Materials {
+		if r.Qty <= 0 || a.Inventory[r.ID] < r.Qty {
+			return false
+		}
+	}
+	for _, r := range p.Materials {
+		a.Inventory[r.ID] -= r.Qty
+	}
+	a.Wallet -= p.Gold
+	a.Inventory[id]++
+	if k == "Resource" {
+		a.Resources[id]++
+	}
+	if k == "Artifact" {
+		a.Artifacts++
+	}
+	if gear && len(p.Materials) > 0 {
+		key := strings.ToLower(k)
+		a.Crafted[key]++
+		a.Levels[key] = a.Crafted[key]
+	}
+	return true
+}

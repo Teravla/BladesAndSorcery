@@ -464,11 +464,6 @@ func _leave() -> void:
 		if client.socket != null:
 			client.send({"type": "leave"})
 			client.close()
-	elif client._connecting and not app.store.is_guest() and not client.busy:
-		client._reset()
-	elif client.busy or client.searching or not client.code.is_empty():
-		client.send({"type": "leave"})
-		return
 	elif client._connecting and app.store.is_guest():
 		app._new_session()
 	app.home()

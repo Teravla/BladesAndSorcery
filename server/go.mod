@@ -1,4 +1,4 @@
-module bladesandsorcery/itchio
+module bladesandsorcery/server
 
 go 1.27.1
 

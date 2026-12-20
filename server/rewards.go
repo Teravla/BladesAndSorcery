@@ -13,6 +13,7 @@ type rewardPlayer struct {
 }
 
 type rewardLoot struct {
+	ID    string `json:"id"`
 	Type  string `json:"type"`
 	Room  int64  `json:"room"`
 	Value int64  `json:"value"`

@@ -1,6 +1,7 @@
 [[actions]]
 name = "play"
 path = "BladesAndSorcery.exe"
+args = ["--", "--itch-auto"]
 scope = "profile:me"
 
 [[actions]]
@@ -9,5 +10,5 @@ path = "BladesAndSorcery.exe"
 args = ["--", "--itch-link"]
 scope = "profile:me"
 
-[[actions.locales.fr]]
+[actions.locales.fr]
 name = "Associer un compte existant"
