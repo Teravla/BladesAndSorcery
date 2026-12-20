@@ -13,9 +13,9 @@ class FakeClient extends Node:
 	var logins := []
 	var messages := []
 
-	func login(email: String, password: String, nickname: String, register: bool, starters: Dictionary) -> void:
+	func login(email: String, password: String, nickname: String, register: bool, starters: Dictionary, link_itch := false) -> void:
 		logins.append({"email": email, "password": password, "nickname": nickname,
-			"register": register, "starters": starters})
+			"register": register, "starters": starters, "link_itch": link_itch})
 
 	func send(message: Dictionary) -> void:
 		messages.append(message.duplicate(true))
@@ -32,27 +32,27 @@ class FakeTransport extends Node:
 	func is_socket_ready() -> bool:
 		return available
 
-	func write(packet: Dictionary) -> void:
+	func game_command(packet: Dictionary) -> Dictionary:
 		writes.append(packet.duplicate(true))
+		return {"status": 200, "error": "Salon refusé."} if packet.type == "join" else {"status": 200}
 
 
 class FakeRewardSession extends RefCounted:
-	signal finish_save
 	var username := "Joueur"
 	var profile: Dictionary
-	var adventures := {}
-	var saves := 0
-	var fail_save := false
-	var wait_for_save := false
 
-	func save_profile(_batch: Dictionary) -> bool:
-		saves += 1
-		if wait_for_save:
-			await finish_save
-		return not fail_save
-
-	func accept_profile_conflict() -> String:
-		return ""
+	func game_command(command: Dictionary) -> Dictionary:
+		match command.type:
+			"buy":
+				assert(command.item == "MilitiaSword")
+				profile.wallet = 0
+				profile.merchant_inventory = {"MilitiaSword": 1}
+				profile.crafted = {"weapon": 1}
+			"equip":
+				profile.equipment = {"Weapon": command.item}
+			"unequip":
+				profile.equipment = {}
+		return {"status": 200, "profile": profile}
 
 
 func _initialize() -> void:
@@ -101,6 +101,11 @@ func _run() -> void:
 	online._authenticate(false)
 	assert(client.logins.size() == 2 and not client.logins[1].register)
 	assert(client.logins[1].starters.is_empty())
+	app.itch_link_pending = true
+	online.password.text = "fixture-password"
+	online._authenticate(false)
+	assert(client.logins.size() == 3 and client.logins[2].link_itch)
+	app.itch_link_pending = false
 
 	online.local = true
 	online._local_login()
@@ -152,7 +157,6 @@ func _run() -> void:
 			assert(reward_session.profile.equipment.Weapon == "MilitiaSword")
 			app.screen.find_child("Equip", true, false).pressed.emit()
 			assert(reward_session.profile.equipment.is_empty())
-			reward_session.saves = 0
 		app.screen.back()
 	assert(not app.screen.find_child("Tavern", true, false).disabled)
 	app.screen.find_child("Tavern", true, false).pressed.emit()
@@ -183,8 +187,7 @@ func _run() -> void:
 	assert(transport.writes.is_empty() and "indisponible" in app.screen.get_node("Status").text)
 	transport.available = true
 	app.screen.search_button.pressed.emit()
-	assert(transport.writes[-1].match_create.name == "bas-lobby2-dungeon_01-0")
-	transport.packet_received.emit({"cid": "adventure:1", "error": {}})
+	assert(transport.writes[-1] == {"type": "join", "dungeon": "dungeon_01"})
 	assert("refusé" in app.screen.get_node("Status").text and not app.screen.search_button.disabled)
 	app.screen.search_button.pressed.emit()
 	var selection_players := []
@@ -208,16 +211,13 @@ func _run() -> void:
 	assert(app.screen.dynamic.get_node("HeroWARRIOR").disabled)
 	assert(app.screen.dynamic.get_node("HeroMAGE").disabled)
 	assert(app.screen.dynamic.get_node("SelectionCountdown").text == "Temps restant : 19 s")
-	relay._started = true
-	relay._host_id = "other-1"
-	relay._sessions = {"other-1": {"user_id": "other-1", "session_id": "host-session"}}
 	relay.match_id = "test-match"
 	app.screen.dynamic.get_node("HeroADVENTURER").pressed.emit()
-	var action: Variant = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.actor == account_id and action.action.type == "select" and action.action.hero == "ADVENTURER")
+	var action: Variant = _sent(relay, transport)
+	assert(not action.has("actor") and action.type == "select" and action.hero == "ADVENTURER")
 	app.screen.dynamic.get_node("Ready").pressed.emit()
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "ready")
+	action = _sent(relay, transport)
+	assert(action.type == "ready")
 
 	var engine := Expedition.new()
 	assert(engine.start([{"userId": account_id, "username": "Joueur"},
@@ -253,14 +253,14 @@ func _run() -> void:
 	var enemy = app.screen.dynamic.get_node("Enemy0")
 	assert(enemy.sprite.texture != null and not enemy.target.disabled)
 	enemy.target.pressed.emit()
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "attack" and action.action.target == combat.enemies[0].id)
+	action = _sent(relay, transport)
+	assert(action.type == "attack" and action.target == combat.enemies[0].id)
 	app.screen.dynamic.get_node("Enemy1").target.pressed.emit()
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "attack" and action.action.target == combat.enemies[1].id)
+	action = _sent(relay, transport)
+	assert(action.type == "attack" and action.target == combat.enemies[1].id)
 	app.screen.shortcut(KEY_1)
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "attack" and action.action.target == combat.enemies[0].id)
+	action = _sent(relay, transport)
+	assert(action.type == "attack" and action.target == combat.enemies[0].id)
 	var own_index := 0 if combat.players[0].userId == account_id else 1
 	var ally_index := 1 - own_index
 	combat.players[own_index].ability = "healing_potion"
@@ -269,14 +269,14 @@ func _run() -> void:
 	await _wait_for_battle_state(app.screen)
 	var buttons: Array = app.screen.dynamic.find_children("*", "Button", true, false)
 	buttons.filter(func(button): return button.text == "Soigner Allié")[0].pressed.emit()
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "potion" and action.action.target == "other-1")
+	action = _sent(relay, transport)
+	assert(action.type == "potion" and action.target == "other-1")
 	combat.players[own_index].ability = "bodyguard"
 	relay.state_received.emit(combat)
 	buttons = app.screen.dynamic.find_children("*", "Button", true, false)
 	buttons.filter(func(button): return button.text == "Protéger Allié")[0].pressed.emit()
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "bodyguard" and action.action.target == "other-1")
+	action = _sent(relay, transport)
+	assert(action.type == "bodyguard" and action.target == "other-1")
 	combat.players[own_index].bodyguardUsed = true
 	relay.state_received.emit(combat)
 	assert(not app.screen.dynamic.find_children("*", "Button", true, false).any(
@@ -285,8 +285,8 @@ func _run() -> void:
 	relay.state_received.emit(combat)
 	buttons = app.screen.dynamic.find_children("*", "Button", true, false)
 	buttons.filter(func(button): return button.text == "Réanimer")[0].pressed.emit()
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "reanimate")
+	action = _sent(relay, transport)
+	assert(action.type == "reanimate")
 	app.screen.shortcut(KEY_I)
 	assert(app.overlay.visible)
 	var inventory = app.overlay.get_node("TreasureInventory")
@@ -320,14 +320,14 @@ func _run() -> void:
 	relay.state_received.emit(combat)
 	assert(app.screen.dynamic.get_node("Enemy0").target.disabled)
 	app.screen.dynamic.get_node("NextRoom").pressed.emit()
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "next_room")
+	action = _sent(relay, transport)
+	assert(action.type == "next_room")
 	app.screen.dynamic.get_node("ContinueVote").pressed.emit()
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "continue")
+	action = _sent(relay, transport)
+	assert(action.type == "continue")
 	app.screen.dynamic.get_node("EscapeVote").pressed.emit()
-	action = JSON.parse_string(Marshalls.base64_to_utf8(transport.writes[-1].match_data_send.data))
-	assert(action.action.type == "escape")
+	action = _sent(relay, transport)
+	assert(action.type == "escape")
 
 	var four := Expedition.new()
 	assert(four.start([{"userId": account_id}, {"userId": "other-1"},
@@ -347,69 +347,16 @@ func _run() -> void:
 			"hero": "WARRIOR", "hp": 10, "maxHp": 10, "dead": false,
 			"kills": {"SLIME": 20} if index == 0 else {}})
 	relay.match_id = "test-match"
-	var progress_path: String = app.screen.progress.path
-	app.screen.progress.path = ""
-	reward_session.fail_save = true
-	reward_session.wait_for_save = true
+	reward_session.profile.merge({"wallet": 17, "completed": {"D01": true}, "kills": {"SLIME": 20}}, true)
 	relay.state_received.emit({"runId": "test-run", "room": 8, "dungeon": "dungeon_01", "players": participants,
 		"enemies": [], "log": [], "phase": "ended", "currentTurn": "", "endReason": "victory",
-		"runLoot": [{"type": "Treasure", "room": 1, "value": 70}]})
-	assert(app.screen._reward_pending)
-	app.screen.leave()
-	assert(app.screen.name == "Adventure" and not app.overlay.visible)
-	reward_session.wait_for_save = false
-	reward_session.finish_save.emit()
-	assert(reward_session.profile.wallet == 0 and not reward_session.profile.has("expedition_rewards"))
-	assert(app.screen.dynamic.has_node("RetryReward"))
-	app.screen.leave()
-	assert(app.overlay.visible and app.screen.name == "Adventure")
-	app.close_modal()
-	reward_session.fail_save = false
-	app.screen.dynamic.get_node("RetryReward").pressed.emit()
-	assert(reward_session.profile.wallet == 17 and reward_session.profile.expedition_rewards["test-run"] == 17)
-	assert(reward_session.saves == 2)
-	assert(not app.screen.progress_error.is_empty())
+		"rewards": {account_id: 17}, "runLoot": [{"type": "Treasure", "room": 1, "value": 70}]})
+	assert(app.screen._reward_amount == 17 and app.store.gold() == 17)
 	app.screen.dynamic.get_node("Inventory").pressed.emit()
 	assert(app.overlay.visible and app.overlay.has_node("TreasureInventory"))
 	app.close_modal()
-	app.screen._connection_lost()
-	assert("Connexion perdue" in app.screen.get_node("Status").text)
-	app.screen.progress.path = progress_path
-	var retry: Button = app.screen.dynamic.get_node("RetrySave")
-	assert(not retry.disabled)
-	retry.pressed.emit()
-	assert(app.screen.progress_error.is_empty())
-	assert(app.screen.progress.summary().treasureGold == 17 and reward_session.saves == 2)
-	assert(app.screen.dynamic.find_children("*", "Button", true, false).all(
-		func(button): return button.disabled))
 	app.screen.leave()
-	assert(transport.writes[-1].match_leave.match_id == "test-match")
-	assert(not transport.packet_received.is_connected(relay._packet))
-	assert(app.screen.name == "Adventure" and "Taverne" in app.screen.get_node("Title").text)
-	assert(not app.store.is_guest())
-	assert(not app.screen.dungeon_choice.is_item_disabled(1))
-	assert(app.screen.dungeon_choice.is_item_disabled(2))
-	relay = app.screen.client
-	relay.stop()
-	relay.start(transport)
-	relay.match_id = "selection-match"
-	relay.state_received.emit({"room": 0, "dungeon": "dungeon_01", "players": selection_players,
-		"enemies": [], "log": [], "phase": "selection", "currentTurn": "", "selectionRemainingMs": 19000})
-	app.screen.back()
-	assert(transport.writes[-1].match_leave.match_id == "selection-match")
-	assert(app.screen.name == "Adventure" and app.screen.dungeon_choice.visible)
-	relay = app.screen.client
-	relay.stop()
-	relay.start(transport)
-	relay.match_id = "combat-match"
-	combat.phase = "combat"
-	combat.currentTurn = "P:" + account_id
-	relay.state_received.emit(combat)
-	app.screen.leave()
-	assert(transport.writes[-1].match_leave.match_id == "combat-match")
-	assert(app.screen.name == "Adventure" and app.screen.dungeon_choice.visible)
 	transport.free()
-	app.screen.back()
 	assert(app.screen.name == "Lobby")
 	assert(app.screen.find_child("Balance", true, false).text == "17 or")
 	app.screen.back()
@@ -434,7 +381,7 @@ func _run() -> void:
 	assert(app.screen.name == "Lobby" and not app.overlay.visible)
 	var file: String = app.dungeon_progress_directory.path_join(account_id + ".json")
 	app.free()
-	assert(DirAccess.remove_absolute(ProjectSettings.globalize_path(file)) == OK)
+	assert(not FileAccess.file_exists(file))
 	print("OK — connexion, lobby et accès à l'expédition")
 	quit(0)
 
@@ -453,3 +400,8 @@ func _assert_multiplayer_menu(home: Control) -> void:
 	for name in ["NewGame", "History", "Tutorial"]:
 		var button: Button = home.get_node(name)
 		assert(not button.visible and button.pressed.get_connections().is_empty())
+
+
+func _sent(client, transport) -> Dictionary:
+	client._process(0.0)
+	return transport.writes[-1]

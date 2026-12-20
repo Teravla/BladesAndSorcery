@@ -59,18 +59,18 @@ class ModelSchemasTest(unittest.TestCase):
         self.assertFalse(schema.is_valid(candidate))
 
     def test_weapon_requires_damage_type(self):
-        schema, root = load_model("items/items.xml")
+        schema, root = load_model("items/weapon.xml")
         weapon = root.find("Item[@type='Weapon']")
         del weapon.attrib["damageType"]
         self.assertFalse(schema.is_valid(root))
 
     def test_non_weapon_rejects_damage_type(self):
-        schema, root = load_model("items/items.xml")
+        schema, root = load_model("items/treasure.xml")
         root.find("Item[@type='Treasure']").set("damageType", "Cut")
         self.assertFalse(schema.is_valid(root))
 
     def test_unknown_item_type_is_rejected(self):
-        schema, root = load_model("items/items.xml")
+        schema, root = load_model("items/treasure.xml")
         root.find("Item[@type='Treasure']").set("type", "Unknown")
         self.assertFalse(schema.is_valid(root))
 

@@ -1,20 +1,30 @@
-name: Build and Deploy
+name: Build and publish
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: deploy
+  group: publish-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/pr.yml
+
   deploy:
+    needs: verify
+    permissions:
+      contents: write
     runs-on: github-runner-scale-set-blades-and-sorcery
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Checkout
@@ -23,7 +33,6 @@ jobs:
           fetch-depth: 0
 
       - name: Install Godot and export templates
-        shell: bash
         run: |
           godot_dir=$(mktemp -d "$RUNNER_TEMP/godot.XXXXXX")
           release_url="https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable"
@@ -39,7 +48,6 @@ jobs:
           echo "XDG_DATA_HOME=$godot_dir/data" >> "$GITHUB_ENV"
 
       - name: Build Windows
-        shell: bash
         env:
           NAKAMA_SERVER_KEY: ${{ secrets.NAKAMA_ENV }}
         run: |
@@ -56,24 +64,17 @@ jobs:
           godot --headless \
             --export-release "Windows Desktop" \
             build/windows/BladesAndSorcery.exe
-
-      - name: Select channel
-        run: |
-          if [ "$GITHUB_REF_NAME" = "main" ]; then
-            echo "CHANNEL=windows-alpha" >> "$GITHUB_ENV"
-          else
-            echo "CHANNEL=windows-dev" >> "$GITHUB_ENV"
-          fi
+          cp .itch.toml build/windows/.itch.toml
 
       - name: Install Butler
         run: |
           curl -fL https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default \
-            -o /tmp/butler.zip
-          unzip -o /tmp/butler.zip -d /tmp/butler
-          chmod +x /tmp/butler/butler
+            -o "$RUNNER_TEMP/butler.zip"
+          unzip -o "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          "$RUNNER_TEMP/butler/butler" validate --platform windows --arch amd64 build/windows
 
       - name: Create version tag
-        shell: bash
         run: |
           git fetch origin --tags
           latest=$(git tag --list | sed -nE 's/^v?([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -n 1)
@@ -99,6 +100,6 @@ jobs:
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
-          /tmp/butler/butler push build/windows \
-            teravla/blades-and-sorcery:$CHANNEL \
+          "$RUNNER_TEMP/butler/butler" push build/windows \
+            teravla/blades-and-sorcery:windows-alpha \
             --userversion "$VERSION"

@@ -6,6 +6,7 @@ builds/
 *.tmp
 .env
 network/nakama_client.txt
+server/*.so
 *.translation
 *.pfx
 *.p12

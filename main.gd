@@ -33,6 +33,7 @@ var tutorial := false
 var tutorial_to_creation := false
 var _preview_resolution := ""
 var _preview_fullscreen := false
+var itch_link_pending := false
 
 @onready var overlay: ColorRect = $Overlay
 @onready var music: AudioStreamPlayer = $Music
@@ -48,6 +49,54 @@ func _ready() -> void:
 	resized.connect(_extend_background)
 	_extend_background.call_deferred()
 	soundtrack("launch_menu")
+	var args := OS.get_cmdline_user_args()
+	var requested := "--itch-auto" in args or "--itch-link" in args
+	if OS.get_environment("ITCHIO_API_KEY").strip_edges().is_empty():
+		if requested:
+			message.call_deferred("Connexion itch.io indisponible",
+				"Aucun jeton reçu. Ouvrez le jeu depuis l’application itch.io avec un compte connecté.")
+		return
+	if OS.has_feature("editor") and not requested and not nakama.local_mode():
+		return
+	itch_link_pending = "--itch-link" in args
+	if itch_link_pending:
+		screen._online.call_deferred(true)
+	else:
+		_start_itch.call_deferred()
+
+
+func _start_itch() -> void:
+	var panel := u.panel(modal(_cancel_itch), Rect2(390, 285, 660, 240))
+	u.label(panel, "Connexion itch.io…", Rect2(20, 30, 620, 60), 26, u.GOLD, u.CENTER, true)
+	u.button(panel, "Annuler", Rect2(210, 145, 240, 56), _cancel_itch)
+	nakama.failed.connect(_itch_failed, CONNECT_ONE_SHOT)
+	nakama.disconnected.connect(_itch_failed, CONNECT_ONE_SHOT)
+	nakama.authenticated.connect(_itch_authenticated, CONNECT_ONE_SHOT)
+	await nakama.login_itch(OS.get_environment("ITCHIO_API_KEY"))
+
+
+func _cancel_itch() -> void:
+	_new_session()
+	close_modal()
+
+
+func _itch_failed(reason: String) -> void:
+	if nakama.authenticated.is_connected(_itch_authenticated):
+		nakama.authenticated.disconnect(_itch_authenticated)
+	if nakama.failed.is_connected(_itch_failed):
+		nakama.failed.disconnect(_itch_failed)
+	if nakama.disconnected.is_connected(_itch_failed):
+		nakama.disconnected.disconnect(_itch_failed)
+	message("Connexion itch.io impossible", reason)
+
+
+func _itch_authenticated() -> void:
+	if nakama.failed.is_connected(_itch_failed):
+		nakama.failed.disconnect(_itch_failed)
+	if nakama.disconnected.is_connected(_itch_failed):
+		nakama.disconnected.disconnect(_itch_failed)
+	navigate("lobby", "start_menu")
+	print("itch.io — connexion Nakama réussie, lobby ouvert")
 
 
 func _new_session() -> void:

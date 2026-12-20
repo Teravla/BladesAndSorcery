@@ -48,6 +48,25 @@ try {
     if (-not (Initialize-NakamaClientKey -KeyFile $keyFile -ConfigPath $config) -or
             [IO.File]::ReadAllText($keyFile) -ne 'fixture-key') { throw 'Lecture du dotenv incorrecte.' }
     Write-Output 'OK - configuration de la clé client Nakama'
+
+    foreach ($entry in @('ITCHIO_API_KEY=sample.abc-123', 'export ITCHIO_API_KEY = "sample.abc-123" # local', "ITCHIO_API_KEY='sample.abc-123'")) {
+        [IO.File]::WriteAllText($config, "NAKAMA_SERVER_KEY=other`n$entry`n")
+        if ((Get-LocalItchKey -ConfigPath $config) -cne 'sample.abc-123') {
+            throw 'Lecture incorrecte de la clé itch.io.'
+        }
+    }
+    foreach ($entry in @('', 'ITCHIO_API_KEY=', 'ITCHIO_API_KEY="fixture', 'ITCHIO_API_KEY=$(fixture)', "ITCHIO_API_KEY=fixture`nITCHIO_API_KEY=duplicate")) {
+        [IO.File]::WriteAllText($config, $entry)
+        $rejected = $false
+        try {
+            Get-LocalItchKey -ConfigPath $config | Out-Null
+        } catch {
+            if ($_.Exception.Message -match 'fixture') { throw 'Clé divulguée dans une erreur.' }
+            $rejected = $true
+        }
+        if (-not $rejected) { throw 'Configuration itch.io invalide acceptée.' }
+    }
+    Write-Output 'OK - configuration locale itch.io'
 } finally {
     if (Test-Path -LiteralPath $config) { Remove-Item -LiteralPath $config }
     if (Test-Path -LiteralPath $keyFile) { Remove-Item -LiteralPath $keyFile }

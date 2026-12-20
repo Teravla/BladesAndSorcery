@@ -155,7 +155,9 @@ func _show_item(item: Dictionary) -> void:
 		if not price.get("materials", {}).is_empty():
 			caption = "Fabriquer"
 		reason = Merchants.missing_cost(price, app.store.gold(), inventory)
-	elif kind != "Resource" or price.is_empty():
+	elif kind == "Artifact" and owned > 0:
+		reason = "Déjà acquis."
+	elif kind not in ["Resource", "Artifact"] or price.is_empty():
 		reason = "Disponible ultérieurement."
 	if not pending.is_empty() and not retry:
 		reason = "Terminez l’achat de %s." % pending.item

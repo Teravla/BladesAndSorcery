@@ -1,0 +1,607 @@
+package main
+
+import (
+	"fmt"
+	"maps"
+	"math"
+	"math/rand/v2"
+	"sort"
+	"strings"
+)
+
+type fighter struct {
+	ID            string            `json:"id"`
+	User          string            `json:"userId"`
+	Name          string            `json:"username"`
+	Label         string            `json:"name"`
+	Hero          string            `json:"hero"`
+	Kind          string            `json:"type"`
+	HP            int64             `json:"hp"`
+	Max           int64             `json:"maxHp"`
+	Stats         stats             `json:"stats"`
+	Mods          stats             `json:"modifiers"`
+	Damage        string            `json:"damageType"`
+	Ability       string            `json:"ability"`
+	Gear          map[string]string `json:"equipment"`
+	Kills         map[string]int    `json:"kills"`
+	Dead          bool              `json:"dead"`
+	DeathRoom     int64             `json:"deathRoom"`
+	Ready         bool              `json:"ready"`
+	Guard         string            `json:"bodyguardTarget"`
+	BodyguardUsed bool              `json:"bodyguardUsed"`
+	PotionUsed    bool              `json:"potionUsed"`
+	ReanimateUsed bool              `json:"reanimateUsed"`
+	Momentum      bool              `json:"momentum"`
+	Shield        bool              `json:"shieldIntact"`
+	Mark          string            `json:"markState"`
+	Target        string            `json:"markedTarget"`
+	TurnTaken     bool              `json:"turnTaken"`
+	Stunned       bool              `json:"pendingStun"`
+	Resist        int64             `json:"tempResistance"`
+	Slow          int               `json:"slowRolls"`
+	Summon        *fighter          `json:"summon"`
+	Owner         string            `json:"ownerId"`
+	Left          int               `json:"turnsLeft"`
+	Boss          string            `json:"boss"`
+}
+
+type expedition struct {
+	ID          string            `json:"runId"`
+	Revision    int               `json:"revision"`
+	Dungeon     string            `json:"dungeon"`
+	Deadline    int64             `json:"deadline"`
+	Phase       string            `json:"phase"`
+	End         string            `json:"endReason"`
+	Room        int               `json:"room"`
+	Round       int               `json:"round"`
+	Players     []*fighter        `json:"players"`
+	Enemies     []*fighter        `json:"enemies"`
+	Corpses     []*fighter        `json:"corpses"`
+	Order       []string          `json:"turnOrder"`
+	Index       int               `json:"turnIndex"`
+	Turn        string            `json:"currentTurn"`
+	Gold        int64             `json:"gold"`
+	Leader      string            `json:"leader"`
+	LeaderVotes map[string]string `json:"leaderVotes"`
+	EscapeVotes map[string]bool   `json:"escapeVotes"`
+	Connected   map[string]bool   `json:"connected"`
+	Log         []string          `json:"log"`
+	Loot        []rewardLoot      `json:"loot"`
+	RunLoot     []rewardLoot      `json:"runLoot"`
+	Rewards     map[string]int64  `json:"rewards"`
+}
+
+func newRun(id, d string, now int64) *expedition {
+	return &expedition{ID: id, Dungeon: d, Deadline: now + 20000, Phase: "selection", Connected: map[string]bool{}, LeaderVotes: map[string]string{}, EscapeVotes: map[string]bool{}, Enemies: []*fighter{}, Log: []string{}, Loot: []rewardLoot{}, RunLoot: []rewardLoot{}, Rewards: map[string]int64{}}
+}
+
+func (r *expedition) log(s string, args ...any) {
+	r.Log = append(r.Log, fmt.Sprintf(s, args...))
+	if len(r.Log) > 60 {
+		r.Log = r.Log[1:]
+	}
+}
+
+func (r *expedition) player(id string) *fighter {
+	for _, p := range r.Players {
+		if p.User == id {
+			return p
+		}
+	}
+	return nil
+}
+
+func (r *expedition) enemy(id string) *fighter {
+	for _, p := range r.Enemies {
+		if p.ID == id && p.HP > 0 {
+			return p
+		}
+	}
+	return nil
+}
+
+func (r *expedition) join(c *catalog, uid, name string, a *account) bool {
+	if r.Phase != "selection" || len(r.Players) >= 4 || uid == "" || r.player(uid) != nil || !c.dungeons[r.Dungeon].Unlock.met(a) {
+		return false
+	}
+	p := &fighter{User: uid, Name: name}
+	if !c.selectHero(p, "ADVENTURER", a) {
+		return false
+	}
+	r.Players = append(r.Players, p)
+	r.Connected[uid] = true
+	if r.Leader == "" {
+		r.Leader = uid
+	}
+	return true
+}
+
+func (r *expedition) leave(uid string) {
+	for i, p := range r.Players {
+		if p.User == uid {
+			r.Players = append(r.Players[:i], r.Players[i+1:]...)
+			break
+		}
+	}
+	delete(r.Connected, uid)
+	for k, v := range r.LeaderVotes {
+		if k == uid || v == uid {
+			delete(r.LeaderVotes, k)
+		}
+	}
+	if len(r.Players) > 0 && r.Leader == uid {
+		r.Leader = r.Players[0].User
+	}
+}
+
+func (r *expedition) begin(c *catalog) {
+	counts := map[string]int{}
+	best := 0
+	for _, v := range r.LeaderVotes {
+		counts[v]++
+		if counts[v] > best || counts[v] == best && v < r.Leader {
+			best = counts[v]
+			r.Leader = v
+		}
+	}
+	r.enter(c)
+}
+
+func (r *expedition) enter(c *catalog) {
+	r.Room++
+	r.Phase = "combat"
+	r.EscapeVotes = map[string]bool{}
+	r.Loot = []rewardLoot{}
+	r.Enemies = nil
+	r.Corpses = nil
+	for _, p := range r.Players {
+		p.PotionUsed = false
+		p.ReanimateUsed = false
+		p.Summon = nil
+		p.Stunned = false
+		p.Resist = 0
+		p.Slow = 0
+		p.Guard = ""
+	}
+	d := c.dungeons[r.Dungeon]
+	count := min(3, 1+r.Room/3)
+	if d.Count == 0 {
+		count = 2 + (r.Room-1)/5
+	}
+	scale := 1 + float64(r.Room-1)*.08
+	for i := range count {
+		id := d.Pool[rand.IntN(len(d.Pool))].ID
+		e := c.enemies[id].fighter(true)
+		e.Kind = id
+		e.ID = fmt.Sprintf("%s_%d_%d", id, r.Room, i)
+		e.Label = strings.ToLower(id) + fmt.Sprintf(" %d", i+1)
+		e.Shield = id == "GOBLIN"
+		e.Mark = "ready"
+		hp, dmg := scale, scale
+		if i == count-1 && (d.Count == r.Room || d.Count == 0 && r.Room%5 == 0) {
+			e.Boss = d.Boss.ID
+			e.Label = e.Boss
+			hp *= c.boss.HP
+			dmg *= c.boss.Damage
+			e.Stats["Score"] = math.Round(e.Stats["Score"] * c.boss.Score)
+		}
+		e.Stats["MaxHP"] = math.Round(e.Stats["MaxHP"] * hp)
+		e.Max = e.Stats.n("MaxHP")
+		e.HP = e.Max
+		for _, k := range []string{"DamageMin", "DamageMax"} {
+			e.Stats[k] = math.Round(e.Stats[k] * dmg)
+		}
+		r.Enemies = append(r.Enemies, e)
+	}
+	r.log("Salle %d", r.Room)
+	r.round()
+	r.advance()
+}
+
+func (r *expedition) round() {
+	r.Round++
+	r.Index = 0
+	r.Order = nil
+	scores := map[string]float64{}
+	add := func(token string, f *fighter) {
+		if f == nil || f.HP <= 0 {
+			return
+		}
+		f.TurnTaken = false
+		f.BodyguardUsed = false
+		speed := f.Stats["Speed"]
+		if f.Slow > 0 {
+			speed = max(0, speed-2)
+			f.Slow--
+		}
+		roll := rand.IntN(6) + 1
+		if f.Momentum {
+			roll = max(roll, rand.IntN(6)+1)
+			f.Momentum = false
+		}
+		scores[token] = speed + float64(roll)
+		r.Order = append(r.Order, token)
+	}
+	for _, p := range r.Players {
+		add("P:"+p.User, p)
+		add("S:"+p.User, p.Summon)
+	}
+	for _, e := range r.Enemies {
+		add("E:"+e.ID, e)
+	}
+	rand.Shuffle(len(r.Order), func(i, j int) { r.Order[i], r.Order[j] = r.Order[j], r.Order[i] })
+	sort.SliceStable(r.Order, func(i, j int) bool { return scores[r.Order[i]] > scores[r.Order[j]] })
+}
+
+func (r *expedition) entity(token string) *fighter {
+	if len(token) < 3 {
+		return nil
+	}
+	if token[0] == 'E' {
+		return r.enemy(token[2:])
+	}
+	p := r.player(token[2:])
+	if p != nil && token[0] == 'S' {
+		return p.Summon
+	}
+	return p
+}
+
+func chance(n int64) bool { ok, _ := rollSucceeds(rand.Int64N(100), n); return ok }
+
+func (f *fighter) title() string {
+	if f.Hero != "" {
+		return f.Hero
+	}
+	return f.Label
+}
+
+func (r *expedition) hit(a, b *fighter, marked bool) bool {
+	x, y := a.Stats, b.Stats
+	if !chance(hitChance(x.n("Accuracy"), y.n("Dodge"))) {
+		r.log("%s manque %s.", a.title(), b.title())
+		return false
+	}
+	lo, hi, kind := x.n("DamageMin"), x.n("DamageMax"), a.Damage
+	if marked {
+		lo, hi, kind = 16, 19, "Dark"
+	}
+	raw := lo + rand.Int64N(hi-lo+1)
+	crit := x.n("CritChance")
+	if a.Ability == "ambush" && !b.TurnTaken {
+		crit += 15
+	}
+	critical := !marked && chance(crit)
+	if critical && a.Ability == "momentum" {
+		a.Momentum = true
+	}
+	if a.Ability == "pack_hunt" {
+		for _, e := range r.Enemies {
+			if e != a && e.HP > 0 && e.Kind == "WOLF" {
+				raw += 2
+				break
+			}
+		}
+	}
+	soak, pen, bonus := y.n("Soak"), int64(0), int64(100)
+	if b.Shield && kind != "Blunt" {
+		soak += 3
+	}
+	b.Shield = false
+	if a.Ability == "arcane_penetration" {
+		pen = 1
+	}
+	if a.Ability == "deadeye" && y.n("Dodge") >= 30 {
+		bonus = 110
+	}
+	mult := b.Mods[kind]
+	if mult == 0 {
+		mult = 1
+	}
+	result, err := calculateDamage(raw, critical, 170, int64(math.Round(mult*100)), bonus, soak, pen)
+	if err != nil {
+		return false
+	}
+	removed := min(b.HP, result.damage)
+	b.HP -= removed
+	heal := int64(math.Round(float64(removed) * x["LifeDrain"]))
+	if removed > 0 && a.Ability == "life_drain" {
+		heal += 3
+	}
+	a.HP = min(a.Max, a.HP+heal)
+	if removed > 0 && a.Ability == "sticky_residue" && chance(50) {
+		b.Slow = 2
+	}
+	suffix := ""
+	if critical {
+		suffix = " (critique)"
+	}
+	r.log("%s inflige %d à %s%s.", a.title(), removed, b.title(), suffix)
+	if b.HP > 0 {
+		stun, _ := stunChance(x.n("Stun"), y.n("BaseStunResistance"), b.Resist)
+		if chance(stun) {
+			b.Stunned = true
+		}
+		return true
+	}
+	if b.User != "" {
+		b.Dead = true
+		b.Summon = nil
+		delete(r.EscapeVotes, b.User)
+		b.DeathRoom = int64(r.Room)
+		r.log("%s est tombé.", b.Hero)
+	} else if b.Owner == "" {
+		owner := a
+		if a.Owner != "" {
+			owner = r.player(a.Owner)
+		}
+		owner.Kills[b.Kind]++
+		if b.Boss == "" {
+			r.Corpses = append(r.Corpses, b)
+		}
+		r.Gold += b.Stats.n("Score")
+	}
+	return false
+}
+
+func (r *expedition) enemyAction(e *fighter) {
+	var target *fighter
+	marked := e.Mark == "charged"
+	if marked {
+		target = r.entity(e.Target)
+		e.Mark = "spent"
+		e.Target = ""
+		if target == nil || target.HP <= 0 {
+			return
+		}
+	} else {
+		var choices []*fighter
+		for _, p := range r.Players {
+			if !p.Dead {
+				choices = append(choices, p)
+			}
+			if p.Summon != nil && p.Summon.HP > 0 {
+				choices = append(choices, p.Summon)
+			}
+		}
+		if len(choices) == 0 {
+			return
+		}
+		target = choices[rand.IntN(len(choices))]
+	}
+	if target.User != "" {
+		for _, p := range r.Players {
+			if !p.Dead && p.Guard == target.User {
+				target = p
+				p.Guard = ""
+				break
+			}
+		}
+	}
+	if r.hit(e, target, marked) && e.Kind == "LICH" && e.Mark == "ready" {
+		e.Mark = "charged"
+		e.Target = "P:" + target.User
+		if target.Owner != "" {
+			e.Target = "S:" + target.Owner
+		}
+		r.log("La liche marque sa cible.")
+	}
+}
+
+func (r *expedition) check() {
+	alive := false
+	for _, p := range r.Players {
+		if !p.Dead {
+			alive = true
+		}
+	}
+	if !alive {
+		r.finish("team_wipe")
+		return
+	}
+	for _, e := range r.Enemies {
+		if e.HP > 0 {
+			return
+		}
+	}
+	r.Phase = "reward"
+	r.Turn = ""
+	n := int64(r.Room)
+	// One crafting material per eligible participant. Only treasure pays gold.
+	material := map[string]string{"ASSASSIN": "AssassinSeal", "WOLF": "WolfPelt", "SLIME": "SlimeBall", "GOBLIN": "GoblinTooth", "LICH": "LichDust", "SUCCUBUS": "SuccubusHorn"}[r.Enemies[0].Kind]
+	r.Loot = []rewardLoot{
+		{Type: "Treasure", ID: fmt.Sprintf("treasure_%d", n), Room: n, Value: 25 + 5*n},
+		{Type: "Resource", ID: material, Room: n, Value: 10 + 2*n},
+	}
+	for _, p := range r.Players {
+		p.Summon = nil
+	}
+	r.RunLoot = append(r.RunLoot, r.Loot...)
+	r.Gold += r.Loot[0].Value
+	r.log("Salle sécurisée.")
+}
+
+func (r *expedition) advance() {
+	r.Turn = ""
+	for r.Phase == "combat" {
+		if r.Index >= len(r.Order) {
+			r.round()
+		}
+		t := r.Order[r.Index]
+		r.Index++
+		f := r.entity(t)
+		if f == nil || f.HP <= 0 {
+			continue
+		}
+		f.TurnTaken = true
+		f.Guard = ""
+		if chance(f.Stats.n("RegenChance")) {
+			f.HP = min(f.Max, f.HP+f.Stats.n("RegenValue"))
+		}
+		if f.Stunned {
+			f.Stunned = false
+			f.Resist = 50
+			if f.Mark == "charged" {
+				f.Mark = "spent"
+				f.Target = ""
+			}
+		} else {
+			switch t[0] {
+			case 'P':
+				r.Turn = t
+				return
+			case 'E':
+				r.enemyAction(f)
+			case 'S':
+				for _, e := range r.Enemies {
+					if e.HP > 0 {
+						r.hit(f, e, false)
+						break
+					}
+				}
+			}
+			f.Resist = 0
+			r.check()
+		}
+		if t[0] == 'S' {
+			f.Left--
+			if f.Left == 0 {
+				r.player(f.Owner).Summon = nil
+			}
+		}
+	}
+}
+
+func (r *expedition) finish(reason string) { r.Phase = "ended"; r.End = reason; r.Turn = "" }
+
+func (r *expedition) vote(uid string, yes bool) {
+	r.EscapeVotes[uid] = yes
+	eligible, voted, agree := 0, 0, 0
+	for _, p := range r.Players {
+		if p.Dead || !r.Connected[p.User] {
+			continue
+		}
+		eligible++
+		if v, ok := r.EscapeVotes[p.User]; ok {
+			voted++
+			if v {
+				agree++
+			}
+		}
+	}
+	if agree*2 > eligible || agree*2 == eligible && r.EscapeVotes[r.Leader] {
+		r.finish("extracted")
+	} else if voted == eligible {
+		r.EscapeVotes = map[string]bool{}
+		r.log("Extraction refusée.")
+	}
+}
+
+func (r *expedition) act(c *catalog, uid string, a *account, cmd command) bool {
+	p := r.player(uid)
+	if p == nil || !r.Connected[uid] || r.Phase == "ended" {
+		return false
+	}
+	target := r.player(cmd.Target)
+	if r.Phase == "selection" {
+		switch cmd.Type {
+		case "leader":
+			if target == nil {
+				return false
+			}
+			r.LeaderVotes[uid] = cmd.Target
+		case "select":
+			return c.selectHero(p, cmd.Hero, a)
+		case "ready", "unready":
+			p.Ready = cmd.Type == "ready"
+			if len(r.Players) == 4 {
+				for _, q := range r.Players {
+					if !q.Ready {
+						return true
+					}
+				}
+				r.begin(c)
+			}
+		default:
+			return false
+		}
+		return true
+	}
+	if p.Dead {
+		return false
+	}
+	switch cmd.Type {
+	case "escape", "continue":
+		r.vote(uid, cmd.Type == "escape")
+		return true
+	case "next_room":
+		if r.Phase != "reward" || r.Leader != uid {
+			return false
+		}
+		if r.Room == c.dungeons[r.Dungeon].Count {
+			r.finish("victory")
+		} else {
+			r.enter(c)
+		}
+		return true
+	}
+	if r.Phase != "combat" || r.Turn != "P:"+uid {
+		return false
+	}
+	switch cmd.Type {
+	case "attack":
+		e := r.enemy(cmd.Target)
+		if e == nil {
+			return false
+		}
+		r.hit(p, e, false)
+		r.check()
+	case "bodyguard":
+		if p.Ability != "bodyguard" || p.BodyguardUsed || target == nil || target == p || target.Dead {
+			return false
+		}
+		p.Guard = cmd.Target
+		p.BodyguardUsed = true
+		return true
+	case "potion":
+		if p.Ability != "healing_potion" || p.PotionUsed || target == nil || target.Dead {
+			return false
+		}
+		heal, err := potionHealing(target.Max, target.HP, 25)
+		if err != nil || heal <= 0 {
+			return false
+		}
+		target.HP += heal
+		p.PotionUsed = true
+		r.log("%s récupère %d PV.", target.Hero, heal)
+	case "reanimate":
+		last := len(r.Corpses) - 1
+		if p.Ability != "reanimate" || p.ReanimateUsed || p.Summon != nil || last < 0 {
+			return false
+		}
+		s := *r.Corpses[last]
+		r.Corpses = r.Corpses[:last]
+		s.Stats = maps.Clone(s.Stats)
+		s.Ability = ""
+		s.Mark = ""
+		s.Target = ""
+		s.Shield = false
+		s.Slow = 0
+		for _, k := range []string{"MaxHP", "DamageMin", "DamageMax"} {
+			s.Stats[k] = math.Round(s.Stats[k] / 2)
+		}
+		s.Max = s.Stats.n("MaxHP")
+		s.HP = s.Max
+		s.Owner = uid
+		s.Left = 3
+		s.Stunned = false
+		s.Resist = 0
+		p.Summon = &s
+		p.ReanimateUsed = true
+	default:
+		return false
+	}
+	p.Resist = 0
+	r.advance()
+	return true
+}

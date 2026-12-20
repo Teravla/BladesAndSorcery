@@ -1,14 +1,10 @@
 extends Control
 
 const Dungeons = preload("res://core/dungeons.gd")
-const Merchants = preload("res://core/merchant_catalog.gd")
-const DungeonProgress = preload("res://core/dungeon_progress.gd")
-const Loader = preload("res://models/v3_loader.gd")
 const Fighter = preload("res://ui/fighter.gd")
 const Inventory = preload("res://ui/inventory.gd")
 const Items = preload("res://core/items.gd")
 const Store = preload("res://core/store.gd")
-const Rewards = preload("res://core/expedition_rewards.gd")
 const HERO_NAMES := {
 	"ADVENTURER": "Aventurier", "WARRIOR": "Guerrier", "ROGUE": "Voleur",
 	"HUNTER": "Chasseur", "MAGE": "Mage", "NECROMANCER": "Nécromancien",
@@ -32,8 +28,6 @@ var _state_queue: Array[Dictionary] = []
 var _processing_state_queue := false
 var _animating := false
 var dungeons: Dictionary = {}
-var crafted := {}
-var progress := DungeonProgress.new()
 var progress_error := ""
 var unlocked_heroes: Array[String] = []
 var _run_id := ""
@@ -48,8 +42,6 @@ var _selection_deadline := 0
 var _inventory_panel: Panel
 var _frame_layers: Array[Control] = []
 var return_button: Button
-var _reward_pending := false
-var _reward_error := ""
 var _reward_run_id := ""
 var _reward_amount := 0
 
@@ -64,17 +56,10 @@ func setup(root) -> void:
 	status.name = "Status"
 	dungeon_choice = OptionButton.new()
 	dungeons = Dungeons.load_catalog()
-	crafted = Merchants.crafted_counts(Loader.load_catalog(), app.store.merchant_inventory())
-	var heroes_root := Loader.read_document(Loader.HERO_PATH)
-	for hero in Loader.children(heroes_root, "Hero"):
-		if hero.attributes.get("unlockedByDefault") == true:
-			unlocked_heroes.append(str(hero.attributes.id))
+	for hero in app.nakama.profile.get("heroes", {"ADVENTURER": true}):
+		unlocked_heroes.append(hero)
 	if dungeons.is_empty():
 		progress_error = "Impossible de charger le catalogue des donjons."
-	elif heroes_root.is_empty() or unlocked_heroes.is_empty():
-		progress_error = "Impossible de charger les héros disponibles."
-	else:
-		progress_error = progress.load_account(app.dungeon_progress_directory, app.nakama.uid)
 	_refresh_dungeons()
 	u.place(self, dungeon_choice, Rect2(410, 125, 400, 48))
 	dungeon_help = u.label(self, "Survolez un donjon verrouillé pour voir ses conditions.",
@@ -121,7 +106,7 @@ func setup(root) -> void:
 			_disable_actions()
 	)
 	client.matched.connect(func():
-		status.text = "Salon relayé rejoint ; le jeu tourne sur l'hôte."
+		status.text = "Salon Nakama rejoint."
 		search_button.disabled = true
 		dungeon_choice.disabled = true
 		cancel_button.hide()
@@ -129,6 +114,9 @@ func setup(root) -> void:
 	client.state_received.connect(func(next_state): _state(next_state))
 	return_button = u.button(self, "Retour", Rect2(1180, 835, 180, 45), leave, "ghost")
 	return_button.name = "Return"
+	if not app.nakama.active_run.is_empty():
+		search_button.text = "Reprendre l’expédition"
+		dungeon_choice.disabled = true
 
 
 func _exit_tree() -> void:
@@ -140,28 +128,18 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _lost and app.nakama.is_socket_ready() and state.is_empty():
+		_lost = false
+		search_button.disabled = false
+		dungeon_choice.disabled = false
+		$Status.text = "Connexion rétablie."
 	if is_instance_valid(selection_countdown):
 		var remaining := maxi(0, _selection_deadline - Time.get_ticks_msec())
 		selection_countdown.text = "Temps restant : %d s" % ceili(float(remaining) / 1000.0)
 
 
 func leave() -> void:
-	if _reward_pending:
-		$Status.text = "Enregistrement de la récompense en cours…"
-		return
-	if state.get("phase") == "ended" and not _reward_error.is_empty():
-		app.message("Récompense non enregistrée",
-			"Quitter maintenant peut vous faire perdre la récompense. Réessayez ou quittez malgré tout.",
-			_leave_now, "Quitter")
-		return
-	_leave_now()
-
-
-func _leave_now() -> void:
-	if state.is_empty():
-		app.navigate("lobby", "start_menu")
-	else:
-		app.navigate("adventure", "start_menu")
+	app.navigate("lobby", "start_menu")
 
 
 func back() -> void:
@@ -208,13 +186,12 @@ func _search_selected() -> void:
 
 func _connection_lost() -> void:
 	_lost = true
-	client.stop()
 	search_button.disabled = true
 	dungeon_choice.disabled = true
 	cancel_button.hide()
 	_disable_actions()
 	$Status.text = progress_error + " Connexion perdue." if not progress_error.is_empty() \
-		else "Connexion perdue. Retournez au menu puis réessayez après reconnexion."
+		else "Connexion perdue. Reconnexion en cours…"
 
 
 func _disable_actions() -> void:
@@ -224,9 +201,7 @@ func _disable_actions() -> void:
 
 
 func _progress_summary() -> Dictionary:
-	var summary := progress.summary()
-	summary.crafted = crafted
-	return summary
+	return app.nakama.profile
 
 
 func _refresh_dungeons() -> void:
@@ -265,6 +240,7 @@ func _apply_state(next_state: Dictionary) -> void:
 	_animating = u.animated and _has_state_damage(previous_state, next_state)
 	var was_selection: bool = state.get("phase") == "selection"
 	state = next_state
+	_lost = false
 	if state.phase == "selection":
 		var deadline := Time.get_ticks_msec() + clampi(int(state.get("selectionRemainingMs", 0)), 0, 20000)
 		_selection_deadline = mini(_selection_deadline, deadline) if was_selection else deadline
@@ -283,14 +259,12 @@ func _apply_state(next_state: Dictionary) -> void:
 	$Tint.color.a = 0.82 if state.phase == "selection" else 0.25
 	return_button.position = Vector2(1150, 835) if state.phase == "selection" else Vector2(1150, 25)
 	return_button.size.x = 230
-	return_button.text = "Retour à la taverne"
+	return_button.text = "Retour au lobby"
 	var run_id: Variant = state.get("runId")
 	_run_id = run_id if run_id is String else ""
-	if dungeon.is_empty():
-		progress_error = "Impossible d'enregistrer la progression : donjon inconnu."
-	else:
-		var treasure_gold := _reward_amount if _reward_run_id == _run_id and not _run_id.is_empty() else -1
-		progress_error = progress.record(_run_id, dungeon.id, state, app.nakama.uid, treasure_gold)
+	if state.phase == "ended":
+		_reward_amount = int(state.rewards[app.nakama.uid])
+		_reward_run_id = _run_id
 	if state.phase == "selection":
 		_selection(status)
 		_announce_phase(previous_state)
@@ -303,56 +277,10 @@ func _apply_state(next_state: Dictionary) -> void:
 		if should_refresh_after_animation and _state_queue.is_empty() and is_inside_tree():
 			_clear_dynamic()
 			_expedition(status)
-	if not progress_error.is_empty():
-		status.text = progress_error
-		var retry: Button = u.button(dynamic, "Réessayer la sauvegarde", Rect2(520, 745, 350, 50),
-			func(): _state(state), "primary")
-		retry.name = "RetrySave"
 	if _lost:
 		_disable_actions()
-		status.text = progress_error + " Connexion perdue." if not progress_error.is_empty() \
-			else "Connexion perdue. Retournez au menu puis réessayez après reconnexion."
-	if state.phase == "ended" and (_run_id.is_empty() or _reward_run_id != _run_id):
-		if _reward_pending:
-			status.text = "Enregistrement de la récompense sur Nakama…"
-		elif not _reward_error.is_empty():
-			status.text = _reward_error
-			var retry_reward: Button = u.button(dynamic, "Réessayer la récompense", Rect2(1110, 825, 270, 44),
-				_retry_reward, "primary")
-			retry_reward.name = "RetryReward"
-		else:
-			_settle_reward()
 	if refresh_inventory:
 		inventory()
-
-
-func _retry_reward() -> void:
-	_reward_error = ""
-	_settle_reward()
-
-
-func _settle_reward() -> void:
-	if _reward_pending:
-		return
-	var result := Rewards.calculate(state, app.nakama.uid)
-	if _run_id.is_empty() or result.has("error"):
-		_reward_error = str(result.get("error", "Identifiant d'expédition invalide."))
-		_state(state)
-		return
-	var run_id := _run_id
-	var amount: int = result.amount
-	_reward_pending = true
-	$Status.text = "Enregistrement de la récompense sur Nakama…"
-	var error: String = await app.store.credit_expedition(run_id, amount)
-	_reward_pending = false
-	if not is_inside_tree() or run_id != _run_id:
-		return
-	if error.is_empty():
-		_reward_run_id = run_id
-		_reward_amount = amount
-	else:
-		_reward_error = error
-	_state(state)
 
 
 func _expedition(status: Label) -> void:
@@ -420,7 +348,7 @@ func _expedition(status: Label) -> void:
 
 func _actor(entity: Dictionary, art: String, caption: String) -> Dictionary:
 	return {"kind": art, "name": caption, "hp": int(entity.hp), "max_hp": int(entity.maxHp),
-		"tier": "Standard", "combat_stats": entity.get("stats", {}),
+		"tier": "Boss" if not str(entity.get("boss", "")).is_empty() else "Standard", "combat_stats": entity.get("stats", {}),
 		"modifiers": entity.get("modifiers", {}),
 		"damage_type": entity.get("damageType", "")}
 
@@ -622,7 +550,7 @@ func _selection(status: Label) -> void:
 		button.name = "Hero" + hero
 		button.disabled = own == null or hero not in unlocked_heroes
 		if hero not in unlocked_heroes:
-			button.tooltip_text = "Héros verrouillé : déblocage non défini."
+			button.tooltip_text = "Terminez de nouveaux donjons pour débloquer les héros."
 		index += 1
 	u.label(dynamic, "L'Aventurier est disponible dès le début.", Rect2(620, 445, 700, 35), 16, u.MUTED)
 	var is_ready: bool = own != null and own.get("ready", false)
@@ -661,7 +589,11 @@ func _combat(status: Label) -> void:
 
 
 func _reward(status: Label) -> void:
-	u.label(dynamic, "Salle sécurisée", Rect2(600, 700, 490, 45), 22, u.GOLD, u.CENTER)
+	var material := ""
+	for drop in state.get("loot", []):
+		if drop.type == "Resource":
+			material = " · " + str(drop.id)
+	u.label(dynamic, "Salle sécurisée" + material, Rect2(600, 700, 490, 45), 22, u.GOLD, u.CENTER)
 	if state.leader == app.nakama.uid:
 		var next_button: Button = u.button(dynamic, "Salle suivante", Rect2(600, 755, 235, 44), func(): client.next_room(), "primary")
 		next_button.name = "NextRoom"
