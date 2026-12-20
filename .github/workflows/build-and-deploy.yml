@@ -15,7 +15,7 @@ concurrency:
 jobs:
   verify:
     if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/pr.yml
+    uses: ./.github/workflows/check-pull-request.yml
 
   deploy:
     needs: verify

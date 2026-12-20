@@ -45,7 +45,7 @@ All participants must use the same game version. Legacy modes and their data are
 
 The generated executable contains the Nakama client key. Copy `.env.example` to `.env` and set `NAKAMA_SERVER_KEY`, or set that environment variable directly, then run `.\Build.ps1`. The script writes only this key to `network/nakama_client.txt`, which is ignored by Git and included in exports. The client key can be extracted from the distributed game. Keep signing keys and console and database credentials out of this file. The server name is defined in `network/nakama_api.gd`.
 
-Both workflows run on `github-runner-scale-set-blades-and-sorcery` without Docker. Pull requests run `pr.yml` for Go vet and tests, XML schemas, the itch.io manifest and offline Godot tests. On pushes to `main` or a manual run on `main`, `build-and-deploy.yml` repeats these checks before exporting the Windows client, tagging a GitHub release and publishing to the itch.io `windows-alpha` channel. The live Nakama integration tests run separately in local Compose (see below).
+Both workflows run on `github-runner-scale-set-blades-and-sorcery` without Docker. Pull requests run `check-pull-request.yml` for Go vet and tests, XML schemas, the itch.io manifest and offline Godot tests. On pushes to `main` or a manual run on `main`, `build-and-deploy.yml` repeats these checks before exporting the Windows client, tagging a GitHub release and publishing to the itch.io `windows-alpha` channel. The live Nakama integration tests run separately in local Compose (see below).
 
 For GitHub Actions, set the `NAKAMA_ENV` repository secret to the client key alone, without `NAKAMA_SERVER_KEY=`. The workflow embeds this key in the executable; the key is public to anyone who can inspect the executable.
 
