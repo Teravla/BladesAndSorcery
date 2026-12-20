@@ -47,25 +47,25 @@ For GitHub Actions, set the `NAKAMA_ENV` repository secret to the client key alo
 
 ### Local Nakama development
 
-For a one-command Windows development launch, start Docker Desktop and set `ITCHIO_API_KEY` in the project root's ignored `.env` file. Run the following in Git Bash or WSL from the project directory.
+For a one-command Windows development launch, start Docker Desktop and set `ITCHIO_API_KEY` in the project root's ignored `.env` file. Run this command in PowerShell from the project directory.
 
-```bash
-./build.sh -Local
+```powershell
+.\Build.ps1 -Local
 ```
 
-In PowerShell use `.\Build.ps1 -Local`. The script starts Compose, waits for Nakama, exports `builds/itch-local/BladesAndSorcery.exe` headlessly and opens it with automatic itch.io login. The first login creates a Nakama account on the local instance. The launcher passes the key to the game through its process environment. The game sends it to the local Nakama provider for verification with itch.io. Keep this key private. Close the running local game before rebuilding.
+The script starts Compose, waits for Nakama, exports `builds/itch-local/BladesAndSorcery.exe` headlessly and opens it with automatic itch.io login. The first login creates a Nakama account on the local instance. The launcher passes the key to the game through its process environment. The game sends it to the local Nakama provider for verification with itch.io. Keep this key private. Close the running local game before rebuilding.
 
 The fast `-Local` path skips the full client test suite. Use `.\Build.ps1 -ItchLocal` to run the suite and export without launching.
 
-On Windows, start Docker Desktop and open **Jouer en local.cmd** to launch the local client with Compose. This launcher selects the local server and preserves any inherited itch.io session. It prefers the export in `builds/itch-local/` when present. Double-clicking an executable or a command file does not create an itch.io session, even if the itch.io app is running. Rebuild the image after server or catalog changes.
+On Windows, start Docker Desktop and open **Jouer en local.cmd** to launch the local client with Compose. This launcher selects the local server and preserves any inherited itch.io session. It prefers the export in `builds/itch-local/` when present. Double-clicking an executable or a command file does not create an itch.io session, even if the itch.io app is running. Reload Nakama after server or catalog changes using the command below.
 
 Each developer can run an isolated Nakama 3.41.0 and PostgreSQL instance using Docker Desktop and Docker Compose. From the project root:
 
 ```powershell
-docker compose up --build -d --wait
+docker compose up -d --wait --force-recreate nakama
 ```
 
-The image builds and tests the Go module including the itch.io provider. The Docker context is the project root and the allowlist is in `.dockerignore`. Nakama and its console are available only on this computer at `127.0.0.1:7350` and `127.0.0.1:17351`; PostgreSQL is not exposed on the host. The console's development-only credentials are `admin` / `password`. These defaults and the unencrypted local connection must never be exposed to a network or used in production.
+Compose runs the official plugin builder to check, test and compile the Go module. The `plugin` service exits with code 0 on success. Nakama then loads `bas7.so` from the shared `modules` volume and reads XML catalogs from the read-only `models` mount. Compose caches Go dependencies and build results in separate volumes. Nakama and its console are available only on this computer at `127.0.0.1:7350` and `127.0.0.1:17351`; PostgreSQL is not exposed on the host. The console's development-only credentials are `admin` / `password`. These defaults and the unencrypted local connection must never be exposed to a network or used in production.
 
 To run the game against this instance, start the Godot editor from a PowerShell terminal with the opt-in variable set:
 
@@ -76,7 +76,7 @@ $env:BAS7_NAKAMA_LOCAL = '1'
 
 Press F5 in the editor and create a local email account; local accounts and data are separate from production. The login screen identifies the unencrypted local connection. The variable is inherited by programs launched from that terminal, including exports: remove it with `Remove-Item Env:\BAS7_NAKAMA_LOCAL` and restart the editor to use the normal HTTPS production server again. Local mode always uses Nakama's `defaultkey`, not the configured production client key. Never use real passwords or production data in the local instance.
 
-If ports are occupied, set `$env:BAS7_NAKAMA_PORT` and `$env:BAS7_NAKAMA_CONSOLE_PORT` before starting Compose; keep `BAS7_NAKAMA_PORT` set when starting Godot. Rebuild with the same `up --build` command after changing the Go module; a running Go plugin does not reload automatically. To stop the services without deleting the database:
+If ports are occupied, set `$env:BAS7_NAKAMA_PORT` and `$env:BAS7_NAKAMA_CONSOLE_PORT` before starting Compose; keep `BAS7_NAKAMA_PORT` set when starting Godot. Repeat the command above after Go or XML changes. Recreating Nakama loads the new module and catalogs while PostgreSQL keeps running. To stop the services without deleting the database:
 
 ```powershell
 docker compose down
@@ -86,7 +86,7 @@ The named Compose volume persists across restarts. To reset this **local develop
 
 ### Integration tests
 
-Use a disposable local stack. The multiplayer test creates accounts, completes D01 and can kill and restart the local Nakama service. The itch.io test creates its own temporary Compose project with a simulated profile service on the container loopback. Its host ports are 17350 and 17352. The normal image only accepts itch.io profiles over HTTPS.
+Use a disposable local stack. The multiplayer test creates accounts, completes D01 and can kill and restart the local Nakama service. The itch.io test creates its own temporary Compose project with a simulated profile service on the container loopback. Its host ports are 17350 and 17352. The normal plugin only accepts itch.io profiles over HTTPS.
 
 ```powershell
 $env:BAS7_NAKAMA_LOCAL = '1'
@@ -99,7 +99,7 @@ godot --headless --path . --script res://tests/nakama.gd
 
 ### Account providers
 
-The root Dockerfile pairs Nakama 3.41.0 with its matching plugin builder and nakama-common 1.48.0. The image contains `bas7.so` and the XML catalogs. Authentication requires the client version in session variables and RPC requests. This compatibility check does not establish trust. The server derives the player ID from the session and denies all direct client storage writes and deletes on this dedicated instance.
+Keep the Nakama and plugin builder image tags in `docker-compose.yml` aligned (3.41.0 with nakama-common 1.48.0). Authentication requires the client version in session variables and RPC requests. This compatibility check does not establish trust. The server derives the player ID from the session and denies all direct client storage writes and deletes on this dedicated instance.
 
 For a Windows build that targets Compose, run `.\Build.ps1 -ItchLocal`. This creates **both** `builds/itch-local/BladesAndSorcery.exe` and `builds/itch-local/.itch.toml`. Keep them together. Use `butler validate builds/itch-local` to validate the folder. The local manifest passes `--bas7-local` to each action. Never publish this development folder to a public channel.
 
@@ -114,6 +114,8 @@ Steam integration exposes `link_steam(ticket)` for a signed-in Nakama account an
 In the [local Nakama console](http://127.0.0.1:17351), open a user account and inspect **Wallet** for the spendable `gold` balance. The wallet ledger records each credit and debit with its expedition or purchase reference. Godot receives this balance as `profile.wallet`. The profile's `treasureGold` tracks cumulative treasure.
 
 Under **Storage**, filter by the user's ID and collection `bas7_profiles`, key `profile`, for inventory, equipment, unlocks and statistics. The user's `bas7_members/current` points to a server-owned `bas7_runs` snapshot. Purchase receipts use `bas7_receipts` and lobby pointers use `bas7_queues`. Only the server can read or write these objects. Nakama MultiUpdate commits versioned storage changes and wallet entries together.
+
+To review a player's completed games in the Nakama console, filter **Storage** by collection `bas7_history` and user ID. Each key is a run ID that also identifies the full snapshot in `bas7_runs`. The summary records the UTC end time, dungeon, outcome, room, party size, hero, death, kills, gold and resources. The server saves one entry per participant with the final rewards, including zero payouts. Existing completed runs are imported once for surviving accounts using the snapshot's last update time as an estimate of the end time.
 
 On the first startup with legacy V3 tables, the server imports existing accounts' progress and records nonzero opening balances as a single migration entry per user. Earlier transactions cannot be reconstructed. The `bas7_migrations/native_v1` marker prevents a second import. The old SQL tables remain as a snapshot and receive no further writes.
 

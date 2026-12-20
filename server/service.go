@@ -60,6 +60,9 @@ func registerGame(ctx context.Context, db *sql.DB, nk runtime.NakamaModule, i ru
 	if err = migrateLegacy(ctx, db, nk); err != nil {
 		return err
 	}
+	if err = backfillHistory(ctx, nk); err != nil {
+		return err
+	}
 	if err = i.RegisterBeforeWriteStorageObjects(deny[api.WriteStorageObjectsRequest]); err != nil {
 		return err
 	}
@@ -317,6 +320,9 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 				return out, e
 			}
 			if e = b.saveAccount(p.User, a, map[string]any{"type": "expedition", "runId": r.ID, "dungeon": r.Dungeon, "reason": r.End}); e != nil {
+				return out, e
+			}
+			if e = b.recordGame(&r, p, time.UnixMilli(now)); e != nil {
 				return out, e
 			}
 			if p.User == uid {

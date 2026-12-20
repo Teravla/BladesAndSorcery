@@ -12,10 +12,31 @@ services:
             timeout: 3s
             retries: 10
 
+    plugin:
+        image: registry.heroiclabs.com/heroiclabs/nakama-pluginbuilder:3.41.0
+        working_dir: /project/server
+        volumes:
+            - ./server:/project/server:ro
+            - ./models:/project/models:ro
+            - modules:/modules
+            - go-mod:/go/pkg/mod
+            - go-build:/root/.cache/go-build
+        entrypoint: ["/bin/sh", "-ec"]
+        command:
+            - |
+                go vet ./...
+                go test ./...
+                go build --trimpath --buildmode=plugin -o /modules/bas7.tmp .
+                mv /modules/bas7.tmp /modules/bas7.so
+
     nakama:
-        build:
-            context: .
+        image: registry.heroiclabs.com/heroiclabs/nakama:3.41.0
+        volumes:
+            - modules:/nakama/data/modules:ro
+            - ./models:/models:ro
         depends_on:
+            plugin:
+                condition: service_completed_successfully
             postgres:
                 condition: service_healthy
         entrypoint:
@@ -35,3 +56,6 @@ services:
 
 volumes:
     data:
+    modules:
+    go-mod:
+    go-build:

@@ -151,7 +151,7 @@ function Export-LocalGame {
 
 if ($Local) {
     $compose = @('compose', '--project-directory', $PSScriptRoot, '-f', (Join-Path $PSScriptRoot 'docker-compose.yml'))
-    & docker @compose up -d --build --wait
+    & docker @compose up -d --wait --force-recreate nakama
     if ($LASTEXITCODE -ne 0) { throw 'Impossible de demarrer Nakama. Verifiez Docker Desktop.' }
     $endpoint = & docker @compose port nakama 7350
     if ($LASTEXITCODE -ne 0 -or $endpoint -notmatch '^127\.0\.0\.1:(\d+)$') {

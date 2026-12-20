@@ -38,7 +38,7 @@ jobs:
           assert actions[1]["locales"]["fr"]["name"]
           PY
       - name: Test Go module and start local Nakama
-        run: docker compose up --build -d --wait
+        run: docker compose up -d --wait nakama
       - name: Check multiplayer, replay and server restart
         run: python3 tests/nakama_compose.py
       - name: Check itch.io linking with simulated identities

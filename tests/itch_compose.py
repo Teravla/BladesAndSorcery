@@ -10,7 +10,7 @@ import tomllib
 import nakama_compose as api
 
 ROOT = Path(__file__).resolve().parents[1]
-# This fixture is compiled into a disposable image only. The regular module always uses HTTPS.
+# This fixture is compiled into a disposable Compose volume only.
 FIXTURE = '''
 func fixtureURL() string {
     return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
@@ -80,8 +80,7 @@ def run():
     assert os.getenv("BAS7_NAKAMA_LOCAL") == "1"
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
-        for file in ("Dockerfile", ".dockerignore"):
-            shutil.copy(ROOT / file, root)
+        shutil.copy(ROOT / "docker-compose.yml", root)
         for directory in ("server", "models"):
             shutil.copytree(ROOT / directory, root / directory)
         main = root / "server/main.go"
@@ -90,21 +89,17 @@ def run():
         source = source.replace('"https://api.itch.io/profile"', 'fixtureURL()')
         main.write_text(source.replace('"net/http"', '"net/http";"net/http/httptest"') + FIXTURE,
                         encoding="utf-8")
-        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-        compose = compose.replace("volumes:\n            - data:/var/lib/postgresql",
-                                  "tmpfs:\n            - /var/lib/postgresql")
-        (root / "docker-compose.yml").write_text(compose.split("\nvolumes:")[0], encoding="utf-8")
         name = "bas7-itch-" + secrets.token_hex(4)
         cmd = ["docker", "compose", "-p", name, "-f", "docker-compose.yml"]
         env = dict(os.environ, BAS7_NAKAMA_PORT="17350", BAS7_NAKAMA_CONSOLE_PORT="17352")
         api.BASE = "http://127.0.0.1:17350/v2/"
         try:
-            subprocess.run(cmd + ["up", "--build", "-d", "--wait"], cwd=root, env=env, check=True)
+            subprocess.run(cmd + ["up", "-d", "--wait", "nakama"], cwd=root, env=env, check=True)
             verify()
             if os.getenv("BAS7_TEST_ITCH_EXPORT") == "1":
                 verify_local_export()
         finally:
-            subprocess.run(cmd + ["down", "--rmi", "local"], cwd=root, env=env, check=True)
+            subprocess.run(cmd + ["down", "--volumes"], cwd=root, env=env, check=True)
 
 
 if __name__ == "__main__":
