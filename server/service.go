@@ -159,7 +159,7 @@ func (c *catalog) trade(b *batch, uid string, cmd command) (response, error) {
 			return response{}, err
 		}
 	}
-	a, err := b.account(uid)
+	a, err := c.account(b, uid)
 	out := response{Profile: a}
 	if err != nil {
 		return out, err
@@ -170,7 +170,7 @@ func (c *catalog) trade(b *batch, uid string, cmd command) (response, error) {
 		}
 		return out, nil
 	}
-	if !a.shop(c.items[cmd.Item], cmd) {
+	if !c.shop(a, c.items[cmd.Item], cmd) {
 		out.Error = "Achat ou équipement refusé. Vérifiez le solde, les matériaux et l’inventaire."
 		return out, nil
 	}
@@ -201,7 +201,7 @@ func (c *catalog) join(b *batch, uid, name string, cmd command, now int64) (resp
 		rand.Read(id)
 		r = *newRun(hex.EncodeToString(id), cmd.Dungeon, now)
 	}
-	a, err := b.account(uid)
+	a, err := c.account(b, uid)
 	if err != nil {
 		return response{}, err
 	}
@@ -224,7 +224,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 	switch cmd.Type {
 	case "ping":
 		return response{Status: "ok"}, nil
-	case "buy", "equip", "unequip":
+	case "buy", "equip", "unequip", "shop_hero":
 		return c.trade(b, uid, cmd)
 	}
 	var m membership
@@ -238,7 +238,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 		}
 	}
 	if cmd.Type == "profile" {
-		a, err := b.account(uid)
+		a, err := c.account(b, uid)
 		if err != nil {
 			return response{}, err
 		}
@@ -246,7 +246,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 		if r.Phase != "ended" && r.player(uid) != nil {
 			out.Active = r.ID
 		}
-		if b.versions[runtime.StorageRead{Collection: profiles, Key: "profile", UserID: uid}] == "" {
+		if a.migratedGear || b.versions[runtime.StorageRead{Collection: profiles, Key: "profile", UserID: uid}] == "" {
 			err = b.saveAccount(uid, a, nil)
 		}
 		return out, err
@@ -261,7 +261,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 	}
 	out := response{State: &r, Remaining: max(0, r.Deadline-now)}
 	if r.Phase == "ended" {
-		out.Profile, err = b.account(uid)
+		out.Profile, err = c.account(b, uid)
 		return out, err
 	}
 	if cmd.Type == "leave" && r.Phase == "selection" && now < r.Deadline {
@@ -290,7 +290,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 		} else {
 			var a *account
 			if cmd.Type == "select" {
-				a, err = b.account(uid)
+				a, err = c.account(b, uid)
 				if err != nil {
 					return out, err
 				}
@@ -298,6 +298,13 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 			if !r.act(c, uid, a, cmd) {
 				out.Error = "Action refusée. Vérifiez le tour, la cible ou la capacité."
 			} else {
+				if cmd.Type == "select" && a.SelectedHero != cmd.Hero {
+					a.SelectedHero = cmd.Hero
+					if err = b.saveAccount(uid, a, nil); err != nil {
+						return out, err
+					}
+					out.Profile = a
+				}
 				changed = true
 				r.reassign()
 			}
@@ -306,7 +313,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 	if r.Phase == "ended" {
 		// The run version guards all participant rewards in the same MultiUpdate.
 		for _, p := range r.Players {
-			a, e := b.account(p.User)
+			a, e := c.account(b, p.User)
 			if e != nil {
 				return out, e
 			}

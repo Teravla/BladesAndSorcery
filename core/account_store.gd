@@ -58,10 +58,16 @@ func merchant_inventory() -> Dictionary:
 	return inventory.duplicate(true)
 
 
-func set_equipped(item_id: String, wear: bool) -> String:
+func select_shop_hero(hero: String) -> String:
 	if not merchant_pending.is_empty():
 		return "Terminez la transaction en cours."
-	return await _trade({"type": "equip" if wear else "unequip", "item": item_id})
+	return await _trade({"type": "shop_hero", "hero": hero})
+
+
+func set_equipped(item_id: String, wear: bool, hero: String) -> String:
+	if not merchant_pending.is_empty():
+		return "Terminez la transaction en cours."
+	return await _trade({"type": "equip" if wear else "unequip", "item": item_id, "hero": hero})
 
 
 func buy_item(vendor: String, item_id: String, transaction_id: String) -> String:

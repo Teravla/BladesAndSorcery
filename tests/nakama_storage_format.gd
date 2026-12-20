@@ -42,8 +42,8 @@ func _run() -> void:
 	assert(api.calls[-1] == api.calls[-2] and not api.calls[-1].has("wallet"))
 	assert(store.merchant_pending.is_empty() and not store.sync_failed and store.gold() == 33)
 	api.response = {"status": 200, "error": "Refusé"}
-	assert(await store.set_equipped("BronzeArmor", true) == "Refusé")
-	assert(api.calls[-1] == {"type": "equip", "item": "BronzeArmor", "version": Api.PROTOCOL})
+	assert(await store.set_equipped("BronzeArmor", true, "ADVENTURER") == "Refusé")
+	assert(api.calls[-1] == {"type": "equip", "hero": "ADVENTURER", "item": "BronzeArmor", "version": Api.PROTOCOL})
 	assert(not api.profile.has("equipment"))
 	store.detach()
 	api.free()

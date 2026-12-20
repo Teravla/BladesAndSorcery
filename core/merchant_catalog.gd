@@ -79,8 +79,8 @@ static func valid_count(count: Variant) -> bool:
 		and count >= 0 and count <= 9007199254740991 and count == floorf(count)
 
 
-static func equipped(profile: Dictionary) -> Dictionary:
-	var slots: Variant = profile.get("equipment", {})
+static func equipped(profile: Dictionary, hero: String) -> Dictionary:
+	var slots: Variant = profile.get("equipmentByHero", {}).get(hero, {})
 	var inventory: Variant = profile.get("merchant_inventory", {})
 	var result := {}
 	if slots is Dictionary and inventory is Dictionary:

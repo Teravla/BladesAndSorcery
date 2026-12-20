@@ -25,11 +25,11 @@ func TestShopEquipmentCatalog(t *testing.T) {
 			}
 			buy := command{Type: "buy", Vendor: vendor}
 			equip := command{Type: "equip"}
-			if m.Price == nil || a.shop(m, equip) || a.shop(m, buy) {
+			if m.Price == nil || c.shop(a, m, equip) || c.shop(a, m, buy) {
 				t.Fatal("missing cost or ownership check")
 			}
 			a.Wallet = m.Price.Gold
-			if len(m.Price.Materials) > 0 && a.shop(m, buy) {
+			if len(m.Price.Materials) > 0 && c.shop(a, m, buy) {
 				t.Fatal("missing materials")
 			}
 			for _, r := range m.Price.Materials {
@@ -38,7 +38,7 @@ func TestShopEquipmentCatalog(t *testing.T) {
 				}
 				a.Inventory[r.ID] = r.Qty
 			}
-			if !a.shop(m, buy) || a.Wallet != 0 || !a.shop(m, equip) {
+			if !c.shop(a, m, buy) || a.Wallet != 0 || !c.shop(a, m, equip) {
 				t.Fatal("buy or equip")
 			}
 			for _, r := range m.Price.Materials {
@@ -50,17 +50,20 @@ func TestShopEquipmentCatalog(t *testing.T) {
 				t.Fatal("level")
 			}
 			a.Wallet = m.Price.Gold
-			if a.shop(m, buy) || a.Wallet != m.Price.Gold {
+			if c.shop(a, m, buy) || a.Wallet != m.Price.Gold {
 				t.Fatal("duplicate purchase")
 			}
 			for hero := range c.heroes {
 				a.Heroes[hero] = true
+				if !c.shop(a, m, command{Type: "equip", Hero: hero}) {
+					t.Fatal(hero)
+				}
 				p := &fighter{}
-				if !c.selectHero(p, hero, a) || !maps.Equal(p.Gear, a.Gear) || p.Stats["DamageMax"] < p.Stats["DamageMin"] {
+				if !c.selectHero(p, hero, a) || !maps.Equal(p.Gear, a.Loadouts[hero]) || p.Stats["DamageMax"] < p.Stats["DamageMin"] {
 					t.Fatal(hero)
 				}
 			}
-			if !a.shop(m, command{Type: "unequip"}) || len(a.Gear) != 0 || a.Inventory[id] != 1 {
+			if !c.shop(a, m, command{Type: "unequip"}) || len(a.Loadouts["ADVENTURER"]) != 0 || a.Inventory[id] != 1 {
 				t.Fatal("remove")
 			}
 		})
@@ -78,19 +81,42 @@ func TestArtifactCapacityAndHeroStats(t *testing.T) {
 	base := p.Stats
 	for _, id := range []string{"ApprenticeRobe", "AshBomb", "CharmOfFocus", "OakLeafTalisman", "HeavyRing"} {
 		a.Inventory[id] = 1
-		if a.shop(c.items[id], command{Type: "equip"}) != (id != "HeavyRing") {
+		if c.shop(a, c.items[id], command{Type: "equip"}) != (id != "HeavyRing") {
 			t.Fatal(id)
 		}
 	}
 	c.selectHero(p, "WARRIOR", a)
-	if p.Gear["Artifact3"] != "" || a.Gear["Artifact3"] != "OakLeafTalisman" {
+	if p.Gear["Artifact3"] != "" || a.Loadouts["ADVENTURER"]["Artifact3"] != "OakLeafTalisman" {
 		t.Fatal("hero slots")
 	}
 	c.selectHero(p, "ADVENTURER", a)
 	if p.Stats["RegenChance"] != base["RegenChance"]+15 || p.Stats["RegenValue"] != base["RegenValue"]+6 || p.Stats["Dodge"] != base["Dodge"]+5 || p.Stats["Accuracy"] != base["Accuracy"]+5 {
 		t.Fatal(p.Stats)
 	}
-	if !a.shop(c.items["AshBomb"], command{Type: "unequip"}) || a.Gear["Artifact1"] != "CharmOfFocus" || a.Gear["Artifact2"] != "OakLeafTalisman" || a.Gear["Artifact3"] != "" {
-		t.Fatal(a.Gear)
+	if !c.shop(a, c.items["AshBomb"], command{Type: "unequip"}) || a.Loadouts["ADVENTURER"]["Artifact1"] != "CharmOfFocus" || a.Loadouts["ADVENTURER"]["Artifact2"] != "OakLeafTalisman" || a.Loadouts["ADVENTURER"]["Artifact3"] != "" {
+		t.Fatal(a.Loadouts["ADVENTURER"])
+	}
+}
+
+func TestLegacyLoadoutsAreIndependent(t *testing.T) {
+	c, _, a := fixture(t)
+	a.Heroes["WARRIOR"] = true
+	a.LegacyGear = map[string]string{"Artifact1": "AshBomb", "Artifact2": "CharmOfFocus", "Artifact3": "HeavyRing"}
+	for _, id := range a.LegacyGear {
+		a.Inventory[id] = 1
+	}
+	c.migrateGear(a)
+	if a.LegacyGear != nil || len(a.Loadouts) != 2 || len(a.Loadouts["WARRIOR"]) != 2 {
+		t.Fatal(a.Loadouts)
+	}
+	if c.shop(a, c.items["HeavyRing"], command{Type: "equip", Hero: "WARRIOR"}) {
+		t.Fatal("third slot")
+	}
+	if !c.shop(a, c.items["AshBomb"], command{Type: "unequip", Hero: "WARRIOR"}) {
+		t.Fatal("remove")
+	}
+	c.migrateGear(a)
+	if a.Loadouts["WARRIOR"]["Artifact1"] != "CharmOfFocus" || a.Loadouts["ADVENTURER"]["Artifact1"] != "AshBomb" || a.Inventory["AshBomb"] != 1 {
+		t.Fatal(a.Loadouts)
 	}
 }

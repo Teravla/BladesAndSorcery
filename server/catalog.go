@@ -218,7 +218,10 @@ func (c *catalog) selectHero(p *fighter, id string, a *account) bool {
 	f.Name = p.Name
 	f.Hero = id
 	f.Kills = map[string]int{}
-	f.Gear = maps.Clone(a.Gear)
+	f.Gear = maps.Clone(a.Loadouts[id])
+	if f.Gear == nil {
+		f.Gear = map[string]string{}
+	}
 	if w := f.Gear["Weapon"]; w != "" {
 		for _, r := range m.Starting {
 			if i := c.items[r.ID]; i.Kind == "Weapon" {
@@ -228,7 +231,7 @@ func (c *catalog) selectHero(p *fighter, id string, a *account) bool {
 		f.applyItem(c.items[w], 1)
 	}
 	// The third artifact is optional for Flexible and absent on dual wielders.
-	if m.Profile != "FLEXIBLE" && m.Profile != "SINGLE_WEAPON" {
+	if m.artifactLimit() == 2 {
 		delete(f.Gear, "Artifact3")
 	}
 	for _, slot := range []string{"Armor", "Apparel", "Artifact1", "Artifact2", "Artifact3"} {
@@ -245,27 +248,30 @@ func (c *catalog) selectHero(p *fighter, id string, a *account) bool {
 }
 
 type account struct {
-	Wallet    int64             `json:"wallet"`
-	Best      int               `json:"best_floor"`
-	Games     int               `json:"games"`
-	Wins      int               `json:"wins"`
-	Inventory map[string]int    `json:"merchant_inventory"`
-	Gear      map[string]string `json:"equipment"`
-	Completed map[string]bool   `json:"completed"`
-	Kills     map[string]int    `json:"kills"`
-	Resources map[string]int    `json:"resources"`
-	Crafted   map[string]int    `json:"crafted"`
-	Levels    map[string]int    `json:"equipmentLevels"`
-	Bosses    map[string]int    `json:"flawlessBosses"`
-	BossKills int               `json:"bossKills"`
-	Heroes    map[string]bool   `json:"heroes"`
-	Artifacts int               `json:"distinctArtifacts"`
-	Flawless  int               `json:"flawlessExpeditions"`
-	Treasure  int64             `json:"treasureGold"`
+	Wallet       int64                        `json:"wallet"`
+	Best         int                          `json:"best_floor"`
+	Games        int                          `json:"games"`
+	Wins         int                          `json:"wins"`
+	Inventory    map[string]int               `json:"merchant_inventory"`
+	LegacyGear   map[string]string            `json:"equipment,omitempty"`
+	Loadouts     map[string]map[string]string `json:"equipmentByHero"`
+	SelectedHero string                       `json:"selectedHero"`
+	migratedGear bool
+	Completed    map[string]bool `json:"completed"`
+	Kills        map[string]int  `json:"kills"`
+	Resources    map[string]int  `json:"resources"`
+	Crafted      map[string]int  `json:"crafted"`
+	Levels       map[string]int  `json:"equipmentLevels"`
+	Bosses       map[string]int  `json:"flawlessBosses"`
+	BossKills    int             `json:"bossKills"`
+	Heroes       map[string]bool `json:"heroes"`
+	Artifacts    int             `json:"distinctArtifacts"`
+	Flawless     int             `json:"flawlessExpeditions"`
+	Treasure     int64           `json:"treasureGold"`
 }
 
 func newAccount() *account {
-	return &account{Inventory: map[string]int{}, Gear: map[string]string{}, Completed: map[string]bool{}, Kills: map[string]int{}, Resources: map[string]int{}, Crafted: map[string]int{}, Levels: map[string]int{}, Bosses: map[string]int{}, Heroes: map[string]bool{"ADVENTURER": true}}
+	return &account{Inventory: map[string]int{}, Loadouts: map[string]map[string]string{}, SelectedHero: "ADVENTURER", Completed: map[string]bool{}, Kills: map[string]int{}, Resources: map[string]int{}, Crafted: map[string]int{}, Levels: map[string]int{}, Bosses: map[string]int{}, Heroes: map[string]bool{"ADVENTURER": true}}
 }
 
 func (q condition) met(a *account) bool {
@@ -353,47 +359,89 @@ func (m model) vendor() string {
 	return ""
 }
 
-// Keep the first two slots occupied when a player removes an artifact:
-// heroes with two slots always use the first two choices.
-func (a *account) setArtifact(id string, wear bool) bool {
-	slots := [...]string{"Artifact1", "Artifact2", "Artifact3"}
+func (m model) artifactLimit() int {
+	if m.Profile == "FLEXIBLE" || m.Profile == "SINGLE_WEAPON" {
+		return 3
+	}
+	return 2
+}
+
+// Give each already unlocked hero an independent copy of the old shared outfit.
+func (c *catalog) migrateGear(a *account) {
+	if a.LegacyGear == nil {
+		return
+	}
+	for hero, unlocked := range a.Heroes {
+		if !unlocked || a.Loadouts[hero] != nil {
+			continue
+		}
+		slots := maps.Clone(a.LegacyGear)
+		if c.heroes[hero].artifactLimit() == 2 {
+			delete(slots, "Artifact3")
+		}
+		a.Loadouts[hero] = slots
+	}
+	a.LegacyGear = nil
+	a.migratedGear = true
+}
+
+func setArtifact(gear map[string]string, limit int, id string, wear bool) bool {
+	slots := []string{"Artifact1", "Artifact2", "Artifact3"}[:limit]
 	for i, slot := range slots {
-		if a.Gear[slot] == id {
+		if gear[slot] == id {
 			if wear {
 				return true
 			}
-			delete(a.Gear, slot)
-			for j := i + 1; j < len(slots) && a.Gear[slots[j]] != ""; j++ {
-				a.Gear[slots[j-1]] = a.Gear[slots[j]]
-				delete(a.Gear, slots[j])
+			delete(gear, slot)
+			for j := i + 1; j < len(slots) && gear[slots[j]] != ""; j++ {
+				gear[slots[j-1]] = gear[slots[j]]
+				delete(gear, slots[j])
 			}
 			return true
 		}
-		if wear && a.Gear[slot] == "" {
-			a.Gear[slot] = id
+		if wear && gear[slot] == "" {
+			gear[slot] = id
 			return true
 		}
 	}
 	return false
 }
 
-func (a *account) shop(m model, cmd command) bool {
+func (c *catalog) shop(a *account, m model, cmd command) bool {
 	id, k := m.ID, m.Kind
 	gear := k == "Weapon" || k == "Armor" || k == "Apparel" || k == "Artifact"
-	if cmd.Type == "equip" || cmd.Type == "unequip" {
+	if cmd.Type == "shop_hero" || cmd.Type == "equip" || cmd.Type == "unequip" {
+		hero := cmd.Hero
+		if hero == "" && cmd.Type != "shop_hero" {
+			hero = a.SelectedHero
+		}
+		model, ok := c.heroes[hero]
+		if !ok || !a.Heroes[hero] {
+			return false
+		}
+		if cmd.Type == "shop_hero" {
+			a.SelectedHero = hero
+			return true
+		}
 		if !gear || a.Inventory[id] < 1 {
 			return false
 		}
-		if k == "Artifact" {
-			return a.setArtifact(id, cmd.Type == "equip")
+		slots := a.Loadouts[hero]
+		if slots == nil {
+			slots = map[string]string{}
 		}
-		if cmd.Type == "equip" {
-			a.Gear[k] = id
-		} else if a.Gear[k] == id {
-			delete(a.Gear, k)
+		if k == "Artifact" {
+			if !setArtifact(slots, model.artifactLimit(), id, cmd.Type == "equip") {
+				return false
+			}
+		} else if cmd.Type == "equip" {
+			slots[k] = id
+		} else if slots[k] == id {
+			delete(slots, k)
 		} else {
 			return false
 		}
+		a.Loadouts[hero] = slots
 		return true
 	}
 	p := m.Price

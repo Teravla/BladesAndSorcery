@@ -105,7 +105,7 @@ func (r *expedition) join(c *catalog, uid, name string, a *account) bool {
 		return false
 	}
 	p := &fighter{User: uid, Name: name}
-	if !c.selectHero(p, "ADVENTURER", a) {
+	if !c.selectHero(p, a.SelectedHero, a) {
 		return false
 	}
 	r.Players = append(r.Players, p)

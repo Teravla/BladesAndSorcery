@@ -49,9 +49,11 @@ class FakeRewardSession extends RefCounted:
 				profile.merchant_inventory = {"MilitiaSword": 1}
 				profile.crafted = {"weapon": 1}
 			"equip":
-				profile.equipment = {"Weapon": command.item}
+				profile.equipmentByHero[command.hero] = {"Weapon": command.item}
 			"unequip":
-				profile.equipment = {}
+				profile.equipmentByHero[command.hero] = {}
+			"shop_hero":
+				profile.selectedHero = command.hero
 		return {"status": 200, "profile": profile}
 
 
@@ -128,6 +130,8 @@ func _run() -> void:
 	app.nakama.username = "Joueur"
 	app.nakama.uid = account_id
 	app.nakama.profile = {"display_name": "Ancien alias", "wallet": 0, "best_floor": 0, "run": {}, "solo": {}}
+	app.nakama.profile.heroes = {"ADVENTURER": true, "WARRIOR": true}
+	app.nakama.profile.equipmentByHero = {"ADVENTURER": {}, "WARRIOR": {}}
 	app.nakama.authenticated.emit()
 	app.nakama._welcome()
 	assert(app.screen.name == "Lobby" and not app.overlay.visible)
@@ -146,6 +150,12 @@ func _run() -> void:
 		assert(not app.screen.find_child(id, true, false).disabled)
 		app.screen.find_child(id, true, false).pressed.emit()
 		assert(app.screen.shop == id)
+		assert(app.screen.find_child("Equipment", true, false))
+		var scroll: ScrollContainer = app.screen.find_child("ShopList", true, false)
+		await process_frame
+		await process_frame
+		scroll.scroll_vertical = 65
+		assert(scroll.scroll_vertical == 65)
 		var interior: Texture2D = app.screen.get_node("Background").texture
 		assert(interior != lobby_view and interior.resource_path not in portraits and interior.resource_path not in interiors)
 		interiors.append(interior.resource_path)
@@ -154,10 +164,13 @@ func _run() -> void:
 		var vendor_items := preload("res://core/merchant_catalog.gd").items_for(app.screen.catalog, id)
 		assert(vendor_items.any(func(entry): return entry.attributes.id == outfit))
 		var resource: String = {"Blacksmith": "IronIngot", "BlackMarket": "SoulFragment", "Merchant": "Cloth"}[id]
-		app.screen._select_item(resource)
+		app.screen.rows[resource].button.pressed.emit()
 		assert(app.screen.find_child("Buy", true, false).disabled)
+		app.screen.rows[resource].button.pressed.emit()
+		assert(app.screen.selected.is_empty() and app.screen.find_child("Equipment", true, false))
+		assert(scroll.scroll_vertical == 65)
 		reward_session.profile.wallet = 100
-		app.screen._select_item(resource)
+		app.screen.rows[resource].button.pressed.emit()
 		assert(not app.screen.find_child("Buy", true, false).disabled)
 		reward_session.profile.wallet = 0
 		if id == "BlackMarket":
@@ -168,41 +181,45 @@ func _run() -> void:
 			app.screen._select_item("Heartstone")
 			assert(app.screen.find_child("Buy", true, false).disabled)
 			reward_session.profile.merchant_inventory.merge({"ArcaneDust": 1, "SlimeBall": 1})
-			app.screen._select_item("Heartstone")
+			app.screen._refresh_shop()
 			assert(app.screen.find_child("Buy", true, false).text == "Fabriquer")
 			assert(not app.screen.find_child("Buy", true, false).disabled)
 			reward_session.profile.merchant_inventory.merge({"AshBomb": 1, "ApprenticeRobe": 1,
 				"CharmOfFocus": 1, "HeavyRing": 1, "Heartstone": 1})
-			reward_session.profile.equipment = {"Artifact1": "AshBomb", "Artifact2": "CharmOfFocus",
+			reward_session.profile.equipmentByHero.ADVENTURER = {"Artifact1": "AshBomb", "Artifact2": "CharmOfFocus",
 				"Artifact3": "HeavyRing", "Apparel": "ApprenticeRobe"}
-			app.screen._toggle_owned()
 			for item in ["AshBomb", "ApprenticeRobe"]:
 				app.screen._select_item(item)
 				assert(app.screen.find_child("Equip", true, false).text == "Retirer")
 			app.screen._select_item("Heartstone")
 			assert(app.screen.find_child("Equip", true, false).disabled)
-			reward_session.profile.equipment = {}
+			reward_session.profile.equipmentByHero.ADVENTURER = {}
 			reward_session.profile.wallet = 0
 		if id == "Blacksmith":
 			app.screen._select_item("MilitiaSword")
 			assert(app.screen.find_child("Buy", true, false).disabled)
 			reward_session.profile.wallet = 20
 			reward_session.profile.merchant_inventory = {"IronIngot": 2}
-			app.screen._select_item("MilitiaSword")
+			app.screen._refresh_shop()
 			var craft: Button = app.screen.find_child("Buy", true, false)
 			assert(not craft.disabled and craft.text == "Fabriquer")
 			craft.pressed.emit()
 			assert(reward_session.profile.wallet == 0)
-			app.screen._toggle_owned()
+			app.screen.find_child("Equip", true, false).pressed.emit()
+			assert(reward_session.profile.equipmentByHero.ADVENTURER.Weapon == "MilitiaSword")
 			app.screen._select_item("MilitiaSword")
+			await app.screen._choose_hero("WARRIOR")
+			assert(not app.screen.find_child("Artifact3", true, false))
+			app.screen._select_item("MilitiaSword")
+			assert(app.screen.find_child("Equip", true, false).text == "Équiper")
+			await app.screen._choose_hero("ADVENTURER")
 			app.screen.find_child("Equip", true, false).pressed.emit()
-			assert(reward_session.profile.equipment.Weapon == "MilitiaSword")
-			app.screen.find_child("Equip", true, false).pressed.emit()
-			assert(reward_session.profile.equipment.is_empty())
+			assert(reward_session.profile.equipmentByHero.ADVENTURER.is_empty())
 		app.screen.find_child("CloseItem", true, false).pressed.emit()
 		assert(app.screen.selected.is_empty() and app.screen.get_node("Background").texture == interior)
 		app.screen.back()
 		assert(app.screen.get_node("Background").texture == lobby_view)
+	app.nakama.profile.heroes.erase("WARRIOR")
 	assert(not app.screen.find_child("Tavern", true, false).disabled)
 	app.screen.find_child("Tavern", true, false).pressed.emit()
 	assert(app.screen.name == "Adventure" and not app.overlay.visible)
