@@ -351,6 +351,8 @@ func _enter_room() -> void:
 	var count := 2 + floori(float(_state.room - 1) / 5.0) if _state.dungeon == "hell" \
 		else mini(3, 1 + floori(float(_state.room) / 3.0))
 	var scale := 1.0 + float(_state.room - 1) * 0.08
+	var alive: int = _state.players.filter(func(player): return not player.dead and int(player.hp) > 0).size()
+	scale *= _group_scale(alive, count)
 	for i in range(count):
 		var id: String = _dungeon.enemies[_rng.randi_range(0, _dungeon.enemies.size() - 1)]
 		var model: Dictionary = _catalog.enemies[id]
@@ -372,6 +374,11 @@ func _enter_room() -> void:
 		enemy.originalStats = stats.duplicate(true)
 		_state.enemies.append(enemy)
 	_start_round()
+
+
+static func _group_scale(players: int, enemies: int) -> float:
+	var ratio := float(maxi(1, players)) / float(maxi(1, enemies))
+	return clampf(pow(ratio, 1.8 if ratio > 1.0 else 0.85), 0.3, 1.8)
 
 
 func _combatant(model: Dictionary, stats: Dictionary) -> Dictionary:
@@ -541,7 +548,8 @@ func _attack(attacker: Dictionary, target: Dictionary, forced_type := "",
 	if attacker.get("ability", "") == "arcane_penetration":
 		soak = maxi(0, soak - 1)
 	var bonus := 1.1 if attacker.get("ability", "") == "deadeye" and dodge >= 30 else 1.0
-	var multiplier := float(target.modifiers.get(attack_type, 1.0))
+	var affinity := float(_catalog.affinities.get(attack_type, {}).get(target.get("damageType", ""), 1.0))
+	var multiplier := maxf(0.01, snappedf(float(target.modifiers.get(attack_type, 1.0)) * affinity, 0.01))
 	var result := Combat.damage(raw, critical, 1.7, multiplier, bonus, soak, 0)
 	if result.is_empty():
 		return {}

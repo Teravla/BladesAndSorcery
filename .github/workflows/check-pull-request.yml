@@ -28,10 +28,11 @@ jobs:
         run: |
           go vet ./...
           go test ./...
+          BALANCE_RUN=1 BALANCE_SAMPLES=10 go test -overlay ../tests/balance/overlay.json -run '^TestMonteCarlo' -count=1
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
       - name: Validate XML and launcher
         run: |
           python -m pip install 'xmlschema>=3,<5'

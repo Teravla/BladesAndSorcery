@@ -40,10 +40,10 @@
 
     <Hero id="ADVENTURER" role="generalist" damageType="Standard" equipmentProfile="FLEXIBLE" unlockedByDefault="true">
         <Stats>
-            <MaxHP>100</MaxHP>
+            <MaxHP>90</MaxHP>
             <DamageMin>12</DamageMin>
             <DamageMax>16</DamageMax>
-            <RegenValue>7</RegenValue>
+            <RegenValue>6</RegenValue>
             <RegenChance>25</RegenChance>
             <Accuracy>100</Accuracy>
             <Speed>6</Speed>
@@ -56,7 +56,7 @@
         <Modifiers>
             <Modifier damageType="Standard" value="1"/>
             <Modifier damageType="Magical" value="1"/>
-            <Modifier damageType="Blunt" value="1"/>
+            <Modifier damageType="Blunt" value="1.20"/>
             <Modifier damageType="Cut" value="1"/>
             <Modifier damageType="Toxic" value="1"/>
             <Modifier damageType="Dark" value="1"/>
@@ -73,8 +73,8 @@
     <Hero id="WARRIOR" role="tank" damageType="Blunt" equipmentProfile="DUAL_WEAPON" unlockedByDefault="false">
         <Stats>
             <MaxHP>120</MaxHP>
-            <DamageMin>13</DamageMin>
-            <DamageMax>17</DamageMax>
+            <DamageMin>10</DamageMin>
+            <DamageMax>14</DamageMax>
             <RegenValue>8</RegenValue>
             <RegenChance>20</RegenChance>
             <Accuracy>85</Accuracy>
@@ -88,8 +88,8 @@
         <Modifiers>
             <Modifier damageType="Standard" value="1"/>
             <Modifier damageType="Magical" value="1.30"/>
-            <Modifier damageType="Blunt" value="0.70"/>
-            <Modifier damageType="Cut" value="1"/>
+            <Modifier damageType="Blunt" value="0.90"/>
+            <Modifier damageType="Cut" value="1.30"/>
             <Modifier damageType="Toxic" value="1"/>
             <Modifier damageType="Dark" value="1"/>
             <Modifier damageType="Light" value="1"/>
@@ -120,9 +120,9 @@
         <Modifiers>
             <Modifier damageType="Standard" value="1"/>
             <Modifier damageType="Magical" value="1"/>
-            <Modifier damageType="Blunt" value="1.30"/>
-            <Modifier damageType="Cut" value="0.70"/>
-            <Modifier damageType="Toxic" value="1"/>
+            <Modifier damageType="Blunt" value="1"/>
+            <Modifier damageType="Cut" value="1"/>
+            <Modifier damageType="Toxic" value="1.65"/>
             <Modifier damageType="Dark" value="1"/>
             <Modifier damageType="Light" value="1"/>
         </Modifiers>
@@ -152,7 +152,7 @@
         <Modifiers>
             <Modifier damageType="Standard" value="1"/>
             <Modifier damageType="Magical" value="1"/>
-            <Modifier damageType="Blunt" value="1.30"/>
+            <Modifier damageType="Blunt" value="1.15"/>
             <Modifier damageType="Cut" value="1"/>
             <Modifier damageType="Toxic" value="0.70"/>
             <Modifier damageType="Dark" value="1"/>
@@ -187,7 +187,7 @@
             <Modifier damageType="Blunt" value="1"/>
             <Modifier damageType="Cut" value="1.30"/>
             <Modifier damageType="Toxic" value="1"/>
-            <Modifier damageType="Dark" value="1"/>
+            <Modifier damageType="Dark" value="0.70"/>
             <Modifier damageType="Light" value="1"/>
         </Modifiers>
         <StartingEquipment>
@@ -203,11 +203,11 @@
             <MaxHP>80</MaxHP>
             <DamageMin>10</DamageMin>
             <DamageMax>14</DamageMax>
-            <RegenValue>10</RegenValue>
-            <RegenChance>40</RegenChance>
+            <RegenValue>7</RegenValue>
+            <RegenChance>30</RegenChance>
             <Accuracy>95</Accuracy>
             <Speed>5</Speed>
-            <Soak>2</Soak>
+            <Soak>1</Soak>
             <Dodge>5</Dodge>
             <Stun>10</Stun>
             <CritChance>10</CritChance>
@@ -249,7 +249,7 @@
             <Modifier damageType="Standard" value="1"/>
             <Modifier damageType="Magical" value="1"/>
             <Modifier damageType="Blunt" value="1"/>
-            <Modifier damageType="Cut" value="1.30"/>
+            <Modifier damageType="Cut" value="0.80"/>
             <Modifier damageType="Toxic" value="0.70"/>
             <Modifier damageType="Dark" value="1"/>
             <Modifier damageType="Light" value="1"/>
@@ -287,11 +287,11 @@
             <Against target="d15_s8" mean="5.98"/>
         </Attacker>
         <Attacker id="WARRIOR">
-            <Against target="d0_s0" mean="13.69"/>
-            <Against target="d15_s0" mean="11.27"/>
-            <Against target="d45_s0" mean="6.44"/>
-            <Against target="d60_s0" mean="4.03"/>
-            <Against target="d15_s8" mean="5.67"/>
+            <Against target="d0_s0" mean="10.95"/>
+            <Against target="d15_s0" mean="9.02"/>
+            <Against target="d45_s0" mean="5.15"/>
+            <Against target="d60_s0" mean="3.22"/>
+            <Against target="d15_s8" mean="3.42"/>
         </Attacker>
         <Attacker id="ROGUE">
             <Against target="d0_s0" mean="14.92"/>
@@ -333,7 +333,7 @@
         <Accuracy attacker="HUNTER" dodge="45" hitChance="75" firstMissRoll="75"/>
         <GuaranteedHit attacker="HUNTER" dodge="15" hitChance="100"/>
         <Critical damage="12" multiplier="1" soak="5" preSoakDamage="21" hpRemoved="16"/>
-        <Resistance defender="WARRIOR" damageType="Blunt" damage="15" critical="false" roundedDamage="11" hpRemoved="8"/>
+        <Resistance defender="WARRIOR" damageType="Blunt" damage="15" critical="false" roundedDamage="14" hpRemoved="11"/>
         <Weakness defender="WARRIOR" damageType="Magical" damage="12" critical="true" roundedDamage="27" hpRemoved="24"/>
         <Penetration attacker="MAGE" damage="17" critical="false" multiplier="1" soak="8" effectiveSoak="7" hpRemoved="10"/>
         <ZeroFloor damage="8" multiplier="1" soak="10" penetration="0" hpRemoved="0"/>

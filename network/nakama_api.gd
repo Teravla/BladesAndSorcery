@@ -7,7 +7,7 @@ signal refreshed(ok: bool)
 
 const HOST := "nakama.techops.tf"
 const KEY_FILE := "res://network/nakama_client.txt"
-const PROTOCOL := "bas7-v3.1"
+const PROTOCOL := "bas7-v3.2"
 var active_run := ""
 
 var uid := ""

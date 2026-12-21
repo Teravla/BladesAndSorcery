@@ -2,6 +2,7 @@ extends RefCounted
 
 const HERO_PATH := "res://models/entities/heroes.xml"
 const ENEMY_PATH := "res://models/entities/ennemies.xml"
+const DAMAGE_TYPE_PATH := "res://models/damage_types.xml"
 const ITEM_PATHS := [
 	"res://models/items/apparel.xml",
 	"res://models/items/armor.xml",
@@ -31,7 +32,11 @@ const ENEMY_ABILITIES := {
 static func load_catalog() -> Dictionary:
 	var heroes_root := read_document(HERO_PATH)
 	var enemies_root := read_document(ENEMY_PATH)
-	if heroes_root.is_empty() or enemies_root.is_empty():
+	var damage_root := read_document(DAMAGE_TYPE_PATH)
+	if heroes_root.is_empty() or enemies_root.is_empty() or damage_root.is_empty():
+		return {}
+	var affinities := _damage_affinities(damage_root)
+	if affinities.is_empty():
 		return {}
 	if heroes_root.tag != "Heroes" or enemies_root.tag != "Enemies":
 		push_error("Racine XML V3 de héros ou d'ennemis invalide.")
@@ -78,6 +83,7 @@ static func load_catalog() -> Dictionary:
 					push_error("Ressource de fabrication V3 introuvable : %s" % str(ref))
 					return {}
 	return {
+		"affinities": affinities,
 		"heroes": heroes,
 		"enemies": enemies,
 		"items": items,
@@ -85,6 +91,33 @@ static func load_catalog() -> Dictionary:
 		"enemy_model": enemies_root,
 		"item_models": item_roots,
 	}
+
+
+static func _damage_affinities(root: Dictionary) -> Dictionary:
+	if root.tag != "DamageTypes":
+		return {}
+	var result := {}
+	for entry in children(root, "DamageType"):
+		var id: Variant = entry.attributes.get("id")
+		if not id is String or id.is_empty() or result.has(id):
+			return {}
+		result[id] = {}
+		for effect in children(entry, "Effectiveness"):
+			var target: Variant = effect.attributes.get("against")
+			var multiplier: Variant = effect.attributes.get("multiplier")
+			if not target is String or target.is_empty() or result[id].has(target) \
+					or not (multiplier is int or multiplier is float):
+				return {}
+			var value := float(multiplier)
+			if not is_finite(value) or value < 0.01 or value > 10.0 \
+					or not is_equal_approx(value * 100.0, float(roundi(value * 100.0))):
+				return {}
+			result[id][target] = value
+	for targets in result.values():
+		for target in targets:
+			if not result.has(target):
+				return {}
+	return result
 
 
 static func read_document(path: String) -> Dictionary:

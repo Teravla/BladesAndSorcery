@@ -1,0 +1,5 @@
+{
+    "Replace": {
+        "monte_carlo_balance_test.go": "../tests/balance/monte_carlo_test.go"
+    }
+}

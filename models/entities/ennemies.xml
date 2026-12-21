@@ -2,27 +2,27 @@
 <Enemies xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/enemies.xsd">
     <Enemy id="ASSASSIN" damageType="Cut">
         <Stats>
-            <MaxHP>28</MaxHP>
-            <DamageMin>8</DamageMin>
-            <DamageMax>12</DamageMax>
+            <MaxHP>45</MaxHP>
+            <DamageMin>13</DamageMin>
+            <DamageMax>17</DamageMax>
             <Score>14</Score>
             <RegenValue>0</RegenValue>
             <RegenChance>0</RegenChance>
             <Accuracy>1</Accuracy>
             <Speed>8</Speed>
             <Soak>0</Soak>
-            <Dodge>0.45</Dodge>
+            <Dodge>0.30</Dodge>
             <Stun>0</Stun>
             <CritChance>0.20</CritChance>
             <BaseStunResistance>0</BaseStunResistance>
         </Stats>
         <Modifiers>
-            <Modifier damageType="Standard" value="1"/>
-            <Modifier damageType="Magical" value="1"/>
-            <Modifier damageType="Blunt" value="1"/>
-            <Modifier damageType="Cut" value="0.70"/>
-            <Modifier damageType="Toxic" value="1"/>
-            <Modifier damageType="Dark" value="1"/>
+            <Modifier damageType="Standard" value="0.70"/>
+            <Modifier damageType="Magical" value="1.20"/>
+            <Modifier damageType="Blunt" value="0.50"/>
+            <Modifier damageType="Cut" value="0.60"/>
+            <Modifier damageType="Toxic" value="1.50"/>
+            <Modifier damageType="Dark" value="1.20"/>
             <Modifier damageType="Light" value="1"/>
         </Modifiers>
         <Ability id="ambush">
@@ -36,9 +36,9 @@
 
     <Enemy id="GOBLIN" damageType="Blunt">
         <Stats>
-            <MaxHP>30</MaxHP>
-            <DamageMin>6</DamageMin>
-            <DamageMax>9</DamageMax>
+            <MaxHP>50</MaxHP>
+            <DamageMin>17</DamageMin>
+            <DamageMax>21</DamageMax>
             <Score>12</Score>
             <RegenValue>0</RegenValue>
             <RegenChance>0</RegenChance>
@@ -47,15 +47,15 @@
             <Soak>1</Soak>
             <Dodge>0.05</Dodge>
             <Stun>0.10</Stun>
-            <CritChance>0.05</CritChance>
+            <CritChance>0.10</CritChance>
             <BaseStunResistance>0</BaseStunResistance>
         </Stats>
         <Modifiers>
             <Modifier damageType="Standard" value="1"/>
-            <Modifier damageType="Magical" value="1"/>
-            <Modifier damageType="Blunt" value="1.30"/>
-            <Modifier damageType="Cut" value="1"/>
-            <Modifier damageType="Toxic" value="1"/>
+            <Modifier damageType="Magical" value="0.60"/>
+            <Modifier damageType="Blunt" value="0.60"/>
+            <Modifier damageType="Cut" value="1.30"/>
+            <Modifier damageType="Toxic" value="0.80"/>
             <Modifier damageType="Dark" value="1"/>
             <Modifier damageType="Light" value="1"/>
         </Modifiers>
@@ -69,9 +69,9 @@
 
     <Enemy id="LICH" damageType="Dark">
         <Stats>
-            <MaxHP>42</MaxHP>
-            <DamageMin>8</DamageMin>
-            <DamageMax>11</DamageMax>
+            <MaxHP>64</MaxHP>
+            <DamageMin>13</DamageMin>
+            <DamageMax>17</DamageMax>
             <Score>14</Score>
             <RegenValue>5</RegenValue>
             <RegenChance>0.30</RegenChance>
@@ -84,11 +84,11 @@
             <BaseStunResistance>0</BaseStunResistance>
         </Stats>
         <Modifiers>
-            <Modifier damageType="Standard" value="1"/>
-            <Modifier damageType="Magical" value="0.70"/>
-            <Modifier damageType="Blunt" value="1.30"/>
-            <Modifier damageType="Cut" value="1"/>
-            <Modifier damageType="Toxic" value="1"/>
+            <Modifier damageType="Standard" value="0.80"/>
+            <Modifier damageType="Magical" value="1.10"/>
+            <Modifier damageType="Blunt" value="0.70"/>
+            <Modifier damageType="Cut" value="0.60"/>
+            <Modifier damageType="Toxic" value="0.90"/>
             <Modifier damageType="Dark" value="0.70"/>
             <Modifier damageType="Light" value="1.30"/>
         </Modifiers>
@@ -105,26 +105,26 @@
 
     <Enemy id="SLIME" damageType="Toxic">
         <Stats>
-            <MaxHP>38</MaxHP>
-            <DamageMin>6</DamageMin>
-            <DamageMax>9</DamageMax>
+            <MaxHP>60</MaxHP>
+            <DamageMin>20</DamageMin>
+            <DamageMax>24</DamageMax>
             <Score>16</Score>
             <RegenValue>3</RegenValue>
             <RegenChance>0.20</RegenChance>
             <Accuracy>0.85</Accuracy>
             <Speed>3</Speed>
-            <Soak>6</Soak>
+            <Soak>2</Soak>
             <Dodge>0</Dodge>
             <Stun>0</Stun>
             <CritChance>0</CritChance>
             <BaseStunResistance>0</BaseStunResistance>
         </Stats>
         <Modifiers>
-            <Modifier damageType="Standard" value="1"/>
-            <Modifier damageType="Magical" value="1.30"/>
-            <Modifier damageType="Blunt" value="0.70"/>
-            <Modifier damageType="Cut" value="0.70"/>
-            <Modifier damageType="Toxic" value="1"/>
+            <Modifier damageType="Standard" value="0.80"/>
+            <Modifier damageType="Magical" value="1"/>
+            <Modifier damageType="Blunt" value="0.80"/>
+            <Modifier damageType="Cut" value="0.60"/>
+            <Modifier damageType="Toxic" value="0.80"/>
             <Modifier damageType="Dark" value="1"/>
             <Modifier damageType="Light" value="1"/>
         </Modifiers>
@@ -139,9 +139,9 @@
 
     <Enemy id="SUCCUBUS" damageType="Magical">
         <Stats>
-            <MaxHP>32</MaxHP>
-            <DamageMin>7</DamageMin>
-            <DamageMax>10</DamageMax>
+            <MaxHP>51</MaxHP>
+            <DamageMin>14</DamageMin>
+            <DamageMax>18</DamageMax>
             <Score>18</Score>
             <RegenValue>0</RegenValue>
             <RegenChance>0</RegenChance>
@@ -154,12 +154,12 @@
             <BaseStunResistance>0</BaseStunResistance>
         </Stats>
         <Modifiers>
-            <Modifier damageType="Standard" value="1"/>
+            <Modifier damageType="Standard" value="0.80"/>
             <Modifier damageType="Magical" value="0.70"/>
-            <Modifier damageType="Blunt" value="1"/>
-            <Modifier damageType="Cut" value="1"/>
-            <Modifier damageType="Toxic" value="1.30"/>
-            <Modifier damageType="Dark" value="1.30"/>
+            <Modifier damageType="Blunt" value="1.60"/>
+            <Modifier damageType="Cut" value="0.70"/>
+            <Modifier damageType="Toxic" value="1.10"/>
+            <Modifier damageType="Dark" value="0.60"/>
             <Modifier damageType="Light" value="1"/>
         </Modifiers>
         <Ability id="life_drain">
@@ -172,9 +172,9 @@
 
     <Enemy id="WOLF" damageType="Cut">
         <Stats>
-            <MaxHP>26</MaxHP>
-            <DamageMin>7</DamageMin>
-            <DamageMax>10</DamageMax>
+            <MaxHP>52</MaxHP>
+            <DamageMin>16</DamageMin>
+            <DamageMax>20</DamageMax>
             <Score>12</Score>
             <RegenValue>0</RegenValue>
             <RegenChance>0</RegenChance>
@@ -187,12 +187,12 @@
             <BaseStunResistance>0</BaseStunResistance>
         </Stats>
         <Modifiers>
-            <Modifier damageType="Standard" value="1"/>
-            <Modifier damageType="Magical" value="0.70"/>
-            <Modifier damageType="Blunt" value="1"/>
-            <Modifier damageType="Cut" value="1.30"/>
-            <Modifier damageType="Toxic" value="1"/>
-            <Modifier damageType="Dark" value="1"/>
+            <Modifier damageType="Standard" value="0.70"/>
+            <Modifier damageType="Magical" value="1.30"/>
+            <Modifier damageType="Blunt" value="0.50"/>
+            <Modifier damageType="Cut" value="0.60"/>
+            <Modifier damageType="Toxic" value="1.40"/>
+            <Modifier damageType="Dark" value="1.10"/>
             <Modifier damageType="Light" value="1"/>
         </Modifiers>
         <Ability id="pack_hunt">
@@ -218,97 +218,97 @@
     <MatchupChecks>
         <AttackMeans goblinShield="broken" includeMisses="true" includeCrits="true" includeTypeModifiers="true" includeDeadeye="true" includePenetration="true" excludeOverkill="true" includeRegeneration="false" includeStun="false" includeSummons="false" includeExtraGear="false" displayDecimals="2">
             <Attacker id="Adventurer">
-                <Against enemy="ASSASSIN" mean="8.27"/>
+                <Against enemy="ASSASSIN" mean="7.38"/>
                 <Against enemy="GOBLIN" mean="13.34"/>
-                <Against enemy="LICH" mean="13.34"/>
-                <Against enemy="SLIME" mean="9.04"/>
-                <Against enemy="SUCCUBUS" mean="12.03"/>
-                <Against enemy="WOLF" mean="12.78"/>
+                <Against enemy="LICH" mean="10.47"/>
+                <Against enemy="SLIME" mean="10.02"/>
+                <Against enemy="SUCCUBUS" mean="9.62"/>
+                <Against enemy="WOLF" mean="8.96"/>
             </Attacker>
             <Attacker id="Warrior">
-                <Against enemy="ASSASSIN" mean="6.44"/>
-                <Against enemy="GOBLIN" mean="16.02"/>
-                <Against enemy="LICH" mean="16.02"/>
-                <Against enemy="SLIME" mean="4.56"/>
-                <Against enemy="SUCCUBUS" mean="10.47"/>
-                <Against enemy="WOLF" mean="11.27"/>
+                <Against enemy="ASSASSIN" mean="5.41"/>
+                <Against enemy="GOBLIN" mean="5.38"/>
+                <Against enemy="LICH" mean="6.42"/>
+                <Against enemy="SLIME" mean="7.06"/>
+                <Against enemy="SUCCUBUS" mean="10.05"/>
+                <Against enemy="WOLF" mean="6.89"/>
             </Attacker>
             <Attacker id="Rogue">
-                <Against enemy="ASSASSIN" mean="5.53"/>
-                <Against enemy="GOBLIN" mean="13.24"/>
-                <Against enemy="LICH" mean="13.24"/>
-                <Against enemy="SLIME" mean="4.80"/>
-                <Against enemy="SUCCUBUS" mean="11.78"/>
-                <Against enemy="WOLF" mean="16.38"/>
+                <Against enemy="ASSASSIN" mean="6.13"/>
+                <Against enemy="GOBLIN" mean="13.19"/>
+                <Against enemy="LICH" mean="7.58"/>
+                <Against enemy="SLIME" mean="11.69"/>
+                <Against enemy="SUCCUBUS" mean="8.29"/>
+                <Against enemy="WOLF" mean="7.54"/>
             </Attacker>
             <Attacker id="Hunter">
-                <Against enemy="ASSASSIN" mean="11.45"/>
+                <Against enemy="ASSASSIN" mean="9.67"/>
                 <Against enemy="GOBLIN" mean="12.96"/>
-                <Against enemy="LICH" mean="12.96"/>
-                <Against enemy="SLIME" mean="7.96"/>
-                <Against enemy="SUCCUBUS" mean="13.96"/>
-                <Against enemy="WOLF" mean="13.96"/>
+                <Against enemy="LICH" mean="10.16"/>
+                <Against enemy="SLIME" mean="9.16"/>
+                <Against enemy="SUCCUBUS" mean="11.16"/>
+                <Against enemy="WOLF" mean="9.86"/>
             </Attacker>
             <Attacker id="Mage">
-                <Against enemy="ASSASSIN" mean="9.09"/>
-                <Against enemy="GOBLIN" mean="17.17"/>
-                <Against enemy="LICH" mean="12.03"/>
-                <Against enemy="SLIME" mean="19.12"/>
+                <Against enemy="ASSASSIN" mean="14.51"/>
+                <Against enemy="GOBLIN" mean="10.28"/>
+                <Against enemy="LICH" mean="14.24"/>
+                <Against enemy="SLIME" mean="17.28"/>
                 <Against enemy="SUCCUBUS" mean="9.91"/>
-                <Against enemy="WOLF" mean="10.62"/>
+                <Against enemy="WOLF" mean="19.68"/>
             </Attacker>
             <Attacker id="Necromancer">
-                <Against enemy="ASSASSIN" mean="6.44"/>
+                <Against enemy="ASSASSIN" mean="10.05"/>
                 <Against enemy="GOBLIN" mean="10.69"/>
                 <Against enemy="LICH" mean="7.22"/>
-                <Against enemy="SLIME" mean="6.54"/>
-                <Against enemy="SUCCUBUS" mean="12.56"/>
-                <Against enemy="WOLF" mean="10.30"/>
+                <Against enemy="SLIME" mean="10.34"/>
+                <Against enemy="SUCCUBUS" mean="8.84"/>
+                <Against enemy="WOLF" mean="11.18"/>
             </Attacker>
             <Attacker id="Alchemist">
-                <Against enemy="ASSASSIN" mean="5.70"/>
-                <Against enemy="GOBLIN" mean="8.90"/>
-                <Against enemy="LICH" mean="8.90"/>
-                <Against enemy="SLIME" mean="4.37"/>
-                <Against enemy="SUCCUBUS" mean="10.78"/>
-                <Against enemy="WOLF" mean="8.81"/>
+                <Against enemy="ASSASSIN" mean="8.13"/>
+                <Against enemy="GOBLIN" mean="6.94"/>
+                <Against enemy="LICH" mean="7.91"/>
+                <Against enemy="SLIME" mean="6.30"/>
+                <Against enemy="SUCCUBUS" mean="9.13"/>
+                <Against enemy="WOLF" mean="9.34"/>
             </Attacker>
         </AttackMeans>
         <GoblinOpeners shield="intact">
-            <Opener hero="Warrior" mean="16.02"/>
-            <Opener hero="Mage" mean="14.62"/>
+            <Opener hero="Warrior" mean="5.38"/>
+            <Opener hero="Mage" mean="7.73"/>
             <Opener hero="Adventurer" mean="10.49"/>
         </GoblinOpeners>
-        <AlternateMatchup attacker="Alchemist" enemy="SLIME" damageType="Toxic" multiplier="0.70" mean="1.26" includeRegeneration="false"/>
+        <AlternateMatchup attacker="Alchemist" enemy="SLIME" damageType="Toxic" multiplier="0.70" mean="5.26" includeRegeneration="false"/>
     </MatchupChecks>
 
     <TestRooms startingHeroes="4" defenderDodge="0.10" defenderSoak="1" defenderMultiplier="1" includeHealing="false">
         <Room id="broken_barricade">
             <Enemy id="GOBLIN" count="2"/>
             <Enemy id="WOLF" count="1"/>
-            <Volley mean="17.77" mode="basic"/>
+            <Volley mean="80.18" mode="basic"/>
         </Room>
         <Room id="hunting_ground">
             <Enemy id="WOLF" count="2"/>
             <Enemy id="GOBLIN" count="1"/>
             <Enemy id="SLIME" count="1"/>
-            <Volley mean="27.77" mode="pack"/>
+            <Volley mean="65.99" mode="pack"/>
         </Room>
         <Room id="crossroads">
             <Enemy id="ASSASSIN" count="1"/>
             <Enemy id="GOBLIN" count="1"/>
             <Enemy id="SLIME" count="1"/>
             <Enemy id="WOLF" count="1"/>
-            <Volley mean="26.64" mode="basic"/>
-            <Volley mean="27.64" mode="ambush"/>
+            <Volley mean="61.37" mode="basic"/>
+            <Volley mean="62.86" mode="ambush"/>
         </Room>
         <Room id="black_chapel">
             <Enemy id="LICH" count="1"/>
             <Enemy id="SUCCUBUS" count="1"/>
             <Enemy id="GOBLIN" count="1"/>
             <Enemy id="WOLF" count="1"/>
-            <Volley mean="26.50" mode="basic"/>
-            <Volley mean="33.00" mode="charged"/>
+            <Volley mean="56.65" mode="basic"/>
+            <Volley mean="58.31" mode="charged"/>
         </Room>
     </TestRooms>
     <PlaytestRecommendations>
@@ -323,16 +323,16 @@
     </PlaytestRecommendations>
 
     <AcceptanceChecks>
-        <HunterDeadeye attacker="Hunter" defender="ASSASSIN" damageRoll="13" critical="false" hitChance="0.75" expectedDamage="14"/>
+        <HunterDeadeye attacker="Hunter" defender="ASSASSIN" damageRoll="13" critical="false" hitChance="0.90" expectedDamage="10"/>
         <AssassinAmbush criticalRoll="29" criticalBeforeTurn="true" criticalAfterTurn="false"/>
         <GoblinShield firstHit="false" secondDamage="14" thirdDamage="14" damageType="Standard" shieldAfterMiss="true" secondHPRemoved="10" thirdHPRemoved="13"/>
-        <GoblinBlunt attacker="Warrior" damageRoll="15" multiplier="1.30" roundedDamage="20" hpRemoved="19" shieldAfterHit="false"/>
-        <SlimeMagical attacker="Mage" damageRoll="20" critical="false" multipliedDamage="26" effectiveSoak="5" hpRemoved="21"/>
+        <GoblinBlunt attacker="Warrior" damageRoll="15" multiplier="0.60" roundedDamage="9" hpRemoved="8" shieldAfterHit="false"/>
+        <SlimeMagical attacker="Mage" damageRoll="20" critical="false" multipliedDamage="20" effectiveSoak="1" hpRemoved="19"/>
         <SlimeSlow baseSpeed="8" appliedRound="2" firstEffectiveSpeed="6" secondEffectiveSpeed="6" subsequentSpeed="8"/>
         <LichInterrupted markRound="1" stunnedRound="2" regenerationRolls="true" markAfterStun="false" attackAfterStun="false" resistanceGranted="0.50" nextAttack="basic"/>
-        <LichDark defender="Necromancer" damageRoll="18" multiplier="0.70" roundedDamage="13" soak="2" hpRemoved="11"/>
+        <LichDark defender="Necromancer" damageRoll="18" multiplier="0.70" roundedDamage="13" soak="1" hpRemoved="12"/>
         <SuccubusDrain attackerHP="27" damage="8" defenderHP="2" hpRemoved="2" expectedAttackerHP="29"/>
-        <WolfPackRemoval startingWolves="2" livingWolves="1" damageMin="7" damageMax="10"/>
-        <ReanimatedWolf hp="13" damageMin="4" damageMax="5" damageType="Cut" packHunt="false"/>
+        <WolfPackRemoval startingWolves="2" livingWolves="1" damageMin="16" damageMax="20"/>
+        <ReanimatedWolf hp="26" damageMin="8" damageMax="10" damageType="Cut" packHunt="false"/>
     </AcceptanceChecks>
 </Enemies>

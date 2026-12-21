@@ -6,6 +6,11 @@ const Rewards = preload("res://core/expedition_rewards.gd")
 
 func _initialize() -> void:
 	quit(1)
+	assert(is_equal_approx(Expedition._group_scale(1, 1), 1.0))
+	assert(is_equal_approx(Expedition._group_scale(1, 2), pow(0.5, 0.85)))
+	assert(is_equal_approx(Expedition._group_scale(4, 3), pow(4.0 / 3.0, 1.8)))
+	assert(is_equal_approx(Expedition._group_scale(1, 8), 0.3))
+	assert(is_equal_approx(Expedition._group_scale(4, 1), 1.8))
 	var equipped := Expedition.new()
 	assert(equipped.start([{"userId": "a"}], "dungeon_01", 123))
 	var base: Dictionary = equipped.snapshot().players[0]
@@ -44,6 +49,20 @@ func _initialize() -> void:
 	attacker.stats.Accuracy = 150
 	var hit := equipped._attack(attacker, base, "Standard", 21, 21, false)
 	assert(hit.damage == 20 and attacker.hp == 54)
+	attacker.stats.LifeDrain = 0
+	base.stats.Soak = 0
+	base.stats.Dodge = 0
+	for matchup in [
+		{"attack": "Blunt", "defense": "Cut", "resistance": 1.0, "damage": 30},
+		{"attack": "Cut", "defense": "Blunt", "resistance": 1.0, "damage": 15},
+		{"attack": "Standard", "defense": "Cut", "resistance": 1.0, "damage": 20},
+		{"attack": "Blunt", "defense": "Cut", "resistance": 0.7, "damage": 21},
+	]:
+		base.hp = base.maxHp
+		base.damageType = matchup.defense
+		base.modifiers[matchup.attack] = matchup.resistance
+		var result := equipped._attack(attacker, base, matchup.attack, 20, 20, false)
+		assert(result.damage == matchup.damage)
 	equipped.finish_selection()
 	assert(not equipped.set_equipment("a", {"Armor": "BronzeArmor"}))
 	var reward_state := {"phase": "ended", "endReason": "team_wipe", "room": 3,

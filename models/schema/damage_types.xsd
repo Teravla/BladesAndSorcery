@@ -6,8 +6,28 @@
             <xs:sequence>
                 <xs:element name="DamageType" maxOccurs="unbounded">
                     <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="Effectiveness" minOccurs="0" maxOccurs="unbounded">
+                                <xs:complexType>
+                                    <xs:attribute name="against" type="xs:NCName" use="required"/>
+                                    <xs:attribute name="multiplier" use="required">
+                                        <xs:simpleType>
+                                            <xs:restriction base="xs:decimal">
+                                                <xs:minInclusive value="0.01"/>
+                                                <xs:maxInclusive value="10"/>
+                                                <xs:fractionDigits value="2"/>
+                                            </xs:restriction>
+                                        </xs:simpleType>
+                                    </xs:attribute>
+                                </xs:complexType>
+                            </xs:element>
+                        </xs:sequence>
                         <xs:attribute name="id" type="xs:NCName" use="required"/>
                     </xs:complexType>
+                    <xs:unique name="effectivenessTarget">
+                        <xs:selector xpath="Effectiveness"/>
+                        <xs:field xpath="@against"/>
+                    </xs:unique>
                 </xs:element>
             </xs:sequence>
         </xs:complexType>
@@ -15,5 +35,9 @@
             <xs:selector xpath="DamageType"/>
             <xs:field xpath="@id"/>
         </xs:unique>
+        <xs:keyref name="effectivenessTargetRef" refer="damageTypeId">
+            <xs:selector xpath="DamageType/Effectiveness"/>
+            <xs:field xpath="@against"/>
+        </xs:keyref>
     </xs:element>
 </xs:schema>

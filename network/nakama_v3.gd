@@ -71,8 +71,8 @@ func escape(value: bool) -> void:
 	_submit({"type": "escape" if value else "continue"})
 
 
-func next_room() -> void:
-	_submit({"type": "next_room"})
+func next_room(target: String = "") -> void:
+	_submit({"type": "next_room", "target": target})
 
 
 func bodyguard(target: String) -> void:

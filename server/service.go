@@ -15,7 +15,7 @@ import (
 	"github.com/heroiclabs/nakama-common/runtime"
 )
 
-const protocol = "bas7-v3.1"
+const protocol = "bas7-v3.2"
 
 type command struct {
 	Version     string `json:"version"`
@@ -281,7 +281,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 		r.begin(c)
 		changed = true
 	}
-	if r.reassign() {
+	if r.reassign(c) {
 		changed = true
 	}
 	if cmd.Type != "poll" && cmd.Type != "join" {
@@ -306,7 +306,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 					out.Profile = a
 				}
 				changed = true
-				r.reassign()
+				r.reassign(c)
 			}
 		}
 	}
@@ -339,7 +339,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 	return out, err
 }
 
-func (r *expedition) reassign() bool {
+func (r *expedition) reassign(c *catalog) bool {
 	if r.Phase != "combat" && r.Phase != "reward" {
 		return false
 	}
@@ -366,7 +366,7 @@ func (r *expedition) reassign() bool {
 		p := r.entity(r.Turn)
 		p.Resist = 0
 		r.log("%s est absent et passe son tour.", p.Hero)
-		r.advance()
+		r.advance(c)
 		changed = true
 	}
 	return changed

@@ -1,7 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
+	"reflect"
+	"strconv"
 	"testing"
 )
 
@@ -22,6 +26,248 @@ func fixture(t *testing.T) (*catalog, *expedition, *account) {
 		t.Fatal("overfilled party")
 	}
 	return c, r, a
+}
+
+func TestGeneratedDungeonMap(t *testing.T) {
+	for iteration := 0; iteration < 20; iteration++ {
+		rooms := generateDungeonMap(12)
+		if len(rooms) != 12 {
+			t.Fatalf("got %d rooms", len(rooms))
+		}
+		seen := map[int]bool{0: true}
+		pending := []int{0}
+		for len(pending) > 0 {
+			current := pending[0]
+			pending = pending[1:]
+			for _, next := range rooms[current].Neighbors {
+				if next < 0 || next >= len(rooms) {
+					t.Fatalf("invalid neighbor %d", next)
+				}
+				if !seen[next] {
+					seen[next] = true
+					pending = append(pending, next)
+				}
+			}
+		}
+		if len(seen) != len(rooms) {
+			t.Fatalf("only %d rooms reachable", len(seen))
+		}
+		for index, room := range rooms {
+			for _, neighbor := range room.Neighbors {
+				if !slicesContains(rooms[neighbor].Neighbors, index) {
+					t.Fatalf("edge %d-%d is not bidirectional", index, neighbor)
+				}
+			}
+			if room.Treasure == "rare" && room.Difficulty == "faible" {
+				t.Fatalf("rare treasure in easy room %d", index)
+			}
+			for _, other := range rooms[index+1:] {
+				if room.X < other.X+other.Width && other.X < room.X+room.Width &&
+					room.Y < other.Y+other.Height && other.Y < room.Y+room.Height {
+					t.Fatalf("overlapping rooms %d and %d", index, other.ID)
+				}
+			}
+		}
+		boss := farthestRoom(rooms)
+		seen = map[int]bool{0: true}
+		pending = []int{0}
+		for len(pending) > 0 {
+			current := pending[0]
+			pending = pending[1:]
+			for _, next := range rooms[current].Neighbors {
+				if next != boss && !seen[next] {
+					seen[next] = true
+					pending = append(pending, next)
+				}
+			}
+		}
+		if len(seen) != len(rooms)-1 {
+			t.Fatal("locking the boss disconnects other rooms")
+		}
+	}
+}
+
+func nextUnclearedRoom(r *expedition, finite bool) int {
+	queue := []int{r.CurrentRoom}
+	previous := map[int]int{r.CurrentRoom: -1}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		if !r.Map[current].Cleared && (!finite || current != r.BossRoom) {
+			for previous[current] != r.CurrentRoom {
+				current = previous[current]
+			}
+			return current
+		}
+		for _, next := range r.Map[current].Neighbors {
+			if _, ok := previous[next]; !ok && (!finite || next != r.BossRoom) {
+				previous[next] = current
+				queue = append(queue, next)
+			}
+		}
+	}
+	queue = []int{r.CurrentRoom}
+	previous = map[int]int{r.CurrentRoom: -1}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		if current == r.BossRoom {
+			for previous[current] != r.CurrentRoom {
+				current = previous[current]
+			}
+			return current
+		}
+		for _, next := range r.Map[current].Neighbors {
+			if _, ok := previous[next]; !ok {
+				previous[next] = current
+				queue = append(queue, next)
+			}
+		}
+	}
+	return -1
+}
+
+func TestMapMovement(t *testing.T) {
+	c, r, a := fixture(t)
+	r.begin(c)
+	r.Phase = "reward"
+	r.Map[r.CurrentRoom].Cleared = true
+	first := r.CurrentRoom
+	target := -1
+	for _, neighbor := range r.Map[first].Neighbors {
+		if neighbor != r.BossRoom {
+			target = neighbor
+			break
+		}
+	}
+	if r.act(c, "b", a, command{Type: "next_room", Target: strconv.Itoa(target)}) ||
+		r.act(c, r.Leader, a, command{Type: "next_room", Target: "-1"}) ||
+		r.act(c, r.Leader, a, command{Type: "next_room", Target: "finish"}) {
+		t.Fatal("accepted unauthorized or invalid movement")
+	}
+	if target < 0 {
+		t.Fatal("no accessible neighbor")
+	}
+	if !r.act(c, r.Leader, a, command{Type: "next_room", Target: strconv.Itoa(target)}) {
+		t.Fatal("adjacent movement refused")
+	}
+	r.Phase = "reward"
+	r.Map[target].Cleared = true
+	roomCount, lootCount := r.Room, len(r.RunLoot)
+	if !r.act(c, r.Leader, a, command{Type: "next_room", Target: strconv.Itoa(first)}) ||
+		r.Room != roomCount || len(r.RunLoot) != lootCount || len(r.Loot) != 0 {
+		t.Fatal("revisiting a cleared room created a new encounter or reward")
+	}
+}
+
+func TestMapPersistenceAndHellExpansion(t *testing.T) {
+	c, r, _ := fixture(t)
+	r.Dungeon = "hell"
+	r.begin(c)
+	r.CurrentRoom = len(r.Map) - 1
+	r.extendMap()
+	if len(r.Map) != 24 || !slicesContains(r.Map[11].Neighbors, 12) || !slicesContains(r.Map[12].Neighbors, 11) {
+		t.Fatal("infinite map did not connect its next area")
+	}
+	for _, room := range r.Map {
+		if room.ID%5 == 4 && (room.Difficulty != "élevée" || room.Treasure != "rare") {
+			t.Fatal("boss room hints do not match its encounter")
+		}
+	}
+	data, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored expedition
+	if err := json.Unmarshal(data, &restored); err != nil {
+		t.Fatal(err)
+	}
+	if restored.CurrentRoom != r.CurrentRoom || !reflect.DeepEqual(restored.Map, r.Map) {
+		t.Fatal("map changed after save and restore")
+	}
+}
+
+func TestRoomHintsMatchEncounter(t *testing.T) {
+	for _, tc := range []struct {
+		difficulty, density, treasure string
+		minEnemies, maxEnemies        int
+		multiplier                    float64
+		gold                          int64
+	}{
+		{"faible", "peu nombreux", "ordinaire", 1, 2, 0.8, 30},
+		{"élevée", "nombreux", "rare", 3, 4, 1.4, 60},
+	} {
+		c, r, _ := fixture(t)
+		r.Dungeon = "hell"
+		r.Map = []mapRoom{{Difficulty: tc.difficulty, Density: tc.density, Treasure: tc.treasure}, {}}
+		r.enter(c)
+		if len(r.Enemies) < tc.minEnemies || len(r.Enemies) > tc.maxEnemies {
+			t.Fatalf("density %s: got %d enemies", tc.density, len(r.Enemies))
+		}
+		for _, enemy := range r.Enemies {
+			base := c.enemies[enemy.Kind].fighter(true)
+			scale := tc.multiplier * encounterGroupScale(4, len(r.Enemies))
+			if enemy.Max != int64(math.Round(float64(base.Max)*scale)) ||
+				enemy.Stats.n("DamageMin") != int64(math.Round(base.Stats["DamageMin"]*scale)) ||
+				enemy.Stats.n("DamageMax") != int64(math.Round(base.Stats["DamageMax"]*scale)) {
+				t.Fatalf("difficulty %s does not match enemy health", tc.difficulty)
+			}
+			enemy.HP = 0
+		}
+		r.check()
+		if r.Phase != "reward" || r.Loot[0].Value != tc.gold {
+			t.Fatalf("treasure %s does not match reward", tc.treasure)
+		}
+	}
+}
+
+func TestEncounterGroupScale(t *testing.T) {
+	for _, tc := range []struct {
+		players, enemies int
+		want             float64
+	}{
+		{1, 1, 1}, {2, 2, 1}, {1, 2, math.Pow(0.5, 0.85)},
+		{4, 3, math.Pow(4.0/3.0, 1.8)}, {1, 4, math.Pow(0.25, 0.85)},
+		{1, 8, 0.3}, {4, 1, 1.8},
+	} {
+		if got := encounterGroupScale(tc.players, tc.enemies); math.Abs(got-tc.want) > 1e-9 {
+			t.Fatalf("scale for %d players and %d enemies = %v, want %v", tc.players, tc.enemies, got, tc.want)
+		}
+	}
+}
+
+func TestDamageAffinities(t *testing.T) {
+	c, r, _ := fixture(t)
+	for _, tc := range []struct {
+		name, attack, defense string
+		resistance            float64
+		marked                bool
+		want                  int64
+	}{
+		{"strong", "Blunt", "Cut", 1, false, 30},
+		{"weak", "Cut", "Blunt", 1, false, 15},
+		{"neutral", "Standard", "Cut", 1, false, 20},
+		{"resistance", "Blunt", "Cut", 0.7, false, 21},
+		{"marked uses dark", "Standard", "Magical", 1, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			attacker := &fighter{Damage: tc.attack, HP: 100, Max: 100, Stats: stats{
+				"Accuracy": 100, "DamageMin": 20, "DamageMax": 20,
+			}}
+			target := &fighter{Damage: tc.defense, HP: 100, Max: 100, Stats: stats{}, Mods: stats{tc.attack: tc.resistance}}
+			if !r.hit(c, attacker, target, tc.marked) {
+				t.Fatal("attack missed")
+			}
+			damage := int64(100) - target.HP
+			if tc.marked {
+				if damage < 24 || damage > 29 {
+					t.Fatalf("marked damage = %d, want 24..29", damage)
+				}
+			} else if damage != tc.want {
+				t.Fatalf("damage = %d, want %d", damage, tc.want)
+			}
+		})
+	}
 }
 
 func TestAbilities(t *testing.T) {
@@ -56,7 +302,7 @@ func TestAbilities(t *testing.T) {
 	lich.Mark = "charged"
 	lich.Target = "P:b"
 	lich.Stats["Accuracy"] = 200
-	r.enemyAction(lich)
+	r.enemyAction(c, lich)
 	p := r.player("a")
 	if p.Guard != "" || p.HP == p.Max || lich.Mark != "spent" {
 		t.Fatal("marked hit not redirected")
@@ -81,7 +327,7 @@ func TestAbilities(t *testing.T) {
 	rogue := r.player("d")
 	rogue.Stats["CritChance"] = 100
 	rogue.Stats["Accuracy"] = 200
-	r.hit(rogue, r.Enemies[0], false)
+	r.hit(c, rogue, r.Enemies[0], false)
 	if !rogue.Momentum {
 		t.Fatal("missing momentum")
 	}
@@ -92,7 +338,7 @@ func TestVotesInterruptionsAndWipe(t *testing.T) {
 	r.begin(c)
 	r.Phase = "reward"
 	r.Connected["a"] = false
-	if !r.reassign() || r.Leader != "b" || r.act(c, "a", a, command{Type: "next_room"}) {
+	if !r.reassign(c) || r.Leader != "b" || r.act(c, "a", a, command{Type: "next_room"}) {
 		t.Fatal("leader handoff")
 	}
 	r.vote("c", true)
@@ -183,15 +429,16 @@ func TestDungeonSimulation(t *testing.T) {
 				p.Stats["DamageMax"] = 999
 			}
 			r.begin(c)
-			for i := 0; i < 500 && r.Phase != "ended"; i++ {
+			for i := 0; i < 2000 && r.Phase != "ended"; i++ {
 				if r.Phase == "reward" {
-					if r.Room == d.Count && r.Enemies[len(r.Enemies)-1].Boss != d.Boss.ID {
-						t.Fatal("boss")
-					}
 					if d.Count == 0 && r.Room == 6 {
 						return
 					}
-					if !r.act(c, r.Leader, a, command{Type: "next_room"}) {
+					target := "finish"
+					if d.Count == 0 || !r.Map[r.BossRoom].Cleared {
+						target = strconv.Itoa(nextUnclearedRoom(r, d.Count > 0))
+					}
+					if !r.act(c, r.Leader, a, command{Type: "next_room", Target: target}) {
 						t.Fatal("next")
 					}
 				} else {

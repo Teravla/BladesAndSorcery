@@ -1,0 +1,50 @@
+flowchart TD
+    Start([Lancement de go test avec overlay.json]) --> Enabled{"BALANCE_RUN = 1 ?"}
+    Enabled -- Non --> Skip([Rapport ignoré])
+    Enabled -- Oui --> Config["Lire les paramètres<br/>échantillons, graine, équipe, ennemis,<br/>équipement, salle, difficulté et cibles"]
+    Config --> ConfigValid{"Format des paramètres valide ?"}
+    ConfigValid -- Non --> Error
+    ConfigValid -- Oui --> Models["Charger les modèles XML<br/>héros, ennemis, objets, donjons,<br/>types de dégâts et multiplicateurs de boss"]
+    Models --> Valid{"Paramètres et modèles valides ?"}
+    Valid -- Non --> Error([Arrêter avec une erreur])
+    Valid -- Oui --> Scenarios["Construire les scénarios :<br/>héros ou équipe × ennemi ou donjon<br/>× profil de base ou objet"]
+
+    subgraph Scenario["Pour chaque scénario"]
+        Seed["Initialiser le générateur pseudo-aléatoire<br/>avec BALANCE_SEED"] --> Repeat["Répéter BALANCE_SAMPLES combats"]
+        Repeat --> Setup["Créer l'équipe à pleine vie : équipement de base<br/>et objet fixe ou tiré selon BALANCE_ITEMS"]
+        Setup --> Enemies["Créer les ennemis : type fixé ou tiré du donjon<br/>adapter PV et dégâts au groupe, à la salle et au boss"]
+        Enemies --> Initiative["Moteur serveur : initiative et tours"]
+        Initiative --> Player{"Tour d'un joueur disponible ?"}
+        Player -- Oui --> Guard["Guerrier : protéger un allié gratuitement si possible"]
+        Guard --> Choose{"Action disponible ?"}
+        Choose -- "Potion utile" --> Heal["Alchimiste : soigner l'allié le plus blessé"]
+        Choose -- "Cadavre disponible" --> Summon["Nécromancien : réanimer si possible"]
+        Choose -- Sinon --> Attack["Attaquer le premier ennemi vivant"]
+        Heal --> Resolve
+        Summon --> Resolve
+        Attack --> Resolve
+        Player -- Non --> Resolve["Moteur serveur : actions ennemies et invocations,<br/>dégâts, affinités, régénération et étourdissement"]
+        Resolve --> Outcome{"Fin du combat ?"}
+        Outcome -- "Tous les ennemis vaincus" --> Win["Compter une victoire et les survivants"]
+        Outcome -- "Tous les joueurs vaincus" --> Loss["Compter une défaite"]
+        Outcome -- "Limite d'actions atteinte" --> Timeout["Compter un combat interrompu"]
+        Outcome -- "Combat en cours" --> Player
+        Win --> More{"Autres combats ?"}
+        Loss --> More
+        Timeout --> More
+        More -- Oui --> Setup
+        More -- Non --> Stats["Calculer le taux de victoire des combats terminés,<br/>l'intervalle de Wilson à 95 %, les moyennes et les limites"]
+        Stats --> Truncated{"Au moins un combat interrompu ?"}
+        Truncated -- Oui --> Unknown["Diagnostic inconclusif"]
+        Truncated -- Non --> Compare["Comparer l'intervalle aux bornes indicatives :<br/>sous la cible, au-dessus ou incertain"]
+    end
+
+    Scenarios --> Seed
+    Unknown --> Display["Afficher la ligne et l'ajouter au rapport"]
+    Compare --> Display
+    Display --> Next{"Autre scénario ?"}
+    Next -- Oui --> Seed
+    Next -- Non --> Export{"BALANCE_OUTPUT défini ?"}
+    Export -- Oui --> JSON["Écrire le rapport JSON :<br/>configuration et résultats"]
+    Export -- Non --> End([Fin])
+    JSON --> End

@@ -2,7 +2,7 @@
 
 A turn-based multiplayer dungeon game. The project uses **standard Godot 4.5.1 and GDScript** and connects to [Nakama](https://nakama.techops.tf) over HTTPS and WSS.
 
-Expeditions support one to four players. The Nakama Go module reads the XML catalogs in `models/`, validates commands against the authenticated account and runs the V3 engine. Godot submits commands and displays snapshots. Both ends require the `bas7-v3.1` protocol. Use the local Compose stack below until the matching module has been deployed to your target server.
+Expeditions support one to four players. The Nakama Go module reads the XML catalogs in `models/`, validates commands against the authenticated account and runs the V3 engine. Godot submits commands and displays snapshots. Both ends require the `bas7-v3.2` protocol. Use the local Compose stack below until the matching module has been deployed to your target server.
 
 ## Play or edit the game
 
@@ -30,16 +30,32 @@ Nakama determines prices, validates ownership and applies equipment to the selec
 
 1. Choose a dungeon, then select **Rechercher un groupe** (Find a group). You join or open a Nakama room; up to three other players who choose the same dungeon can join you. Only D01 is available at the start; hover over a locked dungeon to see its requirements.
 2. For 20 seconds, the shared screen displays players, their heroes and their **Ready** status. The Adventurer is selected initially. A first victory in each distinct dungeon unlocks the next hero in XML order, starting with the Warrior. You can confirm or cancel **Ready** and vote for the leader. The game starts when the timer expires, even if you are alone, or earlier if four players are ready.
-3. During your turn, click an enemy or use an available ability. The **1**, **2** and **3** keys also target enemies. After a room, the leader can move on to the next one. The group can also vote to extract.
+3. During your turn, click an enemy or use an available ability. The **1**, **2** and **3** keys also target enemies. Click the minimap to enlarge it. After securing a room, the leader selects an adjacent room on the map and confirms the move. The group can also vote to extract.
 4. Open **Inventaire** (Inventory) or press **I** to see accumulated treasures, their rooms and values. Resources are not displayed in this inventory. Leaving selection releases the slot. Leaving combat returns to the lobby and preserves the expedition. Open the tavern and select **Reprendre l’expédition** to rejoin.
 
 After 30 seconds without a request, a participant is considered disconnected. If a living teammate remains online, the server skips absent turns and transfers leadership if needed. When everyone leaves, the stored run waits for the next request. The server checks the selection deadline and presence on incoming commands, including Godot’s half-second polls. Each accepted change increments a revision. Stale commands return the latest snapshot.
 
 At the end, each participant receives an equal share of treasure gold, rounded down. Dead heroes receive 70% of their share through the room of death. Each cleared room also awards one material from the first enemy type to each eligible participant. Enemy scores are separate from gold. The server commits final state, gold, inventory, kills and unlocks in one PostgreSQL transaction, including disconnected players.
 
-Nakama evaluates `models/dungeons.xml` for every join. D02 requires victory in D01 and 20 personal Slime kills. Flawless expeditions require four surviving heroes and at least one cleared room. A final-room enemy uses the dungeon boss name and the multipliers in `models/tier.xml`. Hell uses this tier every fifth room. Dungeon-specific mechanics and unique boss attacks remain unimplemented.
+Nakama evaluates `models/dungeons.xml` for every join. D02 requires victory in D01 and 20 personal Slime kills. Flawless expeditions require four surviving heroes and at least one cleared room. Each new expedition generates a connected map with branching paths and loops. Room hints describe danger, enemy density and treasure without revealing exact contents. Rare treasure is reserved for high-danger rooms. Cleared rooms can be revisited without another encounter or reward. The final room unlocks after all other rooms are cleared; its last enemy uses the dungeon boss name and the multipliers in `models/tier.xml`. Hell expands as explorers reach new areas and has recurring high-danger boss rooms. Expeditions already underway without a map retain their original linear progression. Dungeon-specific mechanics and unique boss attacks remain unimplemented.
+
+At the start of each encounter, enemy HP and damage scale with the ratio of living heroes to enemies. The factor is `(heroes / enemies)^0.85` when heroes are outnumbered and `(heroes / enemies)^1.8` when they outnumber enemies, clamped to 0.3–1.8. It combines with room difficulty and depth and does not change during the encounter.
 
 All participants must use the same game version. Legacy modes and their data are retained for compatibility but are no longer accessible from the main menu.
+
+Damage types have directional affinities defined in `models/damage_types.xml`. The attack's type is compared with the target's current damage type (including its equipped weapon): a strong matchup deals 1.5 times damage, a weak matchup 0.75 times damage, and all other matchups are neutral. Standard is always neutral. The affinity multiplies the target's existing resistance, rounded to the nearest percent before armor and penetration are applied. Special attacks use their own damage type. These rules apply to players, enemies and summons.
+
+| Attack    | Strong against | Weak against |
+| --------- | -------------- | ------------ |
+| Blunt     | Cut            | Magical      |
+| Cut       | Toxic          | Blunt        |
+| Elemental | Blunt          | Toxic        |
+| Dark      | Magical        | Light        |
+| Light     | Dark           | Elemental    |
+| Magical   | Elemental      | Dark         |
+| Toxic     | Light          | Cut          |
+
+Elemental affinities are defined for future equipment or entities; the current V3 catalog does not use this type.
 
 ### Development configuration
 
@@ -138,19 +154,21 @@ Options contain only Interface and Graphics. The game uses the Nakama username a
 
 ## Development
 
-| Path | Contents |
-| ---- | -------- |
-| `main.tscn`, `main.gd` | Navigation, profiles, audio and overlays |
-| `ui/` | Godot scenes for menus, character creation, adventures and combat, controls and theme |
-| `server/` | Authoritative Go engine, economy, account providers and persistence |
-| `core/expedition_v3.gd`, `core/combat_v3.gd` | Reference rules for regression tests |
-| `models/` | XML models for dungeons, characters, enemies, items, effects and settings |
-| `core/dungeons.gd`, `core/dungeon_progress.gd` | Dungeon display requirements and legacy local progress |
-| `core/store.gd` | Versioned local files and statistics |
-| `network/` | Accounts, matchmaking and multiplayer transport; legacy server retained |
-| `legacy_models/`, `core/coop.gd` | Legacy mode data and rules |
-| `assets/` | Artwork, audio, icons and fonts |
-| `tests/` | Godot tests, with data isolated in `.godot/` |
+| Path                                           | Contents                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `main.tscn`, `main.gd`                         | Navigation, profiles, audio and overlays                                              |
+| `ui/`                                          | Godot scenes for menus, character creation, adventures and combat, controls and theme |
+| `server/`                                      | Authoritative Go engine, economy, account providers and persistence                   |
+| `core/expedition_v3.gd`, `core/combat_v3.gd`   | Reference rules for regression tests                                                  |
+| `models/`                                      | XML models for dungeons, characters, enemies, items, effects and settings             |
+| `core/dungeons.gd`, `core/dungeon_progress.gd` | Dungeon display requirements and legacy local progress                                |
+| `core/store.gd`                                | Versioned local files and statistics                                                  |
+| `network/`                                     | Accounts, matchmaking and multiplayer transport; legacy server retained               |
+| `legacy_models/`, `core/coop.gd`               | Legacy mode data and rules                                                            |
+| `assets/`                                      | Artwork, audio, icons and fonts                                                       |
+| `tests/`                                       | Godot tests, with data isolated in `.godot/`                                          |
+
+For reproducible Monte-Carlo encounter simulations using the server engine and XML models, see [tests/balance/README.md](tests/balance/README.md).
 
 ### Windows signing
 

@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -46,6 +47,7 @@ type fighter struct {
 }
 
 type expedition struct {
+	random      *rand.Rand
 	ID          string            `json:"runId"`
 	Revision    int               `json:"revision"`
 	Dungeon     string            `json:"dungeon"`
@@ -69,10 +71,35 @@ type expedition struct {
 	Loot        []rewardLoot      `json:"loot"`
 	RunLoot     []rewardLoot      `json:"runLoot"`
 	Rewards     map[string]int64  `json:"rewards"`
+	Map         []mapRoom         `json:"map,omitempty"`
+	CurrentRoom int               `json:"currentRoom"`
+	BossRoom    int               `json:"bossRoom"`
 }
 
 func newRun(id, d string, now int64) *expedition {
 	return &expedition{ID: id, Dungeon: d, Deadline: now + 20000, Phase: "selection", Connected: map[string]bool{}, LeaderVotes: map[string]string{}, EscapeVotes: map[string]bool{}, Enemies: []*fighter{}, Log: []string{}, Loot: []rewardLoot{}, RunLoot: []rewardLoot{}, Rewards: map[string]int64{}}
+}
+
+func (r *expedition) randomInt(n int) int {
+	if r.random != nil {
+		return r.random.IntN(n)
+	}
+	return rand.IntN(n)
+}
+
+func (r *expedition) randomInt64(n int64) int64 {
+	if r.random != nil {
+		return r.random.Int64N(n)
+	}
+	return rand.Int64N(n)
+}
+
+func (r *expedition) randomShuffle(length int, swap func(int, int)) {
+	if r.random != nil {
+		r.random.Shuffle(length, swap)
+	} else {
+		rand.Shuffle(length, swap)
+	}
 }
 
 func (r *expedition) log(s string, args ...any) {
@@ -144,10 +171,33 @@ func (r *expedition) begin(c *catalog) {
 			r.Leader = v
 		}
 	}
+	count := c.dungeons[r.Dungeon].Count
+	if count == 0 {
+		count = 12
+	}
+	r.Map = generateDungeonMap(count)
+	if c.dungeons[r.Dungeon].Count == 0 {
+		markInfiniteBossRooms(r.Map)
+	}
+	r.CurrentRoom = 0
+	r.BossRoom = farthestRoom(r.Map)
+	if c.dungeons[r.Dungeon].Count > 0 {
+		r.Map[r.BossRoom].Difficulty = "élevée"
+		r.Map[r.BossRoom].Treasure = "rare"
+	}
 	r.enter(c)
 }
 
 func (r *expedition) enter(c *catalog) {
+	if len(r.Map) > 0 && r.Map[r.CurrentRoom].Cleared {
+		r.Phase = "reward"
+		r.EscapeVotes = map[string]bool{}
+		r.Loot = []rewardLoot{}
+		r.Enemies = []*fighter{}
+		r.Corpses = nil
+		r.log("Salle déjà sécurisée.")
+		return
+	}
 	r.Room++
 	r.Phase = "combat"
 	r.EscapeVotes = map[string]bool{}
@@ -168,34 +218,80 @@ func (r *expedition) enter(c *catalog) {
 	if d.Count == 0 {
 		count = 2 + (r.Room-1)/5
 	}
-	scale := 1 + float64(r.Room-1)*.08
+	difficulty := ""
+	if len(r.Map) > 0 {
+		room := r.Map[r.CurrentRoom]
+		difficulty = room.Difficulty
+		count = 1 + r.randomInt(2)
+		if room.Density == "nombreux" {
+			count = 3 + r.randomInt(2)
+		}
+		if d.Count == 0 && r.CurrentRoom == len(r.Map)-1 {
+			r.extendMap()
+		}
+	}
+	alive := 0
+	for _, player := range r.Players {
+		if !player.Dead && player.HP > 0 {
+			alive++
+		}
+	}
+	scale := encounterScale(r.Room, difficulty) * encounterGroupScale(alive, count)
 	for i := range count {
-		id := d.Pool[rand.IntN(len(d.Pool))].ID
-		e := c.enemies[id].fighter(true)
-		e.Kind = id
-		e.ID = fmt.Sprintf("%s_%d_%d", id, r.Room, i)
-		e.Label = strings.ToLower(id) + fmt.Sprintf(" %d", i+1)
-		e.Shield = id == "GOBLIN"
-		e.Mark = "ready"
-		hp, dmg := scale, scale
-		if i == count-1 && (d.Count == r.Room || d.Count == 0 && r.Room%5 == 0) {
-			e.Boss = d.Boss.ID
-			e.Label = e.Boss
-			hp *= c.boss.HP
-			dmg *= c.boss.Damage
-			e.Stats["Score"] = math.Round(e.Stats["Score"] * c.boss.Score)
+		id := d.Pool[r.randomInt(len(d.Pool))].ID
+		boss := d.Count == r.Room || d.Count == 0 && r.Room%5 == 0
+		if len(r.Map) > 0 {
+			boss = d.Count > 0 && r.CurrentRoom == r.BossRoom || d.Count == 0 && r.CurrentRoom%5 == 4
 		}
-		e.Stats["MaxHP"] = math.Round(e.Stats["MaxHP"] * hp)
-		e.Max = e.Stats.n("MaxHP")
-		e.HP = e.Max
-		for _, k := range []string{"DamageMin", "DamageMax"} {
-			e.Stats[k] = math.Round(e.Stats[k] * dmg)
-		}
-		r.Enemies = append(r.Enemies, e)
+		r.Enemies = append(r.Enemies, r.encounterEnemy(c, id, i, scale, i == count-1 && boss))
 	}
 	r.log("Salle %d", r.Room)
 	r.round()
-	r.advance()
+	r.advance(c)
+}
+
+func encounterScale(room int, difficulty string) float64 {
+	scale := 1 + float64(room-1)*.08
+	switch difficulty {
+	case "faible":
+		scale *= 0.8
+	case "élevée":
+		scale *= 1.4
+	}
+	return scale
+}
+
+func encounterGroupScale(players, enemies int) float64 {
+	ratio := float64(max(1, players)) / float64(max(1, enemies))
+	exponent := 0.85
+	if ratio > 1 {
+		exponent = 1.8
+	}
+	return min(1.8, max(0.3, math.Pow(ratio, exponent)))
+}
+
+func (r *expedition) encounterEnemy(c *catalog, id string, index int, scale float64, boss bool) *fighter {
+	enemy := c.enemies[id].fighter(true)
+	enemy.Kind = id
+	enemy.ID = fmt.Sprintf("%s_%d_%d", id, r.Room, index)
+	enemy.Label = strings.ToLower(id) + fmt.Sprintf(" %d", index+1)
+	enemy.Shield = id == "GOBLIN"
+	enemy.Mark = "ready"
+	hp, damage := scale, scale
+	if boss {
+		enemy.Boss = c.dungeons[r.Dungeon].Boss.ID
+		enemy.Label = enemy.Boss
+		hp *= c.boss.HP
+		damage *= c.boss.Damage
+		enemy.Stats["Score"] = math.Round(enemy.Stats["Score"] * c.boss.Score)
+	}
+	enemy.Stats["MaxHP"] = math.Round(enemy.Stats["MaxHP"] * hp)
+	enemy.Max = enemy.Stats.n("MaxHP")
+	enemy.HP = enemy.Max
+	for _, key := range []string{"DamageMin", "DamageMax"} {
+		enemy.Stats[key] = math.Round(enemy.Stats[key] * damage)
+	}
+	return enemy
 }
 
 func (r *expedition) round() {
@@ -214,9 +310,9 @@ func (r *expedition) round() {
 			speed = max(0, speed-2)
 			f.Slow--
 		}
-		roll := rand.IntN(6) + 1
+		roll := r.randomInt(6) + 1
 		if f.Momentum {
-			roll = max(roll, rand.IntN(6)+1)
+			roll = max(roll, r.randomInt(6)+1)
 			f.Momentum = false
 		}
 		scores[token] = speed + float64(roll)
@@ -229,7 +325,7 @@ func (r *expedition) round() {
 	for _, e := range r.Enemies {
 		add("E:"+e.ID, e)
 	}
-	rand.Shuffle(len(r.Order), func(i, j int) { r.Order[i], r.Order[j] = r.Order[j], r.Order[i] })
+	r.randomShuffle(len(r.Order), func(i, j int) { r.Order[i], r.Order[j] = r.Order[j], r.Order[i] })
 	sort.SliceStable(r.Order, func(i, j int) bool { return scores[r.Order[i]] > scores[r.Order[j]] })
 }
 
@@ -247,7 +343,10 @@ func (r *expedition) entity(token string) *fighter {
 	return p
 }
 
-func chance(n int64) bool { ok, _ := rollSucceeds(rand.Int64N(100), n); return ok }
+func (r *expedition) chance(n int64) bool {
+	ok, _ := rollSucceeds(r.randomInt64(100), n)
+	return ok
+}
 
 func (f *fighter) title() string {
 	if f.Hero != "" {
@@ -256,9 +355,9 @@ func (f *fighter) title() string {
 	return f.Label
 }
 
-func (r *expedition) hit(a, b *fighter, marked bool) bool {
+func (r *expedition) hit(c *catalog, a, b *fighter, marked bool) bool {
 	x, y := a.Stats, b.Stats
-	if !chance(hitChance(x.n("Accuracy"), y.n("Dodge"))) {
+	if !r.chance(hitChance(x.n("Accuracy"), y.n("Dodge"))) {
 		r.log("%s manque %s.", a.title(), b.title())
 		return false
 	}
@@ -266,12 +365,12 @@ func (r *expedition) hit(a, b *fighter, marked bool) bool {
 	if marked {
 		lo, hi, kind = 16, 19, "Dark"
 	}
-	raw := lo + rand.Int64N(hi-lo+1)
+	raw := lo + r.randomInt64(hi-lo+1)
 	crit := x.n("CritChance")
 	if a.Ability == "ambush" && !b.TurnTaken {
 		crit += 15
 	}
-	critical := !marked && chance(crit)
+	critical := !marked && r.chance(crit)
 	if critical && a.Ability == "momentum" {
 		a.Momentum = true
 	}
@@ -298,7 +397,8 @@ func (r *expedition) hit(a, b *fighter, marked bool) bool {
 	if mult == 0 {
 		mult = 1
 	}
-	result, err := calculateDamage(raw, critical, 170, int64(math.Round(mult*100)), bonus, soak, pen)
+	typePercent := max(int64(1), int64(math.Round(mult*c.affinity(kind, b.Damage)*100)))
+	result, err := calculateDamage(raw, critical, 170, typePercent, bonus, soak, pen)
 	if err != nil {
 		return false
 	}
@@ -309,7 +409,7 @@ func (r *expedition) hit(a, b *fighter, marked bool) bool {
 		heal += 3
 	}
 	a.HP = min(a.Max, a.HP+heal)
-	if removed > 0 && a.Ability == "sticky_residue" && chance(50) {
+	if removed > 0 && a.Ability == "sticky_residue" && r.chance(50) {
 		b.Slow = 2
 	}
 	suffix := ""
@@ -319,7 +419,7 @@ func (r *expedition) hit(a, b *fighter, marked bool) bool {
 	r.log("%s inflige %d à %s%s.", a.title(), removed, b.title(), suffix)
 	if b.HP > 0 {
 		stun, _ := stunChance(x.n("Stun"), y.n("BaseStunResistance"), b.Resist)
-		if chance(stun) {
+		if r.chance(stun) {
 			b.Stunned = true
 		}
 		return true
@@ -344,7 +444,7 @@ func (r *expedition) hit(a, b *fighter, marked bool) bool {
 	return false
 }
 
-func (r *expedition) enemyAction(e *fighter) {
+func (r *expedition) enemyAction(c *catalog, e *fighter) {
 	var target *fighter
 	marked := e.Mark == "charged"
 	if marked {
@@ -367,7 +467,7 @@ func (r *expedition) enemyAction(e *fighter) {
 		if len(choices) == 0 {
 			return
 		}
-		target = choices[rand.IntN(len(choices))]
+		target = choices[r.randomInt(len(choices))]
 	}
 	if target.User != "" {
 		for _, p := range r.Players {
@@ -378,7 +478,7 @@ func (r *expedition) enemyAction(e *fighter) {
 			}
 		}
 	}
-	if r.hit(e, target, marked) && e.Kind == "LICH" && e.Mark == "ready" {
+	if r.hit(c, e, target, marked) && e.Kind == "LICH" && e.Mark == "ready" {
 		e.Mark = "charged"
 		e.Target = "P:" + target.User
 		if target.Owner != "" {
@@ -406,11 +506,18 @@ func (r *expedition) check() {
 	}
 	r.Phase = "reward"
 	r.Turn = ""
+	if len(r.Map) > 0 {
+		r.Map[r.CurrentRoom].Cleared = true
+	}
 	n := int64(r.Room)
 	// One crafting material per eligible participant. Only treasure pays gold.
 	material := map[string]string{"ASSASSIN": "AssassinSeal", "WOLF": "WolfPelt", "SLIME": "SlimeBall", "GOBLIN": "GoblinTooth", "LICH": "LichDust", "SUCCUBUS": "SuccubusHorn"}[r.Enemies[0].Kind]
+	treasure := 25 + 5*n
+	if len(r.Map) > 0 && r.Map[r.CurrentRoom].Treasure == "rare" {
+		treasure *= 2
+	}
 	r.Loot = []rewardLoot{
-		{Type: "Treasure", ID: fmt.Sprintf("treasure_%d", n), Room: n, Value: 25 + 5*n},
+		{Type: "Treasure", ID: fmt.Sprintf("treasure_%d", n), Room: n, Value: treasure},
 		{Type: "Resource", ID: material, Room: n, Value: 10 + 2*n},
 	}
 	for _, p := range r.Players {
@@ -421,7 +528,7 @@ func (r *expedition) check() {
 	r.log("Salle sécurisée.")
 }
 
-func (r *expedition) advance() {
+func (r *expedition) advance(c *catalog) {
 	r.Turn = ""
 	for r.Phase == "combat" {
 		if r.Index >= len(r.Order) {
@@ -435,7 +542,7 @@ func (r *expedition) advance() {
 		}
 		f.TurnTaken = true
 		f.Guard = ""
-		if chance(f.Stats.n("RegenChance")) {
+		if r.chance(f.Stats.n("RegenChance")) {
 			f.HP = min(f.Max, f.HP+f.Stats.n("RegenValue"))
 		}
 		if f.Stunned {
@@ -451,11 +558,11 @@ func (r *expedition) advance() {
 				r.Turn = t
 				return
 			case 'E':
-				r.enemyAction(f)
+				r.enemyAction(c, f)
 			case 'S':
 				for _, e := range r.Enemies {
 					if e.HP > 0 {
-						r.hit(f, e, false)
+						r.hit(c, f, e, false)
 						break
 					}
 				}
@@ -538,6 +645,26 @@ func (r *expedition) act(c *catalog, uid string, a *account, cmd command) bool {
 		if r.Phase != "reward" || r.Leader != uid {
 			return false
 		}
+		if len(r.Map) > 0 {
+			if cmd.Target == "finish" && c.dungeons[r.Dungeon].Count > 0 && r.Map[r.BossRoom].Cleared {
+				r.finish("victory")
+				return true
+			}
+			target, err := strconv.Atoi(cmd.Target)
+			if err != nil || target < 0 || target >= len(r.Map) || !slicesContains(r.Map[r.CurrentRoom].Neighbors, target) {
+				return false
+			}
+			if target == r.BossRoom && c.dungeons[r.Dungeon].Count > 0 {
+				for index, room := range r.Map {
+					if index != r.BossRoom && !room.Cleared {
+						return false
+					}
+				}
+			}
+			r.CurrentRoom = target
+			r.enter(c)
+			return true
+		}
 		if r.Room == c.dungeons[r.Dungeon].Count {
 			r.finish("victory")
 		} else {
@@ -554,7 +681,7 @@ func (r *expedition) act(c *catalog, uid string, a *account, cmd command) bool {
 		if e == nil {
 			return false
 		}
-		r.hit(p, e, false)
+		r.hit(c, p, e, false)
 		r.check()
 	case "bodyguard":
 		if p.Ability != "bodyguard" || p.BodyguardUsed || target == nil || target == p || target.Dead {
@@ -602,6 +729,6 @@ func (r *expedition) act(c *catalog, uid string, a *account, cmd command) bool {
 		return false
 	}
 	p.Resist = 0
-	r.advance()
+	r.advance(c)
 	return true
 }

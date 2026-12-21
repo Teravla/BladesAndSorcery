@@ -37,25 +37,58 @@ class ModelSchemasTest(unittest.TestCase):
             with self.subTest(path=path):
                 ET.parse(path)
 
+    def test_damage_affinities_validate_references_and_multipliers(self):
+        schema, root = load_model("damage_types.xml")
+        for attribute, value in (
+            ("against", "Unknown"),
+            ("multiplier", "0"),
+            ("multiplier", "10.01"),
+            ("multiplier", "1.234"),
+        ):
+            with self.subTest(attribute=attribute, value=value):
+                candidate = deepcopy(root)
+                candidate.find("DamageType/Effectiveness").set(attribute, value)
+                self.assertFalse(schema.is_valid(candidate))
+        candidate = deepcopy(root)
+        damage_type = candidate.find("DamageType")
+        damage_type.append(deepcopy(damage_type.find("Effectiveness")))
+        self.assertFalse(schema.is_valid(candidate))
+
     def test_dungeon_catalog_rejects_invalid_requirements_and_rooms(self):
         schema, root = load_model("dungeons.xml")
         self.assertEqual(len(root.findall("Dungeon")), 11)
         self.assertEqual(root.find("Dungeon[@id='D01']").get("rooms"), "8")
         self.assertEqual(root.find("Dungeon[@id='H01']").get("rooms"), "infinite")
-        self.assertEqual(len(root.findall("Dungeon[@id='D03']/UnlockConditions/Any/Condition")), 2)
+        self.assertEqual(
+            len(root.findall("Dungeon[@id='D03']/UnlockConditions/Any/Condition")), 2
+        )
         for path, attribute, value in (
             ("Dungeon[@id='D01']", "rooms", "0"),
             ("Dungeon[@id='H01']", "rooms", "10"),
-            ("Dungeon[@id='D02']/UnlockConditions/Condition[@type='enemyKills']", "target", "DRAGON"),
-            ("Dungeon[@id='D02']/UnlockConditions/Condition[@type='enemyKills']", "minimum", "0"),
-            ("Dungeon[@id='D04']/UnlockConditions/Condition[@type='crafted']", "target", "shield"),
+            (
+                "Dungeon[@id='D02']/UnlockConditions/Condition[@type='enemyKills']",
+                "target",
+                "DRAGON",
+            ),
+            (
+                "Dungeon[@id='D02']/UnlockConditions/Condition[@type='enemyKills']",
+                "minimum",
+                "0",
+            ),
+            (
+                "Dungeon[@id='D04']/UnlockConditions/Condition[@type='crafted']",
+                "target",
+                "shield",
+            ),
         ):
             with self.subTest(path=path, attribute=attribute):
                 candidate = deepcopy(root)
                 candidate.find(path).set(attribute, value)
                 self.assertFalse(schema.is_valid(candidate))
         candidate = deepcopy(root)
-        del candidate.find("Dungeon[@id='D02']/UnlockConditions/Condition[@type='dungeonCompleted']").attrib["target"]
+        del candidate.find(
+            "Dungeon[@id='D02']/UnlockConditions/Condition[@type='dungeonCompleted']"
+        ).attrib["target"]
         self.assertFalse(schema.is_valid(candidate))
 
     def test_weapon_requires_damage_type(self):
@@ -94,17 +127,24 @@ class ModelSchemasTest(unittest.TestCase):
                     self.assertEqual(item.get("type"), category)
                     self.assertNotIn(item.get("id"), ids)
                     ids.add(item.get("id"))
-                material_refs.update(material.get("ref") for material in root.findall("Item/Cost/Material"))
+                material_refs.update(
+                    material.get("ref")
+                    for material in root.findall("Item/Cost/Material")
+                )
         _, resources = load_model("items/resource.xml")
         self.assertTrue(material_refs)
-        self.assertLessEqual(material_refs, {item.get("id") for item in resources.findall("Item")})
+        self.assertLessEqual(
+            material_refs, {item.get("id") for item in resources.findall("Item")}
+        )
         self.assertEqual(len(ids), 138)
 
     def test_category_items_validate_costs_and_preserve_missing_values(self):
         schema, weapons = load_model("items/weapon.xml")
         weapon = weapons.find("Item[@id='BalancedDagger']")
         self.assertEqual(weapon.find("Cost").get("amount"), "20")
-        self.assertEqual(weapon.find("Cost/Material").attrib, {"ref": "IronIngot", "quantity": "1"})
+        self.assertEqual(
+            weapon.find("Cost/Material").attrib, {"ref": "IronIngot", "quantity": "1"}
+        )
 
         candidate = deepcopy(weapons)
         candidate.find("Item/Cost").set("amount", "-1")
@@ -169,7 +209,9 @@ class ModelSchemasTest(unittest.TestCase):
             '<xs:element name="Stats" type="StatFields"/>'
             "</xs:schema>"
         )
-        stats = ET.fromstring("<Stats><MaxHP>10</MaxHP><RegenValue>1</RegenValue></Stats>")
+        stats = ET.fromstring(
+            "<Stats><MaxHP>10</MaxHP><RegenValue>1</RegenValue></Stats>"
+        )
         ET.SubElement(stats, "HPMultiplier").text = "0.1"
         ET.SubElement(stats, "DamageMultiplier").text = "0.2"
         schema.validate(stats)
@@ -204,7 +246,9 @@ class ModelSchemasTest(unittest.TestCase):
                 self.assertFalse(schema.is_valid(candidate))
 
         candidate = deepcopy(root)
-        del candidate.find("Enemy[@id='LICH']/Ability/DeathMark").attrib["targetUnavailable"]
+        del candidate.find("Enemy[@id='LICH']/Ability/DeathMark").attrib[
+            "targetUnavailable"
+        ]
         self.assertFalse(schema.is_valid(candidate))
         candidate = deepcopy(root)
         candidate.find("Enemy[@id='ASSASSIN']/Stats/Speed").text = "0.45"
@@ -279,7 +323,9 @@ class ModelSchemasTest(unittest.TestCase):
     def test_hero_starting_equipment_respects_profile_and_flexible_slot(self):
         schema, root = load_model("entities/heroes.xml")
         candidate = deepcopy(root)
-        candidate.find("Hero[@id='MAGE']/StartingEquipment/Item").set("slot", "SideWeapon")
+        candidate.find("Hero[@id='MAGE']/StartingEquipment/Item").set(
+            "slot", "SideWeapon"
+        )
         self.assertFalse(schema.is_valid(candidate))
 
         candidate = deepcopy(root)
@@ -294,7 +340,11 @@ class ModelSchemasTest(unittest.TestCase):
         schema, root = load_model("entities/heroes.xml")
         schema.validate(root)
         self.assertEqual(
-            [hero.get("id") for hero in root.findall("Hero") if hero.get("unlockedByDefault") == "true"],
+            [
+                hero.get("id")
+                for hero in root.findall("Hero")
+                if hero.get("unlockedByDefault") == "true"
+            ],
             ["ADVENTURER"],
         )
         self.assertFalse(list(root.iter("UnlockConditions")))
@@ -310,7 +360,9 @@ class ModelSchemasTest(unittest.TestCase):
         _, root = load_model("entities/heroes.xml")
         means = root.find("AttackMeans")
         targets = {target.get("id"): target for target in means.findall("Target")}
-        critical_multiplier = Decimal(root.find("CombatRules/Damage").get("criticalMultiplier"))
+        critical_multiplier = Decimal(
+            root.find("CombatRules/Damage").get("criticalMultiplier")
+        )
         for attacker in means.findall("Attacker"):
             hero = root.find(f"Hero[@id='{attacker.get('id')}']")
             stats = hero.find("Stats")
@@ -321,15 +373,25 @@ class ModelSchemasTest(unittest.TestCase):
             for expected in attacker.findall("Against"):
                 with self.subTest(hero=hero.get("id"), target=expected.get("target")):
                     target = targets[expected.get("target")]
-                    hit_chance = Decimal(max(0, min(100, accuracy - int(target.get("dodge"))))) / 100
+                    hit_chance = (
+                        Decimal(max(0, min(100, accuracy - int(target.get("dodge")))))
+                        / 100
+                    )
                     soak = int(target.get("soak"))
                     damage_sum = Decimal(0)
                     for damage in range(damage_min, damage_max + 1):
-                        critical = int((Decimal(damage) * critical_multiplier).to_integral_value(rounding=ROUND_CEILING))
+                        critical = int(
+                            (Decimal(damage) * critical_multiplier).to_integral_value(
+                                rounding=ROUND_CEILING
+                            )
+                        )
                         damage_sum += (1 - crit_chance) * max(0, damage - soak)
                         damage_sum += crit_chance * max(0, critical - soak)
                     mean = damage_sum / (damage_max - damage_min + 1) * hit_chance
-                    self.assertEqual(mean.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), Decimal(expected.get("mean")))
+                    self.assertEqual(
+                        mean.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+                        Decimal(expected.get("mean")),
+                    )
 
     def test_hero_initiative_and_potion_acceptance_values(self):
         _, root = load_model("entities/heroes.xml")
@@ -338,20 +400,40 @@ class ModelSchemasTest(unittest.TestCase):
         second = root.find(f"Hero[@id='{odds.get('second')}']")
         first_speed = int(first.findtext("Stats/Speed"))
         second_speed = int(second.findtext("Stats/Speed"))
-        self.assertEqual(first_speed + int(odds.get("firstDie")), int(odds.get("firstInitiative")))
-        self.assertEqual(second_speed + int(odds.get("secondDie")), int(odds.get("secondInitiative")))
+        self.assertEqual(
+            first_speed + int(odds.get("firstDie")), int(odds.get("firstInitiative"))
+        )
+        self.assertEqual(
+            second_speed + int(odds.get("secondDie")), int(odds.get("secondInitiative"))
+        )
         sides = int(root.find("CombatRules/Initiative").get("dieSides"))
         wins = sum(
-            Decimal(1) if first_speed + a > second_speed + b else
-            Decimal("0.5") if first_speed + a == second_speed + b else Decimal(0)
-            for a in range(1, sides + 1) for b in range(1, sides + 1)
+            (
+                Decimal(1)
+                if first_speed + a > second_speed + b
+                else (
+                    Decimal("0.5")
+                    if first_speed + a == second_speed + b
+                    else Decimal(0)
+                )
+            )
+            for a in range(1, sides + 1)
+            for b in range(1, sides + 1)
         )
         percent = wins * 100 / (sides * sides)
-        self.assertEqual(percent.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), Decimal(odds.get("firstBeforeSecondChance")))
+        self.assertEqual(
+            percent.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+            Decimal(odds.get("firstBeforeSecondChance")),
+        )
         potion = root.find("Hero[@id='ALCHEMIST']/Ability/HealingPotion")
         check = root.find("AcceptanceChecks/Potion")
-        healing = Decimal(check.get("targetMaxHP")) * Decimal(potion.get("maxHPMultiplier"))
-        self.assertEqual(int(healing.to_integral_value(rounding=ROUND_HALF_UP)), int(check.get("expectedHealing")))
+        healing = Decimal(check.get("targetMaxHP")) * Decimal(
+            potion.get("maxHPMultiplier")
+        )
+        self.assertEqual(
+            int(healing.to_integral_value(rounding=ROUND_HALF_UP)),
+            int(check.get("expectedHealing")),
+        )
 
     def test_duplicate_ids(self):
         schema, root = load_model("damage_types.xml")

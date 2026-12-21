@@ -1,11 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <DamageTypes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="schema/damage_types.xsd">
-    <DamageType id="Blunt"/>
-    <DamageType id="Cut"/>
-    <DamageType id="Elemental"/>
-    <DamageType id="Dark"/>
-    <DamageType id="Light"/>
-    <DamageType id="Magical"/>
+    <DamageType id="Blunt">
+        <Effectiveness against="Cut" multiplier="1.5"/>
+        <Effectiveness against="Magical" multiplier="0.75"/>
+    </DamageType>
+    <DamageType id="Cut">
+        <Effectiveness against="Toxic" multiplier="1.5"/>
+        <Effectiveness against="Blunt" multiplier="0.75"/>
+    </DamageType>
+    <DamageType id="Elemental">
+        <Effectiveness against="Blunt" multiplier="1.5"/>
+        <Effectiveness against="Toxic" multiplier="0.75"/>
+    </DamageType>
+    <DamageType id="Dark">
+        <Effectiveness against="Magical" multiplier="1.5"/>
+        <Effectiveness against="Light" multiplier="0.75"/>
+    </DamageType>
+    <DamageType id="Light">
+        <Effectiveness against="Dark" multiplier="1.5"/>
+        <Effectiveness against="Elemental" multiplier="0.75"/>
+    </DamageType>
+    <DamageType id="Magical">
+        <Effectiveness against="Elemental" multiplier="1.5"/>
+        <Effectiveness against="Dark" multiplier="0.75"/>
+    </DamageType>
     <DamageType id="Standard"/>
-    <DamageType id="Toxic"/>
+    <DamageType id="Toxic">
+        <Effectiveness against="Light" multiplier="1.5"/>
+        <Effectiveness against="Cut" multiplier="0.75"/>
+    </DamageType>
 </DamageTypes>

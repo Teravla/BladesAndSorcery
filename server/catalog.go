@@ -83,6 +83,7 @@ type catalog struct {
 	boss                   tier
 	heroes, enemies, items map[string]model
 	dungeons               map[string]dungeon
+	affinities             map[string]map[string]float64
 }
 
 func loadCatalog(root string) (*catalog, error) {
@@ -93,6 +94,41 @@ func loadCatalog(root string) (*catalog, error) {
 			return err
 		}
 		return xml.Unmarshal(data, v)
+	}
+	var damageTypes struct {
+		Entries []struct {
+			ID      string `xml:"id,attr"`
+			Effects []struct {
+				Target     string  `xml:"against,attr"`
+				Multiplier float64 `xml:"multiplier,attr"`
+			} `xml:"Effectiveness"`
+		} `xml:"DamageType"`
+	}
+	if err := read("damage_types", &damageTypes); err != nil {
+		return nil, err
+	}
+	c.affinities = map[string]map[string]float64{}
+	for _, entry := range damageTypes.Entries {
+		if entry.ID == "" || c.affinities[entry.ID] != nil {
+			return nil, fmt.Errorf("invalid damage type %q", entry.ID)
+		}
+		c.affinities[entry.ID] = map[string]float64{}
+		for _, effect := range entry.Effects {
+			if effect.Target == "" || effect.Multiplier < 0.01 || effect.Multiplier > 10 || math.IsNaN(effect.Multiplier) || math.IsInf(effect.Multiplier, 0) || math.Abs(effect.Multiplier*100-math.Round(effect.Multiplier*100)) > 1e-8 || c.affinities[entry.ID][effect.Target] != 0 {
+				return nil, fmt.Errorf("invalid damage affinity %s against %s", entry.ID, effect.Target)
+			}
+			c.affinities[entry.ID][effect.Target] = effect.Multiplier
+		}
+	}
+	if len(c.affinities) == 0 {
+		return nil, fmt.Errorf("missing damage types")
+	}
+	for _, targets := range c.affinities {
+		for target := range targets {
+			if c.affinities[target] == nil {
+				return nil, fmt.Errorf("unknown damage type %s", target)
+			}
+		}
 	}
 	var tiers struct {
 		Entries []tier `xml:"Tier"`
@@ -152,6 +188,13 @@ func loadCatalog(root string) (*catalog, error) {
 		return nil, fmt.Errorf("incomplete V3 catalog")
 	}
 	return c, nil
+}
+
+func (c *catalog) affinity(attack, defense string) float64 {
+	if multiplier := c.affinities[attack][defense]; multiplier > 0 {
+		return multiplier
+	}
+	return 1
 }
 
 type stats map[string]float64
