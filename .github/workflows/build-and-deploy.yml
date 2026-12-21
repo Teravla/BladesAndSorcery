@@ -74,6 +74,11 @@ jobs:
           chmod +x "$RUNNER_TEMP/butler/butler"
           "$RUNNER_TEMP/butler/butler" validate --platform windows --arch amd64 build/windows
 
+      - name: Wait for compatible Nakama
+        env:
+          NAKAMA_SERVER_KEY: ${{ secrets.NAKAMA_ENV }}
+        run: python3 .github/scripts/wait_nakama.py
+
       - name: Create version tag
         run: |
           git fetch origin --tags

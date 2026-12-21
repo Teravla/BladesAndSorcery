@@ -1,4 +1,6 @@
 """Exercise Nakama provider association against an isolated, synthetic itch profile service."""
+import importlib.util
+import json
 import os
 from pathlib import Path
 import secrets
@@ -36,6 +38,28 @@ def verify():
 
     def account(token):
         return api.call("account", {}, token, "GET")["user"]["id"]
+
+    mismatch = dict(payload("first"), vars={"bas7": "outdated"})
+    req = api.request.Request(
+        api.BASE + "account/authenticate?create=true",
+        json.dumps(mismatch).encode(),
+        headers={"Authorization": api.BASIC, "Content-Type": "application/json"},
+    )
+    try:
+        api.request.urlopen(req, timeout=10)
+        raise AssertionError("Mismatched protocol was accepted")
+    except api.error.HTTPError as exc:
+        assert exc.code == 400
+        response = json.load(exc)
+        assert response["code"] == 9
+        assert response["message"] == "Mettez à jour le client Blades & Sorcery."
+
+    spec = importlib.util.spec_from_file_location("wait_nakama", ROOT / ".github/scripts/wait_nakama.py")
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    url = api.BASE + "account/authenticate?create=true"
+    assert gate.check_server(url, "defaultkey", api.VERSION)
+    assert not gate.check_server(url, "defaultkey", "outdated")
 
     uid, email = api.login("one@example.invalid")
     _, second = api.login("two@example.invalid")

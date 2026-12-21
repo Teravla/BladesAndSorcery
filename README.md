@@ -133,7 +133,8 @@ The [itch.io app](https://itch.io/docs/itch/integrating/manifest-actions.html) s
 
 The itch.io launcher manifest requests `profile:me`. Its two actions run `BladesAndSorcery.exe`, as named by the release workflow. The provider sends the bearer token to `https://api.itch.io/profile` and uses the returned stable ID. A real launcher test still requires an itch.io account. Verify a fresh login, linking before first launch, relaunch after token rotation and a refused duplicate link. Never log access tokens.
 
-An HTTP 400 during itch.io authentication or linking is displayed as `BAS7-ITCH-400 · Please update your version`. Deploy matching client and server builds when their protocol changes.
+An explicit protocol mismatch during itch.io authentication is displayed as `BAS7-ITCH-400 · Please update your version`. Other HTTP 400 errors have separate codes. Deploy matching client and server builds when their protocol changes; a successful GitOps update alone does not confirm the server rollout.
+The release workflow waits up to 10 minutes for the public Nakama server to accept the client's protocol before creating a release. It probes authentication with an intentionally invalid itch.io token; the expected rejection confirms the version check and provider are both active.
 
 Steam integration exposes `link_steam(ticket)` for a signed-in Nakama account and `authenticate_steam(ticket)` for subsequent logins. The server rejects Steam account creation. Linking preserves the Nakama user ID. Live Steam testing requires a ticket from a Steamworks client and the matching server configuration. No Steamworks key belongs in the client.
 

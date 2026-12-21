@@ -9,7 +9,7 @@ import subprocess
 import time
 from urllib import request, error
 
-VERSION = "bas7-v3.2"
+VERSION = "bas7-v3.5"
 BASE = "http://127.0.0.1:%d/v2/" % int(os.getenv("BAS7_NAKAMA_PORT", "7350"))
 BASIC = "Basic " + base64.b64encode(b"defaultkey:").decode()
 

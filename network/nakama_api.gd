@@ -106,6 +106,14 @@ func _itch_payload(token: String) -> Dictionary:
 	return {"provider": "itchio", "payload": {"access_token": key}}
 
 
+func _itch_bad_request(result: Dictionary) -> String:
+	if int(result.get("code", 0)) == 9 and result.get("message") == "Mettez à jour le client Blades & Sorcery.":
+		return "BAS7-ITCH-400 · Please update your version. Vérifiez aussi la version du serveur."
+	if result.get("message", "").begins_with("Provider username invalid"):
+		return "BAS7-ITCH-USERNAME · Le nom itch.io n'est pas compatible avec Nakama."
+	return "BAS7-ITCH-REQUEST · Requête itch.io refusée par Nakama (HTTP 400, code %d)." % int(result.get("code", 0))
+
+
 func authenticate_itch(token: String) -> String:
 	if _basic().is_empty():
 		return "Clé client Nakama manquante. Configurez NAKAMA_SERVER_KEY ou .env, puis lancez Build.ps1."
@@ -115,7 +123,7 @@ func authenticate_itch(token: String) -> String:
 	if session.status == 0:
 		return "Nakama local est inaccessible. Démarrez Docker Compose." if local_mode() else "Nakama est inaccessible."
 	if session.status == 400:
-		return "BAS7-ITCH-400 · Please update your version"
+		return _itch_bad_request(session)
 	if session.status == 401:
 		return "Jeton itch.io refusé ou expiré. Relancez le jeu depuis l’application itch.io."
 	if session.status == 404:
@@ -134,7 +142,7 @@ func link_itch(token: String) -> String:
 	if result.status == 0:
 		return "Nakama est inaccessible. Vérifiez la connexion Internet."
 	if result.status == 400:
-		return "BAS7-ITCH-400 · Please update your version"
+		return _itch_bad_request(result)
 	if result.status != 200:
 		return "Association itch.io impossible. Cette identité est peut-être déjà associée à un autre compte."
 	return ""

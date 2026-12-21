@@ -65,10 +65,13 @@ func _run() -> void:
 		"path": "account/authenticate?create=true",
 		"body": {"provider": "itchio", "payload": {"access_token": "test-token"}, "vars": {"bas7": API.PROTOCOL}}, "basic": true})
 	client.session_loaded = false
-	client.response = {"status": 400}
-	assert((await client.authenticate_itch("test-token")) == "BAS7-ITCH-400 · Please update your version")
+	client.response = {"status": 400, "code": 9, "message": "Mettez à jour le client Blades & Sorcery."}
+	assert((await client.authenticate_itch("test-token")) == "BAS7-ITCH-400 · Please update your version. Vérifiez aussi la version du serveur.")
 	assert(not client.session_loaded)
-	assert((await client.link_itch("test-token")) == "BAS7-ITCH-400 · Please update your version")
+	client.response = {"status": 400, "code": 3, "message": "Provider username invalid, no spaces or control characters allowed."}
+	assert((await client.authenticate_itch("test-token")) == "BAS7-ITCH-USERNAME · Le nom itch.io n'est pas compatible avec Nakama.")
+	client.response = {"status": 400, "code": 3, "message": "test-token"}
+	assert((await client.link_itch("test-token")) == "BAS7-ITCH-REQUEST · Requête itch.io refusée par Nakama (HTTP 400, code 3).")
 	client.response = {"status": 401}
 	assert(not (await client.authenticate_itch("bad-token")).is_empty())
 	assert(not client.session_loaded)
