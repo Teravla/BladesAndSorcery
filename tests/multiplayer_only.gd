@@ -151,6 +151,17 @@ func _run() -> void:
 		app.screen.find_child(id, true, false).pressed.emit()
 		assert(app.screen.shop == id)
 		assert(app.screen.find_child("Equipment", true, false))
+		var weapon: Button = app.screen.find_child("Weapon", true, false)
+		assert("Valeur 0" in weapon.tooltip_text and "Dégâts" in weapon.tooltip_text
+			and "non vendable" in weapon.tooltip_text)
+		assert(weapon.find_children("*", "Label", true, false).any(
+			func(label): return label.text.begins_with("Valeur ")))
+		assert(weapon.get_theme_stylebox("normal") != weapon.get_theme_stylebox("hover"))
+		for hero_id in app.screen.catalog.heroes:
+			app.screen.hero = hero_id
+			var starter: Dictionary = app.screen._equipment_item(app.screen._starting_weapon())
+			assert(starter.attributes.has("value"))
+		app.screen.hero = "ADVENTURER"
 		var scroll: ScrollContainer = app.screen.find_child("ShopList", true, false)
 		await process_frame
 		await process_frame
@@ -170,6 +181,47 @@ func _run() -> void:
 			"BlackMarket": "ShadowWeaverCloak"}[id]
 		var vendor_items := preload("res://core/merchant_catalog.gd").items_for(app.screen.catalog, id)
 		assert(vendor_items.any(func(entry): return entry.attributes.id == outfit))
+		var filter: OptionButton = app.screen.find_child("ShopFilter", true, false)
+		filter.select(5)
+		filter.item_selected.emit(5)
+		assert(not app.screen.rows.is_empty())
+		for item_id in app.screen.rows:
+			assert(app.screen.catalog.items[item_id].attributes.type == "Resource")
+		var sort: OptionButton = app.screen.find_child("ShopSort", true, false)
+		sort.select(4)
+		sort.item_selected.emit(4)
+		var values := []
+		for item_id in app.screen.rows:
+			values.append(int(app.screen.catalog.items[item_id].attributes.value))
+		for index in range(1, values.size()):
+			assert(values[index - 1] >= values[index])
+		sort.select(3)
+		sort.item_selected.emit(3)
+		values.clear()
+		for item_id in app.screen.rows:
+			values.append(int(app.screen.catalog.items[item_id].attributes.value))
+		for index in range(1, values.size()):
+			assert(values[index - 1] <= values[index])
+		filter.select(0)
+		filter.item_selected.emit(0)
+		sort.select(2)
+		sort.item_selected.emit(2)
+		var kinds := []
+		for item_id in app.screen.rows:
+			kinds.append(app.screen.KINDS[app.screen.catalog.items[item_id].attributes.type])
+		for index in range(1, kinds.size()):
+			assert(kinds[index - 1].naturalnocasecmp_to(kinds[index]) <= 0)
+		sort.select(1)
+		sort.item_selected.emit(1)
+		var names := []
+		for item_id in app.screen.rows:
+			names.append(item_id.capitalize())
+		for index in range(1, names.size()):
+			assert(names[index - 1].naturalnocasecmp_to(names[index]) >= 0)
+		sort.select(0)
+		sort.item_selected.emit(0)
+		await process_frame
+		scroll.scroll_vertical = 65
 		var resource: String = {"Blacksmith": "IronIngot", "BlackMarket": "SoulFragment", "Merchant": "Cloth"}[id]
 		app.screen.rows[resource].button.pressed.emit()
 		assert(app.screen.find_child("Buy", true, false).disabled)
@@ -230,6 +282,7 @@ func _run() -> void:
 	assert(not app.screen.find_child("Tavern", true, false).disabled)
 	app.screen.find_child("Tavern", true, false).pressed.emit()
 	assert(app.screen.name == "Adventure" and not app.overlay.visible)
+	assert(not app.screen.find_children("*", "Button", true, false).any(func(button): return button.text == "Annuler"))
 	assert(not app.screen.find_children("*", "Label", true, false).any(
 		func(label): return "V3" in label.text))
 	assert(app.screen._progress_summary().crafted.weapon == 1)
@@ -238,6 +291,11 @@ func _run() -> void:
 	assert(popup.get_theme_icon("radio_checked") == app.u.DROPDOWN_CHECK)
 	assert(popup.get_theme_icon("radio_unchecked_disabled") == app.u.DROPDOWN_LOCK)
 	assert(popup.get_theme_icon("radio_unchecked").get_width() == 1)
+	var dropdown: OptionButton = app.screen.dungeon_choice
+	var hover: StyleBox = dropdown.get_theme_stylebox("hover")
+	var hover_pressed: StyleBox = dropdown.get_theme_stylebox("hover_pressed")
+	assert(hover.get_margin(SIDE_LEFT) == hover_pressed.get_margin(SIDE_LEFT))
+	assert(hover.get_margin(SIDE_RIGHT) == hover_pressed.get_margin(SIDE_RIGHT))
 	assert(not app.screen.dungeon_choice.is_item_disabled(0))
 	for index in range(1, 11):
 		assert(app.screen.dungeon_choice.is_item_disabled(index))
@@ -277,8 +335,7 @@ func _run() -> void:
 	assert(_sent(relay, transport).type == "start_solo")
 	relay.state_received.emit({"room": 0, "dungeon": "dungeon_01", "players": selection_players,
 		"enemies": [], "log": [], "phase": "selection", "currentTurn": "", "selectionRemainingMs": 19000})
-	assert(not app.screen.dungeon_choice.visible and not app.screen.search_button.visible
-		and not app.screen.cancel_button.visible)
+	assert(not app.screen.dungeon_choice.visible and not app.screen.search_button.visible)
 	assert(app.screen.dynamic.find_children("*", "Label", true, false).any(
 		func(label): return label.text == "Choisissez votre héros"))
 	var labels: Array = app.screen.dynamic.find_children("*", "Label", true, false)
@@ -429,7 +486,7 @@ func _run() -> void:
 	relay.match_id = "test-match"
 	reward_session.profile.merge({"wallet": 17, "completed": {"D01": true}, "kills": {"SLIME": 20}}, true)
 	relay.state_received.emit({"runId": "test-run", "room": 8, "dungeon": "dungeon_01", "players": participants,
-		"enemies": [], "log": [], "phase": "ended", "currentTurn": "", "endReason": "victory",
+		"enemies": [], "log": [], "phase": "ended", "leader": account_id, "currentTurn": "", "endReason": "victory",
 		"rewards": {account_id: 17}, "runLoot": [{"type": "Treasure", "room": 1, "value": 70}]})
 	assert(app.screen._reward_amount == 17 and app.store.gold() == 17)
 	app.screen.dynamic.get_node("Inventory").pressed.emit()
@@ -441,7 +498,7 @@ func _run() -> void:
 			player.dead = true
 			player.hp = 0
 		relay.state_received.emit({"runId": "defeat-%d" % party_size, "room": 1, "dungeon": "dungeon_01",
-			"players": fallen, "enemies": [], "log": [], "phase": "ended", "currentTurn": "",
+			"players": fallen, "enemies": [], "log": [], "phase": "ended", "leader": account_id, "currentTurn": "",
 			"endReason": "team_wipe", "rewards": {account_id: 0}})
 		var expected := "You have fallen." if party_size == 1 else "Your party has fallen."
 		assert(app.screen.dynamic.find_children("*", "Label", true, false).any(

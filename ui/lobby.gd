@@ -42,6 +42,10 @@ var detail: Panel
 var hero := "ADVENTURER"
 var selected := ""
 var purchasing := false
+var shop_filter := ""
+var shop_sort := 0
+var shop_list: VBoxContainer
+var shop_count: Label
 
 
 func setup(root) -> void:
@@ -112,6 +116,8 @@ func _open_shop(vendor: String) -> void:
 	$Tint.color = Color("060a1220")
 	shop_shade.show()
 	selected = ""
+	shop_filter = ""
+	shop_sort = 0
 	_show_shop()
 
 
@@ -123,23 +129,53 @@ func _show_shop() -> void:
 	u.label(content, title, Rect2(SHOP_MARGIN, 26, width, 60), 32, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	balance = u.label(content, "", Rect2(right - 318, 29, 318, 52), 24, u.GOLD, u.RIGHT)
 	var left: Panel = u.panel(content, Rect2(SHOP_MARGIN, 104, width, 692))
-	var items := Merchants.items_for(catalog, shop)
 	u.label(left, "En vente", Rect2(22, 10, 260, 46), 21, u.IVORY)
-	u.label(left, "%d objets" % items.size(), Rect2(width - 178, 10, 156, 46), 16, u.MUTED, u.RIGHT)
+	shop_count = u.label(left, "", Rect2(width - 178, 10, 156, 46), 16, u.MUTED, u.RIGHT)
+	var filter := OptionButton.new()
+	filter.name = "ShopFilter"
+	filter.add_item("Tous les types")
+	filter.set_item_metadata(0, "")
+	for kind in KINDS:
+		filter.add_item(KINDS[kind])
+		filter.set_item_metadata(filter.item_count - 1, kind)
+	filter.item_selected.connect(func(index):
+		shop_filter = filter.get_item_metadata(index)
+		_populate_shop_list())
+	u.place(left, filter, Rect2(12, 59, (width - 30) / 2, 42))
+	var sort := OptionButton.new()
+	sort.name = "ShopSort"
+	for caption in ["Nom A–Z", "Nom Z–A", "Type", "Valeur croissante", "Valeur décroissante"]:
+		sort.add_item(caption)
+	sort.item_selected.connect(func(index):
+		shop_sort = index
+		_populate_shop_list())
+	u.place(left, sort, Rect2(18 + (width - 30) / 2, 59, (width - 30) / 2, 42))
 	var scroll := ScrollContainer.new()
 	scroll.name = "ShopList"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	u.place(left, scroll, Rect2(12, 65, width - 24, 602))
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 6)
-	scroll.add_child(list)
+	u.place(left, scroll, Rect2(12, 110, width - 24, 557))
+	shop_list = VBoxContainer.new()
+	shop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_list.add_theme_constant_override("separation", 6)
+	scroll.add_child(shop_list)
+	detail = u.panel(content, Rect2(left.get_rect().end.x + SHOP_GAP, left.position.y, width, left.size.y))
+	u.button(content, "Retour au lobby", Rect2(right - 240, 820, 240, 52), back, "normal").name = "ShopBack"
+	_populate_shop_list()
+
+
+func _populate_shop_list() -> void:
+	u.clear(shop_list)
 	rows.clear()
+	var items := Merchants.items_for(catalog, shop)
+	items = items.filter(func(item): return shop_filter.is_empty() or item.attributes.type == shop_filter)
+	items.sort_custom(_shop_item_less)
+	shop_count.text = "%d objets" % items.size()
+	var width := detail.size.x
 	for item in items:
 		var id: String = item.attributes.id
 		var kind: String = item.attributes.type
-		var row: Button = u.button(list, "", Rect2(), _select_item.bind(id))
+		var row: Button = u.button(shop_list, "", Rect2(), _select_item.bind(id))
 		row.name = id
 		row.custom_minimum_size.y = 70
 		row.mouse_force_pass_scroll_events = true
@@ -147,10 +183,41 @@ func _show_shop() -> void:
 		u.label(row, KINDS[kind], Rect2(16, 36, width - 191, 27), 14, u.MUTED)
 		var status: Label = u.label(row, "", Rect2(width - 177, 9, 118, 52), 16, u.GOLD, u.RIGHT)
 		rows[id] = {"button": row, "title": name_label, "status": status, "price": Merchants.cost(item).gold}
-		row.tooltip_text = id.capitalize()
-	detail = u.panel(content, Rect2(left.get_rect().end.x + SHOP_GAP, left.position.y, width, left.size.y))
-	u.button(content, "Retour au lobby", Rect2(right - 240, 820, 240, 52), back, "normal").name = "ShopBack"
+		row.tooltip_text = _item_tooltip(item)
 	_refresh_shop()
+
+
+func _shop_item_less(a: Dictionary, b: Dictionary) -> bool:
+	if shop_sort == 2:
+		var type_order := str(KINDS[a.attributes.type]).naturalnocasecmp_to(KINDS[b.attributes.type])
+		if type_order != 0:
+			return type_order < 0
+	elif shop_sort in [3, 4]:
+		var left := int(a.attributes.value)
+		var right := int(b.attributes.value)
+		if left != right:
+			return left < right if shop_sort == 3 else left > right
+	var order := str(a.attributes.id).capitalize().naturalnocasecmp_to(str(b.attributes.id).capitalize())
+	return order > 0 if shop_sort == 1 else order < 0
+
+
+func _item_tooltip(item: Dictionary) -> String:
+	var attributes: Dictionary = item.attributes
+	var lines := PackedStringArray([str(attributes.id).capitalize(),
+		"%s · Valeur %d" % [KINDS[attributes.type], int(attributes.value)]])
+	if attributes.type == "Weapon":
+		lines.append("Dégâts : " + str(DAMAGE.get(attributes.damageType, attributes.damageType)))
+	for effects in Loader.children(item, "Effects"):
+		for effect in effects.children:
+			var absolute: bool = effect.tag in ["DamageMin", "DamageMax", "Soak", "MaxHP", "RegenValue"]
+			var value := "%+d" % effect.value if absolute else "%+d %%" % roundi(effect.value * 100)
+			lines.append("%s : %s" % [STATS.get(effect.tag, effect.tag), value])
+	for modifiers in Loader.children(item, "Modifiers"):
+		for modifier in modifiers.children:
+			var damage: String = modifier.attributes.damageType
+			lines.append("Dégâts reçus · %s : %+d %%" % [
+				DAMAGE.get(damage, damage), roundi(float(modifier.attributes.value) * 100)])
+	return "\n".join(lines)
 
 
 func _refresh_shop() -> void:
@@ -222,6 +289,18 @@ func _starting_weapon() -> String:
 	return ""
 
 
+func _equipment_item(id: String) -> Dictionary:
+	if catalog.items.has(id):
+		return catalog.items[id]
+	for initial in Loader.children(catalog.heroes[hero].model, "StartingEquipment"):
+		for entry in Loader.children(initial, "Item"):
+			if entry.attributes.ref == id and entry.attributes.has("value"):
+				return {"attributes": {"id": id, "type": "Weapon", "value": entry.attributes.value,
+					"damageType": catalog.heroes[hero].model.attributes.damageType}, "children": []}
+	push_error("Objet d'équipement introuvable : " + id)
+	return {}
+
+
 func _show_equipment(gear: Dictionary) -> void:
 	var heading: Label = u.label(detail, "Équipement", Rect2(23, 117, detail.size.x - 46, 44), 23, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	heading.name = "Equipment"
@@ -232,16 +311,25 @@ func _show_equipment(gear: Dictionary) -> void:
 		var id: String = gear.get(slot, "")
 		var starter: bool = slot == "Weapon" and id.is_empty()
 		var value := _starting_weapon() if starter else id
-		var row: Panel = u.panel(detail, Rect2(20, y, detail.size.x - 40, 74), "inset")
+		var action := _select_item.bind(id) if not id.is_empty() else Callable()
+		var row: Button = u.button(detail, "", Rect2(20, y, detail.size.x - 40, 74), action)
 		row.name = slot
+		if id.is_empty():
+			row.mouse_default_cursor_shape = Control.CURSOR_ARROW
 		u.label(row, SLOTS[slot], Rect2(15, 5, 280, 26), 14, u.SEA)
 		u.label(row, "Libre" if value.is_empty() else value.capitalize(), Rect2(15, 30, row.size.x - 141, 36),
 			18, u.MUTED if value.is_empty() else u.IVORY)
-		if starter:
-			u.label(row, "De base", Rect2(row.size.x - 136, 10, 116, 52), 15, u.MUTED, u.RIGHT)
-		elif not id.is_empty():
-			var inspect: Button = u.button(row, "Détails", Rect2(row.size.x - 126, 14, 111, 46), _select_item.bind(id), "ghost")
-			inspect.disabled = purchasing
+		if not value.is_empty():
+			var item := _equipment_item(value)
+			if not item.is_empty():
+				row.tooltip_text = _item_tooltip(item)
+				if starter:
+					row.tooltip_text += "\nArme de départ non vendable"
+				u.label(row, "Valeur %d" % int(item.attributes.value),
+					Rect2(row.size.x - 136, 5, 121, 26), 15, u.GOLD, u.RIGHT)
+			u.label(row, "De base" if starter else "Détails",
+				Rect2(row.size.x - 136, 31, 121, 31), 15, u.MUTED, u.RIGHT)
+		row.disabled = purchasing
 		y += 83
 
 

@@ -58,6 +58,9 @@ func setup(kit: Kit, actor: Dictionary, index: int, options: Dictionary, count: 
 	if actor.get("active", false):
 		panel.add_theme_stylebox_override("panel", u.box(Color("152d2d"), u.GOLD, 2))
 		accent = u.GOLD
+	if actor.get("leader", false):
+		panel.add_theme_stylebox_override("panel", u.box(
+			Color("152d2d") if actor.get("active", false) else Color("090e15"), u.RED, 3))
 	var line := 24 if compact else 33
 	var name_size := 15 if compact else 19
 	var name_label := u.label(panel, caption, Rect2(5, 2, span - 10, line + extra), name_size, accent, u.CENTER)
@@ -134,6 +137,8 @@ func _highlight(on: bool) -> void:
 
 func _describe(actor: Dictionary) -> String:
 	var info: String = actor.name + "\n"
+	if actor.get("leader", false):
+		info += "Chef du groupe\n"
 	if actor.has("combat_stats"):
 		var stats: Dictionary = actor.combat_stats
 		info += "Dégâts : %d–%d · %s" % [int(stats.get("DamageMin", 0)),

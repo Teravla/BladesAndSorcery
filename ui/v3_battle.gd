@@ -37,7 +37,6 @@ var dynamic: Control
 var dungeon_choice: OptionButton
 var dungeon_help: Label
 var search_button: Button
-var cancel_button: Button
 var selection_countdown: Label
 var _selection_deadline := 0
 var _inventory_panel: Panel
@@ -70,7 +69,6 @@ func setup(root) -> void:
 	if not progress_error.is_empty():
 		status.text = progress_error
 		search_button.disabled = true
-	cancel_button = u.button(self, "Annuler", Rect2(1150, 125, 160, 48), func(): client.cancel(), "ghost")
 	dynamic = Control.new()
 	dynamic.name = "AdventureContent"
 	add_child(dynamic)
@@ -83,7 +81,6 @@ func setup(root) -> void:
 		status.text = "Recherche d'un salon…"
 		search_button.disabled = true
 		dungeon_choice.disabled = true
-		cancel_button.disabled = false
 	)
 	client.search_stopped.connect(func():
 		status.text = "Recherche annulée."
@@ -94,15 +91,12 @@ func setup(root) -> void:
 		status.text = "Connexion à un salon…"
 		search_button.disabled = true
 		dungeon_choice.disabled = true
-		cancel_button.disabled = false
 	)
 	client.match_error.connect(func(message):
 		status.text = str(message)
 		if state.is_empty():
 			search_button.disabled = false
 			dungeon_choice.disabled = false
-			cancel_button.disabled = false
-			cancel_button.show()
 		elif client.match_id.is_empty():
 			_disable_actions()
 	)
@@ -110,7 +104,6 @@ func setup(root) -> void:
 		status.text = "Salon Nakama rejoint."
 		search_button.disabled = true
 		dungeon_choice.disabled = true
-		cancel_button.hide()
 	)
 	client.state_received.connect(func(next_state): _state(next_state))
 	return_button = u.button(self, "Retour", Rect2(1180, 835, 180, 45), leave, "ghost")
@@ -191,7 +184,6 @@ func _connection_lost() -> void:
 	_lost = true
 	search_button.disabled = true
 	dungeon_choice.disabled = true
-	cancel_button.hide()
 	_disable_actions()
 	$Status.text = progress_error + " Connexion perdue." if not progress_error.is_empty() \
 		else "Connexion perdue. Reconnexion en cours…"
@@ -254,7 +246,6 @@ func _apply_state(next_state: Dictionary) -> void:
 	dungeon_choice.hide()
 	dungeon_help.hide()
 	search_button.hide()
-	cancel_button.hide()
 	selection_countdown = null
 	_clear_dynamic()
 	var status := get_node("Status") as Label
@@ -312,6 +303,7 @@ func _expedition(status: Label) -> void:
 		name += " · vous" if player.userId == app.nakama.uid else " · " + str(player.get("username", player.userId))
 		var actor := _actor(player, HERO_ART[hero_id], name)
 		actor.active = state.currentTurn == "P:" + str(player.userId)
+		actor.leader = player.userId == state.leader
 		var fighter := _place_fighter(actor, -1, i, count, mini(2, count), 23.0, 568.0)
 		fighter.name = "Hero" + str(i)
 		if player.dead:
@@ -738,12 +730,16 @@ func _escape_buttons() -> void:
 	if own == null or own.dead:
 		return
 	var pending: bool = not state.get("escapeVotes", {}).is_empty()
-	var vote: Button = u.button(dynamic, "Voter extraction" if pending else "Proposer extraction",
-		Rect2(1110, 755, 270, 44), func(): client.escape(true), "ghost")
+	var votes: Dictionary = state.get("escapeVotes", {})
+	var voted: bool = votes.has(app.nakama.uid)
+	var vote: Button = u.button(dynamic, "Accepter l’extraction" if pending else "Proposer extraction",
+		Rect2(1110, 755, 270, 44), func(): client.escape(true),
+		"selected" if voted and votes[app.nakama.uid] else "ghost")
 	vote.name = "EscapeVote"
 	vote.disabled = _animating
 	if pending:
-		var reject: Button = u.button(dynamic, "Continuer", Rect2(1110, 805, 270, 44), func(): client.escape(false), "ghost")
+		var reject: Button = u.button(dynamic, "Refuser l’extraction", Rect2(1110, 805, 270, 44),
+			func(): client.escape(false), "selected" if voted and not votes[app.nakama.uid] else "ghost")
 		reject.name = "ContinueVote"
 		reject.disabled = _animating
 

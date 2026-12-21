@@ -63,7 +63,7 @@
             <Modifier damageType="Light" value="1"/>
         </Modifiers>
         <StartingEquipment>
-            <Item ref="OldSword" slot="MainWeapon"/>
+            <Item ref="OldSword" slot="MainWeapon" value="0"/>
         </StartingEquipment>
         <Ability id="versatility">
             <Versatility profile="FLEXIBLE"/>
@@ -228,7 +228,7 @@
             <Modifier damageType="Light" value="1.30"/>
         </Modifiers>
         <StartingEquipment>
-            <Item ref="BoneWand" slot="MainWeapon"/>
+            <Item ref="BoneWand" slot="MainWeapon" value="0"/>
         </StartingEquipment>
         <Ability id="reanimate">
             <Reanimate cost="action" usesPerCombat="1" target="defeated_non_boss_enemy" allowSummons="false" spawn="next_round" durationPersonalTurns="3" skippedTurnsCount="true" removeOnDeath="true" removeOnCombatEnd="true" statSource="original_unmodified" hpMultiplier="0.5" damageMultiplier="0.5" rounding="half_up" startAtFullHP="true" retainBaseStats="true" retainDamageType="true" retainModifiers="true" basicAttacksOnly="true" clearMarks="true" clearShields="true" clearDebuffs="true" clearSignatureAbilities="true" awardsScore="false"/>
@@ -261,7 +261,7 @@
             <Modifier damageType="Light" value="1"/>
         </Modifiers>
         <StartingEquipment>
-            <Item ref="CrackedFlask" slot="MainHand"/>
+            <Item ref="CrackedFlask" slot="MainHand" value="0"/>
         </StartingEquipment>
         <Ability id="healing_potion">
             <HealingPotion cost="action" usesPerCombat="1" target="self_or_living_ally" maxHPMultiplier="0.25" rounding="half_up" capAtMaxHP="true"/>

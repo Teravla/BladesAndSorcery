@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"reflect"
 	"strconv"
 	"strings"
@@ -53,6 +54,71 @@ func TestSoloLeader(t *testing.T) {
 		}
 	}
 	t.Fatal("solo leader cannot move")
+}
+
+func TestLeaderElection(t *testing.T) {
+	c, r, _ := fixture(t)
+	r.begin(c)
+	if r.Leader != "a" {
+		t.Fatal("no votes should keep the existing leader", r.Leader)
+	}
+	winners := map[string]bool{}
+	for seed := uint64(0); seed < 32; seed++ {
+		_, run, _ := fixture(t)
+		run.random = rand.New(rand.NewPCG(seed, seed+1))
+		run.LeaderVotes = map[string]string{"a": "b", "b": "b", "c": "c", "d": "c"}
+		run.begin(c)
+		if run.Leader != "b" && run.Leader != "c" {
+			t.Fatal("elected a player outside the tie", run.Leader)
+		}
+		winners[run.Leader] = true
+	}
+	if len(winners) != 2 {
+		t.Fatal("both tied players should be eligible", winners)
+	}
+	_, r, _ = fixture(t)
+	r.LeaderVotes = map[string]string{"a": "b", "b": "c", "c": "c"}
+	r.begin(c)
+	if r.Leader != "c" {
+		t.Fatal("highest vote count should win", r.Leader)
+	}
+}
+
+func TestExtractionWaitsForTieVotes(t *testing.T) {
+	for _, accept := range []bool{false, true} {
+		c, r, a := fixture(t)
+		r.leave("c")
+		r.leave("d")
+		for _, p := range r.Players {
+			p.HP, p.Max = 100000, 100000
+		}
+		r.begin(c)
+		if !r.act(c, "a", a, command{Type: "escape"}) || r.Phase == "ended" {
+			t.Fatal("leader proposal ended before the other player could vote")
+		}
+		choice := "continue"
+		if accept {
+			choice = "escape"
+		}
+		if !r.act(c, "b", a, command{Type: choice}) || r.End != "extracted" {
+			t.Fatal("leader should decide a completed tie or unanimous vote")
+		}
+	}
+	c, r, a := fixture(t)
+	r.leave("c")
+	r.leave("d")
+	for _, p := range r.Players {
+		p.HP, p.Max = 100000, 100000
+	}
+	r.begin(c)
+	r.act(c, "b", a, command{Type: "escape"})
+	if r.Phase == "ended" {
+		t.Fatal("non-leader proposal ended early")
+	}
+	r.act(c, "a", a, command{Type: "continue"})
+	if r.Phase == "ended" || len(r.EscapeVotes) != 0 {
+		t.Fatal("leader's rejection should resolve the tie against extraction")
+	}
 }
 
 func TestCombatLogUsesUsernames(t *testing.T) {
@@ -351,7 +417,7 @@ func TestAbilities(t *testing.T) {
 	}
 	r.LeaderVotes = map[string]string{"a": "b", "b": "c"}
 	r.begin(c)
-	if r.Leader != "b" {
+	if r.Leader != "b" && r.Leader != "c" {
 		t.Fatal("tie")
 	}
 	r.Turn = "P:a"
@@ -405,6 +471,10 @@ func TestVotesInterruptionsAndWipe(t *testing.T) {
 	c, r, a := fixture(t)
 	r.begin(c)
 	r.Phase = "reward"
+	for _, p := range r.Players {
+		p.Dead = false
+		p.HP = p.Max
+	}
 	r.Connected["a"] = false
 	if !r.reassign(c) || r.Leader != "b" || r.act(c, "a", a, command{Type: "next_room"}) {
 		t.Fatal("leader handoff")

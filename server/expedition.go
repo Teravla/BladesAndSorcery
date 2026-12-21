@@ -166,9 +166,19 @@ func (r *expedition) begin(c *catalog) {
 	best := 0
 	for _, v := range r.LeaderVotes {
 		counts[v]++
-		if counts[v] > best || counts[v] == best && v < r.Leader {
-			best = counts[v]
-			r.Leader = v
+		best = max(best, counts[v])
+	}
+	if best > 0 {
+		candidates := []string{}
+		for _, player := range r.Players {
+			if counts[player.User] == best {
+				candidates = append(candidates, player.User)
+			}
+		}
+		if len(candidates) == 1 {
+			r.Leader = candidates[0]
+		} else if len(candidates) > 1 {
+			r.Leader = candidates[r.randomInt(len(candidates))]
 		}
 	}
 	count := c.dungeons[r.Dungeon].Count
@@ -612,7 +622,7 @@ func (r *expedition) vote(uid string, yes bool) {
 			}
 		}
 	}
-	if agree*2 > eligible || agree*2 == eligible && r.EscapeVotes[r.Leader] {
+	if agree*2 > eligible || voted == eligible && agree*2 == eligible && r.EscapeVotes[r.Leader] {
 		r.finish("extracted")
 	} else if voted == eligible {
 		r.EscapeVotes = map[string]bool{}

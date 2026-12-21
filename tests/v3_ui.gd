@@ -3,6 +3,8 @@ extends SceneTree
 const Battle = preload("res://ui/v3_battle.gd")
 const DungeonMap = preload("res://ui/dungeon_map.gd")
 const Kit = preload("res://ui/kit.gd")
+const Fighter = preload("res://ui/fighter.gd")
+const Store = preload("res://core/store.gd")
 
 
 class MapApp:
@@ -16,8 +18,11 @@ class MapApp:
 
 class MapClient:
 	var target := ""
+	var escape_vote: Variant = null
 	func next_room(room: String) -> void:
 		target = room
+	func escape(agree: bool) -> void:
+		escape_vote = agree
 
 
 func _initialize() -> void:
@@ -84,6 +89,27 @@ func _initialize() -> void:
 	map_battle.client = map_client
 	map_battle.u = Kit.new()
 	map_battle.u.configure({})
+	var fighter := Fighter.new()
+	fighter.size = Vector2(300, 450)
+	fighter.setup(map_battle.u, {"kind": "Adventurer", "name": "Joueur",
+		"hp": 20, "max_hp": 20, "tier": "Standard", "combat_stats": {},
+		"leader": true, "active": true}, -1, Store.GAMEPLAY, 1)
+	var hero_panel: Panel = fighter.find_children("*", "Panel", false, false)[0]
+	assert(hero_panel.get_theme_stylebox("panel").border_color == map_battle.u.RED)
+	assert("Chef du groupe" in fighter.target.tooltip_text)
+	fighter.free()
+	map_battle.dynamic = Control.new()
+	map_battle.state = {"players": [{"userId": "leader", "dead": false}],
+		"escapeVotes": {"other": true}}
+	map_battle._escape_buttons()
+	var accept: Button = map_battle.dynamic.get_node("EscapeVote")
+	var reject: Button = map_battle.dynamic.get_node("ContinueVote")
+	assert(not accept.disabled and not reject.disabled)
+	accept.pressed.emit()
+	assert(map_client.escape_vote == true)
+	reject.pressed.emit()
+	assert(map_client.escape_vote == false)
+	map_battle.dynamic.free()
 	map_battle.state = {"phase": "reward", "leader": "leader", "dungeon": "dungeon_01",
 		"currentRoom": 0, "bossRoom": 2, "map": [
 			{"id": 0, "x": 0, "y": 0, "width": 5, "height": 4, "neighbors": [1.0, 2.0], "cleared": true},

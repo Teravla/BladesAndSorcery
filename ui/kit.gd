@@ -122,8 +122,8 @@ func _configure_dropdowns() -> void:
 		theme.set_constant("outline_size", control, 0)
 	theme.set_icon("arrow", "OptionButton", DROPDOWN_ARROW)
 	theme.set_constant("arrow_margin", "OptionButton", 8)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var active: bool = state in ["hover", "pressed"]
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var active: bool = state in ["hover", "pressed", "hover_pressed"]
 		var fill := Color("242e39") if active else Color("0d151e")
 		var edge := GOLD if active else brass
 		var field := box(fill, edge if state != "disabled" else Color("46505a"), 1, 5)
