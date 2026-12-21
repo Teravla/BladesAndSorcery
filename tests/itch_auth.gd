@@ -65,6 +65,10 @@ func _run() -> void:
 		"path": "account/authenticate?create=true",
 		"body": {"provider": "itchio", "payload": {"access_token": "test-token"}, "vars": {"bas7": API.PROTOCOL}}, "basic": true})
 	client.session_loaded = false
+	client.response = {"status": 400}
+	assert((await client.authenticate_itch("test-token")) == "BAS7-ITCH-400 · Please update your version")
+	assert(not client.session_loaded)
+	assert((await client.link_itch("test-token")) == "BAS7-ITCH-400 · Please update your version")
 	client.response = {"status": 401}
 	assert(not (await client.authenticate_itch("bad-token")).is_empty())
 	assert(not client.session_loaded)

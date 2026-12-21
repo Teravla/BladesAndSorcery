@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"math"
 	"strings"
 	"testing"
 )
@@ -95,6 +96,56 @@ func TestArtifactCapacityAndHeroStats(t *testing.T) {
 	}
 	if !c.shop(a, c.items["AshBomb"], command{Type: "unequip"}) || a.Loadouts["ADVENTURER"]["Artifact1"] != "CharmOfFocus" || a.Loadouts["ADVENTURER"]["Artifact2"] != "OakLeafTalisman" || a.Loadouts["ADVENTURER"]["Artifact3"] != "" {
 		t.Fatal(a.Loadouts["ADVENTURER"])
+	}
+}
+
+func TestTargetedEquipmentSlots(t *testing.T) {
+	c, _, a := fixture(t)
+	a.Heroes["WARRIOR"] = true
+	for _, id := range []string{"AshBomb", "CharmOfFocus", "HeavyRing", "MilitiaSword"} {
+		a.Inventory[id] = 1
+	}
+	equip := func(id, hero, slot string) bool {
+		return c.shop(a, c.items[id], command{Type: "equip", Hero: hero, Slot: slot})
+	}
+	if !equip("AshBomb", "ADVENTURER", "Artifact3") || !equip("CharmOfFocus", "ADVENTURER", "Artifact1") ||
+		!equip("HeavyRing", "ADVENTURER", "Artifact3") {
+		t.Fatal("targeted artifact placement or replacement failed")
+	}
+	if got := a.Loadouts["ADVENTURER"]; got["Artifact1"] != "CharmOfFocus" || got["Artifact3"] != "HeavyRing" {
+		t.Fatal(got)
+	}
+	if !equip("HeavyRing", "ADVENTURER", "Artifact1") {
+		t.Fatal("moving an already-equipped artifact failed")
+	}
+	if got := a.Loadouts["ADVENTURER"]; got["Artifact1"] != "HeavyRing" || got["Artifact3"] != "" {
+		t.Fatal("artifact duplicated", got)
+	}
+	if !equip("AshBomb", "ADVENTURER", "Artifact3") ||
+		!c.shop(a, c.items["AshBomb"], command{Type: "equip", Hero: "ADVENTURER"}) ||
+		a.Loadouts["ADVENTURER"]["Artifact2"] != "" {
+		t.Fatal("automatic equip duplicated an artifact in a later slot")
+	}
+	if equip("AshBomb", "WARRIOR", "Artifact3") || equip("MilitiaSword", "ADVENTURER", "Armor") ||
+		c.shop(a, c.items["HeavyRing"], command{Type: "unequip", Hero: "ADVENTURER", Slot: "Artifact1"}) {
+		t.Fatal("accepted invalid target slot")
+	}
+	if !equip("MilitiaSword", "ADVENTURER", "Weapon") {
+		t.Fatal("valid weapon slot refused")
+	}
+}
+
+func TestLoadoutStatisticsForPreview(t *testing.T) {
+	c, _, a := fixture(t)
+	a.Heroes["WARRIOR"] = true
+	a.Loadouts["WARRIOR"] = map[string]string{
+		"Weapon": "Longsword", "Armor": "WornChainshirt", "Artifact1": "HeavyRing",
+	}
+	p := &fighter{}
+	if !c.selectHero(p, "WARRIOR", a) || p.Damage != "Cut" ||
+		p.Stats["DamageMin"] != 14 || p.Stats["DamageMax"] != 22 || p.Stats["Stun"] != 27 ||
+		math.Abs(p.Stats["Speed"]-4.536) > 0.00001 || math.Abs(p.Mods["Cut"]-1.2) > 0.00001 {
+		t.Fatal("unexpected loadout statistics", p)
 	}
 }
 

@@ -91,6 +91,54 @@ static func equipped(profile: Dictionary, hero: String) -> Dictionary:
 	return result
 
 
+static func hero_combat_stats(catalog: Dictionary, hero: String, slots: Dictionary) -> Dictionary:
+	var model: Dictionary = catalog.heroes[hero]
+	var result := {"stats": model.stats.duplicate(true), "modifiers": model.modifiers.duplicate(true),
+		"damageType": model.damage_type}
+	if slots.has("Weapon"):
+		for initial in Loader.children(model.model, "StartingEquipment"):
+			for entry in Loader.children(initial, "Item"):
+				var starter: Dictionary = catalog.items.get(entry.attributes.ref, {})
+				if starter.get("attributes", {}).get("type") == "Weapon":
+					_apply_item(result, starter, -1)
+		if catalog.items.has(slots.Weapon) and catalog.items[slots.Weapon].tag == "Item":
+			_apply_item(result, catalog.items[slots.Weapon])
+		else:
+			push_error("Arme équipée introuvable : " + str(slots.Weapon))
+	for slot in EQUIPMENT_SLOTS:
+		if slot == "Weapon" or not slots.has(slot):
+			continue
+		if slot == "Artifact3" and model.model.attributes.equipmentProfile not in ["FLEXIBLE", "SINGLE_WEAPON"]:
+			continue
+		if catalog.items.has(slots[slot]) and catalog.items[slots[slot]].tag == "Item":
+			_apply_item(result, catalog.items[slots[slot]])
+		else:
+			push_error("Objet équipé introuvable ou retiré : " + str(slots[slot]))
+	result.stats.DamageMax = maxi(result.stats.DamageMin, result.stats.DamageMax)
+	return result
+
+
+static func _apply_item(player: Dictionary, item: Dictionary, direction := 1) -> void:
+	if item.attributes.type == "Weapon":
+		player.damageType = item.attributes.damageType
+	for effects in Loader.children(item, "Effects"):
+		for effect in effects.children:
+			var key: String = effect.tag
+			var amount: float = effect.value
+			if key == "Speed":
+				player.stats.Speed *= pow(1.0 + amount, direction)
+			elif key in ["Accuracy", "CritChance", "Dodge", "Stun", "RegenChance", "BaseStunResistance"]:
+				player.stats[key] += direction * roundi(amount * 100)
+			elif key in ["DamageMin", "DamageMax", "Soak", "MaxHP", "RegenValue"]:
+				player.stats[key] += direction * int(amount)
+			else:
+				player.stats[key] = player.stats.get(key, 0) + direction * amount
+	for modifiers in Loader.children(item, "Modifiers"):
+		for modifier in modifiers.children:
+			var kind: String = modifier.attributes.damageType
+			player.modifiers[kind] = maxf(0.01, player.modifiers.get(kind, 1.0) + direction * modifier.attributes.value)
+
+
 # Les objets fabriqués restent dans l'inventaire, même une fois retirés.
 static func crafted_counts(catalog: Dictionary, inventory: Dictionary) -> Dictionary:
 	var counts := {"weapon": 0, "armor": 0, "apparel": 0, "artifact": 0}

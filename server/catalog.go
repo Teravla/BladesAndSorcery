@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -487,22 +488,29 @@ func (c *catalog) migrateGear(a *account) {
 
 func setArtifact(gear map[string]string, limit int, id string, wear bool) bool {
 	slots := []string{"Artifact1", "Artifact2", "Artifact3"}[:limit]
+	empty := ""
 	for i, slot := range slots {
 		if gear[slot] == id {
 			if wear {
 				return true
 			}
 			delete(gear, slot)
-			for j := i + 1; j < len(slots) && gear[slots[j]] != ""; j++ {
-				gear[slots[j-1]] = gear[slots[j]]
-				delete(gear, slots[j])
+			for j := i + 1; j < len(slots); j++ {
+				if gear[slots[j]] != "" {
+					gear[slot] = gear[slots[j]]
+					delete(gear, slots[j])
+					slot = slots[j]
+				}
 			}
 			return true
 		}
-		if wear && gear[slot] == "" {
-			gear[slot] = id
-			return true
+		if empty == "" && gear[slot] == "" {
+			empty = slot
 		}
+	}
+	if wear && empty != "" {
+		gear[empty] = id
+		return true
 	}
 	return false
 }
@@ -539,7 +547,25 @@ func (c *catalog) shop(a *account, m model, cmd command) bool {
 		if slots == nil {
 			slots = map[string]string{}
 		}
-		if k == "Artifact" {
+		if cmd.Slot != "" {
+			if cmd.Type != "equip" {
+				return false
+			}
+			if k == "Artifact" {
+				allowed := []string{"Artifact1", "Artifact2", "Artifact3"}[:model.artifactLimit()]
+				if !slices.Contains(allowed, cmd.Slot) {
+					return false
+				}
+				for _, slot := range allowed {
+					if slot != cmd.Slot && slots[slot] == id {
+						delete(slots, slot)
+					}
+				}
+			} else if cmd.Slot != k {
+				return false
+			}
+			slots[cmd.Slot] = id
+		} else if k == "Artifact" {
 			if !setArtifact(slots, model.artifactLimit(), id, cmd.Type == "equip") {
 				return false
 			}

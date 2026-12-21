@@ -15,7 +15,7 @@ import (
 	"github.com/heroiclabs/nakama-common/runtime"
 )
 
-const protocol = "bas7-v3.4"
+const protocol = "bas7-v3.5"
 
 type command struct {
 	Version     string `json:"version"`
@@ -26,6 +26,7 @@ type command struct {
 	Hero        string `json:"hero"`
 	Target      string `json:"target"`
 	Item        string `json:"item"`
+	Slot        string `json:"slot"`
 	Vendor      string `json:"vendor"`
 	Transaction string `json:"transaction"`
 	Quantity    int    `json:"quantity"`

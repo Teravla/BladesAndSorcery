@@ -133,25 +133,11 @@ func choose_hero(user_id: String, hero_id: String) -> bool:
 		return false
 	var model: Dictionary = _catalog.heroes[hero_id]
 	player.hero = hero_id
-	player.stats = model.stats.duplicate(true)
-	player.modifiers = model.modifiers.duplicate(true)
-	player.damageType = model.damage_type
 	var slots: Dictionary = player.get("equipment", {})
-	# Les totaux XML incluent déjà les effets de l'arme de départ.
-	if slots.has("Weapon"):
-		for initial in Loader.children(model.model, "StartingEquipment"):
-			for entry in Loader.children(initial, "Item"):
-				var starter: Dictionary = _catalog.items.get(entry.attributes.ref, {})
-				if starter.get("attributes", {}).get("type") == "Weapon":
-					_apply_item(player, starter, -1)
-		_apply_item(player, _catalog.items[slots.Weapon])
-	for slot in Merchants.EQUIPMENT_SLOTS:
-		if slot == "Weapon" or not slots.has(slot):
-			continue
-		if slot == "Artifact3" and model.model.attributes.equipmentProfile not in ["FLEXIBLE", "SINGLE_WEAPON"]:
-			continue
-		_apply_item(player, _catalog.items[slots[slot]])
-	player.stats.DamageMax = maxi(player.stats.DamageMin, player.stats.DamageMax)
+	var computed := Merchants.hero_combat_stats(_catalog, hero_id, slots)
+	player.stats = computed.stats
+	player.modifiers = computed.modifiers
+	player.damageType = computed.damageType
 	player.ability = model.ability.attributes.id
 	player.maxHp = int(player.stats.MaxHP)
 	player.hp = player.maxHp
@@ -179,28 +165,6 @@ func _valid_equipment(slots: Variant) -> bool:
 				or _catalog.items[id].attributes.type != kind:
 			return false
 	return true
-
-
-func _apply_item(player: Dictionary, item: Dictionary, direction := 1) -> void:
-	if item.attributes.type == "Weapon":
-		player.damageType = item.attributes.damageType
-	for effects in Loader.children(item, "Effects"):
-		for effect in effects.children:
-			var key: String = effect.tag
-			var amount: float = effect.value
-			match key:
-				"Speed":
-					player.stats.Speed *= pow(1.0 + amount, direction)
-				"LifeDrain":
-					player.stats.LifeDrain = player.stats.get(key, 0.0) + direction * amount
-				"Accuracy", "CritChance", "Dodge", "Stun", "RegenChance":
-					player.stats[key] += direction * roundi(amount * 100)
-				"DamageMin", "DamageMax", "Soak", "MaxHP", "RegenValue":
-					player.stats[key] += direction * int(amount)
-	for modifiers in Loader.children(item, "Modifiers"):
-		for modifier in modifiers.children:
-			var kind: String = modifier.attributes.damageType
-			player.modifiers[kind] = maxf(0.01, player.modifiers.get(kind, 1.0) + direction * modifier.attributes.value)
 
 
 func set_ready(user_id: String, ready: bool) -> bool:

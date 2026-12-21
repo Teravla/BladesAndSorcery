@@ -40,8 +40,10 @@ class FakeTransport extends Node:
 class FakeRewardSession extends RefCounted:
 	var username := "Joueur"
 	var profile: Dictionary
+	var last_command := {}
 
 	func game_command(command: Dictionary) -> Dictionary:
+		last_command = command.duplicate(true)
 		match command.type:
 			"buy":
 				if command.item == "MilitiaSword":
@@ -57,9 +59,24 @@ class FakeRewardSession extends RefCounted:
 						profile.merchant_inventory = {}
 					profile.merchant_inventory[command.item] = int(profile.merchant_inventory.get(command.item, 0)) + quantity
 			"equip":
-				profile.equipmentByHero[command.hero] = {"Weapon": command.item}
+				var item: Dictionary = preload("res://models/v3_loader.gd").load_catalog().items[command.item]
+				var kind: String = item.attributes.type
+				var slots: Dictionary = profile.equipmentByHero[command.hero]
+				var slot: String = command.get("slot", kind)
+				if slot == "Artifact":
+					for artifact in ["Artifact1", "Artifact2", "Artifact3"]:
+						if not slots.has(artifact):
+							slot = artifact
+							break
+				for existing in slots.keys():
+					if slots[existing] == command.item:
+						slots.erase(existing)
+				slots[slot] = command.item
 			"unequip":
-				profile.equipmentByHero[command.hero] = {}
+				var slots: Dictionary = profile.equipmentByHero[command.hero]
+				for slot in slots.keys():
+					if slots[slot] == command.item:
+						slots.erase(slot)
 			"shop_hero":
 				profile.selectedHero = command.hero
 		return {"status": 200, "profile": profile}
@@ -175,13 +192,29 @@ func _run() -> void:
 		await process_frame
 		var left: Rect2 = scroll.get_parent().get_global_rect()
 		var right: Rect2 = app.screen.detail.get_global_rect()
+		var stats: Rect2 = app.screen.stats_panel.get_global_rect()
+		var search_rect: Rect2 = app.screen.find_child("ShopSearch", true, false).get_global_rect()
+		var filter_rect: Rect2 = app.screen.find_child("ShopFilter", true, false).get_global_rect()
+		assert(filter_rect.position.y - search_rect.end.y >= 10)
 		assert(right.position.x - left.end.x == 12 and right.position.y == left.position.y and right.size.y == left.size.y)
 		assert(left.size == right.size)
-		assert(right.end.x == app.screen.balance.get_global_rect().end.x)
-		assert(right.end.x == app.screen.find_child("ShopBack", true, false).get_global_rect().end.x)
-		assert(is_equal_approx(left.position.x + right.end.x, app.size.x))
+		assert(stats.position.x - right.end.x == 12 and stats.size.x < right.size.x)
+		assert(stats.end.x == app.screen.balance.get_global_rect().end.x)
+		assert(stats.end.x == app.screen.find_child("ShopBack", true, false).get_global_rect().end.x)
+		assert(is_equal_approx(left.position.x + stats.end.x, app.size.x))
+		assert(app.screen.find_child("StatMaxHP", true, false))
 		scroll.scroll_vertical = 65
 		assert(scroll.scroll_vertical == 65)
+		app.screen.find_child("ToggleStats", true, false).pressed.emit()
+		assert(app.screen.stats_panel.size.x == 58 and not app.screen.find_child("StatMaxHP", true, false))
+		app.screen.find_child("ToggleStats", true, false).pressed.emit()
+		scroll = app.screen.find_child("ShopList", true, false)
+		await process_frame
+		await process_frame
+		scroll.scroll_vertical = 100000
+		await process_frame
+		var last_row: Control = app.screen.shop_list.get_child(app.screen.shop_list.get_child_count() - 2)
+		assert(last_row.get_global_rect().end.y <= scroll.get_global_rect().end.y)
 		var interior: Texture2D = app.screen.get_node("Background").texture
 		assert(interior != lobby_view and interior.resource_path not in portraits and interior.resource_path not in interiors)
 		interiors.append(interior.resource_path)
@@ -244,6 +277,9 @@ func _run() -> void:
 		scroll.scroll_vertical = 65
 		app.screen.rows[resource].button.pressed.emit()
 		assert(app.screen.find_child("Buy", true, false).disabled)
+		var close: Button = app.screen.find_child("CloseItem", true, false)
+		var buy: Button = app.screen.find_child("Buy", true, false)
+		assert(close.position.x < buy.position.x and close.position.y == buy.position.y)
 		app.screen.rows[resource].button.pressed.emit()
 		assert(app.screen.selected.is_empty() and app.screen.find_child("Equipment", true, false))
 		assert(scroll.scroll_vertical == 65)
@@ -304,12 +340,30 @@ func _run() -> void:
 			assert(reward_session.profile.equipmentByHero.ADVENTURER.is_empty())
 		app.screen.find_child("CloseItem", true, false).pressed.emit()
 		assert(app.screen.selected.is_empty() and app.screen.get_node("Background").texture == interior)
+		app.screen.find_child("Weapon", true, false).pressed.emit()
+		assert(app.screen.shop_filter == "Weapon")
+		for item_id in app.screen.rows:
+			assert(app.screen.catalog.items[item_id].attributes.type == "Weapon")
 		app.screen.back()
 		assert(app.screen.get_node("Background").texture == lobby_view)
+	reward_session.profile.merchant_inventory = {"Heartstone": 1, "SlimeBall": 2}
+	app.screen.find_child("BlackMarket", true, false).pressed.emit()
+	var acquired: CheckBox = app.screen.find_child("AcquiredFilter", true, false)
+	acquired.set_pressed_no_signal(true)
+	acquired.toggled.emit(true)
+	assert(app.screen.rows.size() == 1 and app.screen.rows.has("Heartstone"))
+	acquired.set_pressed_no_signal(false)
+	acquired.toggled.emit(false)
+	app.screen.rows.Heartstone.button.pressed.emit()
+	app.screen.find_child("LinkSlimeBall", true, false).pressed.emit()
+	assert(app.screen.shop == "Merchant" and app.screen.selected == "SlimeBall")
+	app.screen.find_child("LinkHeartstone", true, false).pressed.emit()
+	assert(app.screen.shop == "BlackMarket" and app.screen.selected == "Heartstone")
+	app.screen.back()
 	reward_session.profile.merchant_inventory = {
-		"MilitiaSword": 1, "IronIngot": 2, "AshBomb": 1, "DragonHeartCore": 1, "AncienObjet": 2}
+		"MilitiaSword": 1, "IronIngot": 2, "AshBomb": 1, "HeavyRing": 1, "DragonHeartCore": 1, "AncienObjet": 2}
 	app.screen.find_child("OpenProfile", true, false).pressed.emit()
-	assert(app.screen.shop == "Profile" and app.screen.rows.size() == 5)
+	assert(app.screen.shop == "Profile" and app.screen.rows.size() == 6)
 	app.screen.rows.AncienObjet.button.pressed.emit()
 	assert(app.screen.detail.find_children("*", "Label", true, false).any(
 		func(label): return "absent du catalogue" in label.text))
@@ -321,14 +375,72 @@ func _run() -> void:
 	app.screen.find_child("Weapon", true, false).pressed.emit()
 	assert(profile_search.text.is_empty() and app.screen.shop_filter == "Weapon"
 		and app.screen.rows.size() == 1 and app.screen.rows.has("MilitiaSword"))
-	app.screen.rows.MilitiaSword.button.pressed.emit()
-	assert(app.screen.find_child("Equip", true, false).text == "Équiper")
-	app.screen.find_child("Equip", true, false).pressed.emit()
+	await process_frame
+	await process_frame
+	var source: Vector2 = app.screen.rows.MilitiaSword.button.get_global_rect().get_center()
+	var destination: Vector2 = app.screen.find_child("Weapon", true, false).get_global_rect().get_center()
+	var base_damage: String = app.screen.find_child("StatDamageMin", true, false).text
+	_begin_drag(source, destination)
+	await process_frame
+	assert(app.screen.preview_slot == "Weapon")
+	assert(app.screen.find_child("StatsHeading", true, false).text == "Aperçu")
+	assert(app.screen.find_child("StatDamageMin", true, false).text != base_damage)
+	assert(not reward_session.profile.equipmentByHero.ADVENTURER.has("Weapon"))
+	var move_away := InputEventMouseMotion.new()
+	move_away.position = Vector2(1430, 890)
+	move_away.relative = move_away.position - destination
+	move_away.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(move_away, true)
+	_release_drag(move_away.position)
+	await process_frame
+	assert(app.screen.find_child("StatDamageMin", true, false).text == base_damage)
+	var previous_command: Dictionary = reward_session.last_command.duplicate(true)
+	var invalid_target: Vector2 = app.screen.find_child("Armor", true, false).get_global_rect().get_center()
+	_begin_drag(source, invalid_target)
+	await process_frame
+	assert(app.screen.preview_slot.is_empty())
+	_release_drag(invalid_target)
+	await process_frame
+	assert(reward_session.last_command == previous_command)
+	assert(not reward_session.profile.equipmentByHero.ADVENTURER.has("Weapon"))
+	_begin_drag(source, destination)
+	await process_frame
+	_release_drag(destination)
+	await process_frame
+	await process_frame
+	assert(reward_session.last_command.slot == "Weapon")
 	assert(reward_session.profile.equipmentByHero.ADVENTURER.Weapon == "MilitiaSword")
+	assert(app.screen.find_child("StatDamageMin", true, false).text != base_damage)
+	app.screen.rows.MilitiaSword.button.pressed.emit()
+	assert(app.screen.find_child("Equip", true, false).text == "Retirer")
+	app.screen.find_child("Equip", true, false).pressed.emit()
+	assert(not reward_session.profile.equipmentByHero.ADVENTURER.has("Weapon"))
 	app.screen.find_child("CloseItem", true, false).pressed.emit()
+	reward_session.profile.equipmentByHero.ADVENTURER = {"Artifact3": "AshBomb"}
+	app.screen._select_item("HeavyRing")
+	assert(not app.screen.find_child("Equip", true, false).disabled)
+	app.screen.find_child("CloseItem", true, false).pressed.emit()
+	reward_session.profile.equipmentByHero.ADVENTURER = {"Artifact1": "AshBomb"}
+	app.screen._refresh_shop()
 	app.screen.find_child("Artifact1", true, false).pressed.emit()
 	assert(app.screen.shop_filter == "Artifact" and app.screen.rows.has("AshBomb")
 		and app.screen.rows.has("DragonHeartCore"))
+	await process_frame
+	await process_frame
+	source = app.screen.rows.HeavyRing.button.get_global_rect().get_center()
+	destination = app.screen.find_child("Artifact1", true, false).get_global_rect().get_center()
+	var base_dodge: String = app.screen.find_child("StatDodge", true, false).text
+	_begin_drag(source, destination)
+	await process_frame
+	assert(app.screen.preview_slot == "Artifact1")
+	assert(app.screen.find_child("StatDodge", true, false).text != base_dodge)
+	assert(reward_session.profile.equipmentByHero.ADVENTURER.Artifact1 == "AshBomb")
+	_release_drag(destination)
+	await process_frame
+	await process_frame
+	assert(reward_session.last_command.slot == "Artifact1")
+	assert(reward_session.profile.equipmentByHero.ADVENTURER.Artifact1 == "HeavyRing")
+	assert(reward_session.profile.merchant_inventory.AshBomb == 1)
 	app.screen.rows.DragonHeartCore.button.pressed.emit()
 	assert(not app.screen.find_child("Equip", true, false))
 	app.screen.back()
@@ -660,6 +772,28 @@ func _wait_for_battle_state(screen) -> void:
 		frames += 1
 		assert(frames < 180)
 		await process_frame
+
+
+func _begin_drag(source: Vector2, target: Vector2) -> void:
+	var press := InputEventMouseButton.new()
+	press.position = source
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.button_mask = MOUSE_BUTTON_MASK_LEFT
+	press.pressed = true
+	root.push_input(press, true)
+	for step in [0.5, 1.0]:
+		var move := InputEventMouseMotion.new()
+		move.position = source.lerp(target, step)
+		move.relative = (target - source) * 0.5
+		move.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(move, true)
+
+
+func _release_drag(target: Vector2) -> void:
+	var release := InputEventMouseButton.new()
+	release.position = target
+	release.button_index = MOUSE_BUTTON_LEFT
+	root.push_input(release, true)
 
 
 func _assert_multiplayer_menu(home: Control) -> void:

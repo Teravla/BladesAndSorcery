@@ -64,10 +64,13 @@ func select_shop_hero(hero: String) -> String:
 	return await _trade({"type": "shop_hero", "hero": hero})
 
 
-func set_equipped(item_id: String, wear: bool, hero: String) -> String:
+func set_equipped(item_id: String, wear: bool, hero: String, slot := "") -> String:
 	if not merchant_pending.is_empty():
 		return "Terminez la transaction en cours."
-	return await _trade({"type": "equip" if wear else "unequip", "item": item_id, "hero": hero})
+	var command := {"type": "equip" if wear else "unequip", "item": item_id, "hero": hero}
+	if not slot.is_empty():
+		command.slot = slot
+	return await _trade(command)
 
 
 func buy_item(vendor: String, item_id: String, transaction_id: String, quantity := 1) -> String:

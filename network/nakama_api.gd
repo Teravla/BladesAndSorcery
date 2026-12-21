@@ -7,7 +7,7 @@ signal refreshed(ok: bool)
 
 const HOST := "nakama.techops.tf"
 const KEY_FILE := "res://network/nakama_client.txt"
-const PROTOCOL := "bas7-v3.4"
+const PROTOCOL := "bas7-v3.5"
 var active_run := ""
 
 var uid := ""
@@ -114,6 +114,8 @@ func authenticate_itch(token: String) -> String:
 	var session := await _http(HTTPClient.METHOD_POST, "account/authenticate?create=true", body, true)
 	if session.status == 0:
 		return "Nakama local est inaccessible. Démarrez Docker Compose." if local_mode() else "Nakama est inaccessible."
+	if session.status == 400:
+		return "BAS7-ITCH-400 · Please update your version"
 	if session.status == 401:
 		return "Jeton itch.io refusé ou expiré. Relancez le jeu depuis l’application itch.io."
 	if session.status == 404:
@@ -131,6 +133,8 @@ func link_itch(token: String) -> String:
 	var result := await _http(HTTPClient.METHOD_POST, "account/link", _itch_payload(token))
 	if result.status == 0:
 		return "Nakama est inaccessible. Vérifiez la connexion Internet."
+	if result.status == 400:
+		return "BAS7-ITCH-400 · Please update your version"
 	if result.status != 200:
 		return "Association itch.io impossible. Cette identité est peut-être déjà associée à un autre compte."
 	return ""

@@ -2,6 +2,7 @@ extends SceneTree
 
 const Loader = preload("res://models/v3_loader.gd")
 const Actors = preload("res://core/actors.gd")
+const Merchants = preload("res://core/merchant_catalog.gd")
 
 
 func _initialize() -> void:
@@ -26,6 +27,11 @@ func _initialize() -> void:
 	assert(catalog.enemies.ASSASSIN.stats.Dodge == 30)
 	assert(catalog.enemies.LICH.stats.RegenChance == 30)
 	assert(catalog.heroes.ALCHEMIST.damage_type == "Toxic")
+	var loadout := Merchants.hero_combat_stats(catalog, "WARRIOR",
+		{"Weapon": "Longsword", "Armor": "WornChainshirt", "Artifact1": "HeavyRing"})
+	assert(loadout.damageType == "Cut" and loadout.stats.DamageMin == 14 and loadout.stats.DamageMax == 22)
+	assert(loadout.stats.Stun == 27 and is_equal_approx(loadout.stats.Speed, 4.536))
+	assert(is_equal_approx(loadout.modifiers.Cut, 1.2))
 	assert(catalog.enemies.LICH.damage_type == "Dark")
 	assert(is_equal_approx(catalog.enemies.SLIME.modifiers.Magical, 1.0))
 	assert(catalog.heroes.ROGUE.ability.attributes.id == "momentum")
