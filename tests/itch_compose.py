@@ -93,13 +93,45 @@ def verify():
     print("OK - itch.io fixture: link, rotated token, relaunch, collision, expired token")
 
 
+def verify_kill_wallet():
+    players = dict(api.login(secrets.token_hex(8) + "@example.invalid") for _ in range(4))
+    state = None
+    for token in players.values():
+        state = api.rpc(token, "join", dungeon="dungeon_01")["state"]
+    run_id = state["runId"]
+    for token in players.values():
+        state = api.rpc(token, "ready", runId=run_id, revision=state["revision"])["state"]
+    for _ in range(100):
+        if any(sum(player["kills"].values()) for player in state["players"]):
+            break
+        assert state["phase"] == "combat", (state["phase"], state.get("endReason"))
+        target = next(enemy["id"] for enemy in state["enemies"] if enemy["hp"] > 0)
+        actor = state["currentTurn"][2:]
+        state = api.rpc(players[actor], "attack", runId=run_id,
+                        revision=state["revision"], target=target)["state"]
+    assert any(sum(player["kills"].values()) for player in state["players"])
+    expected = {player["userId"]: player["kills"] for player in state["players"]}
+    for player in state["players"]:
+        if state["phase"] == "ended":
+            break
+        if not player["dead"]:
+            state = api.rpc(players[player["userId"]], "escape", runId=run_id,
+                            revision=state["revision"])["state"]
+    assert state["phase"] == "ended"
+    for uid, token in players.items():
+        profile = api.rpc(token, "profile")["profile"]
+        wallet = json.loads(api.call("account", {}, token, "GET")["wallet"])
+        assert profile["kills"] == expected[uid]
+        assert {k[6:]: v for k, v in wallet.items() if k.startswith("kills:")} == expected[uid]
+    print("OK - per-player enemy kills saved in Nakama wallets")
+
+
 def verify_local_export():
     folder = ROOT / "builds" / "itch-local"
     with (folder / ".itch.toml").open("rb") as stream:
-        play, link = tomllib.load(stream)["actions"]
+        (play,) = tomllib.load(stream)["actions"]
     assert play["args"] == ["--", "--bas7-local", "--itch-auto"]
-    assert link["args"] == ["--", "--bas7-local", "--itch-link"]
-    assert play["path"] == link["path"] == "BladesAndSorcery.exe"
+    assert play["path"] == "BladesAndSorcery.exe"
     log = folder.parent / "itch-startup.log"
     env = dict(os.environ, ITCHIO_API_KEY="rotated", BAS7_NAKAMA_PORT="17350")
     env.pop("BAS7_NAKAMA_LOCAL", None)
@@ -131,6 +163,7 @@ def run():
         try:
             subprocess.run(cmd + ["up", "-d", "--wait", "nakama"], cwd=root, env=env, check=True)
             verify()
+            verify_kill_wallet()
             if os.getenv("BAS7_TEST_ITCH_EXPORT") == "1":
                 verify_local_export()
         finally:

@@ -83,6 +83,16 @@ func buy_item(vendor: String, item_id: String, transaction_id: String, quantity 
 	return await _trade({"type": "buy", "vendor": vendor, "item": item_id, "transaction": transaction_id, "quantity": quantity})
 
 
+func sell_item(vendor: String, item_id: String, transaction_id: String) -> String:
+	var sale := {"vendor": vendor, "item": item_id, "id": transaction_id, "quantity": 1, "type": "sell"}
+	if not merchant_pending.is_empty() and merchant_pending != sale:
+		return "Terminez d’abord la transaction de %s." % merchant_pending.item
+	if syncing or is_guest():
+		return "Transaction indisponible."
+	merchant_pending = sale
+	return await _trade({"type": "sell", "vendor": vendor, "item": item_id, "transaction": transaction_id})
+
+
 func _trade(command: Dictionary) -> String:
 	if syncing or is_guest():
 		return "Transaction indisponible."

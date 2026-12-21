@@ -58,6 +58,9 @@ var drag_item := ""
 var drag_hero := ""
 var drag_session
 var preview_slot := ""
+var drag_source_slot := ""
+var shop_scroll: ScrollContainer
+var item_history: Array[Dictionary] = []
 
 
 func setup(root) -> void:
@@ -119,7 +122,9 @@ func _show_lobby() -> void:
 	u.button(content, "Retour", Rect2(1180, 835, 180, 45), back, "ghost")
 
 
-func _open_shop(vendor: String, item_id := "") -> void:
+func _open_shop(vendor: String, item_id := "", keep_history := false) -> void:
+	if not keep_history:
+		item_history.clear()
 	catalog = Loader.load_catalog()
 	if catalog.is_empty():
 		app.message("Catalogue indisponible", "Impossible de charger le catalogue des objets.")
@@ -204,14 +209,21 @@ func _show_shop() -> void:
 		_populate_shop_list())
 	u.place(left, sort, Rect2(18 + (width - 30) / 2, 124, (width - 30) / 2, 42))
 	var scroll := ScrollContainer.new()
+	shop_scroll = scroll
 	scroll.name = "ShopList"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	u.place(left, scroll, Rect2(12, 177, width - 24, 497))
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_right", 12)
+	scroll.add_child(margin)
 	shop_list = VBoxContainer.new()
 	shop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shop_list.add_theme_constant_override("separation", 6)
-	scroll.add_child(shop_list)
+	margin.add_child(shop_list)
+	for target in [scroll, margin, shop_list]:
+		target.set_drag_forwarding(Callable(), _can_unequip_drop, _unequip_drop)
 	detail = u.panel(content, Rect2(left.get_rect().end.x + SHOP_GAP, left.position.y, width, left.size.y))
 	if shop == "Profile":
 		detail.add_theme_stylebox_override("panel", u.box(Color("10242aee"), u.SEA, 1))
@@ -223,6 +235,11 @@ func _show_shop() -> void:
 		toggle.name = "ToggleStats"
 		toggle.tooltip_text = "Développer les statistiques" if stats_collapsed else "Réduire les statistiques"
 	u.button(content, "Retour au lobby", Rect2(right - 240, 820, 240, 52), back, "normal").name = "ShopBack"
+	var pending: Dictionary = app.store.merchant_pending
+	if pending.get("type") == "sell":
+		var retry: Button = u.button(content, "Réessayer la vente", Rect2(SHOP_MARGIN, 820, 280, 52), _retry_sale, "primary")
+		retry.name = "RetrySale"
+		retry.disabled = purchasing
 	_populate_shop_list()
 
 
@@ -255,13 +272,19 @@ func _populate_shop_list() -> void:
 		row.name = id
 		row.custom_minimum_size.y = 70
 		row.mouse_force_pass_scroll_events = true
-		if shop == "Profile" and kind in Merchants.GEAR_TYPES and item.tag == "Item":
-			row.set_drag_forwarding(_drag.bind(row, id), Callable(), Callable())
+		if int(inventory.get(id, 0)) > 0 and kind in Merchants.GEAR_TYPES and item.tag == "Item":
+			row.set_drag_forwarding(_drag.bind(row, id), _can_unequip_drop, _unequip_drop)
+		else:
+			row.set_drag_forwarding(Callable(), _can_unequip_drop, _unequip_drop)
+		if shop != "Profile" and kind in Merchants.GEAR_TYPES and item.tag == "Item":
+			row.gui_input.connect(_sale_input.bind(id))
 		var name_label: Label = u.label(row, id.capitalize(), Rect2(16, 5, width - 191, 32), 18, u.IVORY)
 		u.label(row, KINDS[kind], Rect2(16, 36, width - 191, 27), 14, u.MUTED)
 		var status: Label = u.label(row, "", Rect2(width - 177, 9, 118, 52), 16, u.GOLD, u.RIGHT)
 		rows[id] = {"button": row, "title": name_label, "status": status, "price": Merchants.cost(item).get("gold", 0)}
 		row.tooltip_text = _item_tooltip(item)
+		if shop != "Profile" and kind in Merchants.GEAR_TYPES and int(inventory.get(id, 0)) > 0:
+			row.tooltip_text += "\nClic droit : vendre"
 	var spacer := Control.new()
 	spacer.custom_minimum_size.y = 22
 	shop_list.add_child(spacer)
@@ -399,9 +422,10 @@ func _show_equipment(gear: Dictionary) -> void:
 		var value := _starting_weapon() if starter else id
 		var row: Button = u.button(detail, "", Rect2(20, y, detail.size.x - 40, 74), _filter_slot.bind(slot))
 		row.name = slot
-		if shop == "Profile":
-			row.set_drag_forwarding(Callable(), _can_drop.bind(slot), _drop.bind(slot))
-			equipment_slots[slot] = row
+		row.set_drag_forwarding(_drag_equipped.bind(row, id, slot), _can_drop.bind(slot), _drop.bind(slot))
+		equipment_slots[slot] = row
+		if shop != "Profile" and not id.is_empty():
+			row.gui_input.connect(_sale_input.bind(id))
 		u.label(row, SLOTS[slot], Rect2(15, 5, 280, 26), 14, u.SEA)
 		u.label(row, "Libre" if value.is_empty() else value.capitalize(), Rect2(15, 30, row.size.x - 141, 36),
 			18, u.MUTED if value.is_empty() else u.IVORY)
@@ -411,6 +435,8 @@ func _show_equipment(gear: Dictionary) -> void:
 				row.tooltip_text = _item_tooltip(item)
 				if starter:
 					row.tooltip_text += "\nArme de départ non vendable"
+				elif shop != "Profile":
+					row.tooltip_text += "\nClic droit : vendre"
 				u.label(row, "Valeur %d" % int(item.attributes.value),
 					Rect2(row.size.x - 136, 5, 121, 26), 15, u.GOLD, u.RIGHT)
 			u.label(row, "De base" if starter else "Filtrer",
@@ -454,6 +480,7 @@ func _show_stats(gear: Dictionary, preview := false) -> void:
 	list.add_theme_constant_override("separation", 3)
 	scroll.add_child(list)
 	var computed := Merchants.hero_combat_stats(catalog, hero, gear)
+	var current := Merchants.hero_combat_stats(catalog, hero, Merchants.equipped(app.nakama.profile, hero))
 	var values: Dictionary = computed.stats
 	for row in [
 		["MaxHP", "PV"], ["DamageMin", "Dégâts min."], ["DamageMax", "Dégâts max."],
@@ -474,8 +501,11 @@ func _show_stats(gear: Dictionary, preview := false) -> void:
 		line.custom_minimum_size.y = 31
 		list.add_child(line)
 		u.label(line, row[1], Rect2(2, 0, stats_panel.size.x - 115, 31), 14, u.IVORY)
+		var color: Color = u.GOLD
+		if preview and float(values[key]) != float(current.stats.get(key, 0)):
+			color = Color("64d98a") if float(values[key]) > float(current.stats.get(key, 0)) else u.RED
 		var value: Label = u.label(line, shown, Rect2(stats_panel.size.x - 109, 0, 76, 31),
-			14, u.SEA if preview else u.GOLD, u.RIGHT)
+			14, color, u.RIGHT)
 		value.name = "Stat" + key
 	var line := Control.new()
 	line.custom_minimum_size.y = 35
@@ -490,15 +520,19 @@ func _show_stats(gear: Dictionary, preview := false) -> void:
 		list.add_child(resistance_line)
 		u.label(resistance_line, "Reçus · " + str(DAMAGE.get(kind, kind)),
 			Rect2(2, 0, stats_panel.size.x - 115, 31), 13, u.IVORY)
+		var color: Color = u.GOLD
+		if preview and float(computed.modifiers[kind]) != float(current.modifiers.get(kind, 1.0)):
+			color = Color("64d98a") if float(computed.modifiers[kind]) < float(current.modifiers.get(kind, 1.0)) else u.RED
 		u.label(resistance_line, "%+d %%" % resistance,
-			Rect2(stats_panel.size.x - 109, 0, 76, 31), 14, u.GOLD, u.RIGHT)
+			Rect2(stats_panel.size.x - 109, 0, 76, 31), 14, color, u.RIGHT)
 
 
 func _drag(_point: Vector2, button: Button, id: String) -> Variant:
-	if shop != "Profile" or purchasing or not app.store.merchant_pending.is_empty() \
+	if purchasing or not app.store.merchant_pending.is_empty() \
 			or int(app.store.merchant_inventory().get(id, 0)) <= 0:
 		return null
 	drag_item = id
+	drag_source_slot = ""
 	drag_hero = hero
 	drag_session = app.store.session
 	preview_slot = ""
@@ -512,8 +546,41 @@ func _drag(_point: Vector2, button: Button, id: String) -> Variant:
 	return {"item": id, "hero": drag_hero}
 
 
+func _drag_equipped(_point: Vector2, button: Button, id: String, slot: String) -> Variant:
+	if id.is_empty() or purchasing or not app.store.merchant_pending.is_empty():
+		return null
+	drag_item = id
+	drag_source_slot = slot
+	drag_hero = hero
+	drag_session = app.store.session
+	preview_slot = ""
+	var preview := Panel.new()
+	preview.theme = u.theme
+	preview.size = Vector2(220, 46)
+	u.label(preview, id.capitalize(), Rect2(8, 2, 204, 42), 16, u.GOLD, u.CENTER)
+	button.set_drag_preview(preview)
+	return {"item": id, "hero": drag_hero}
+
+
+func _can_unequip_drop(_point: Vector2, data: Variant) -> bool:
+	return not drag_source_slot.is_empty() and _can_drop(Vector2.ZERO, data, drag_source_slot)
+
+
+func _unequip_drop(point: Vector2, data: Variant) -> void:
+	if _can_unequip_drop(point, data):
+		_commit_unequip.call_deferred(drag_item, drag_source_slot, drag_hero, drag_session)
+
+
+func _commit_unequip(id: String, slot: String, expected_hero: String, expected_session) -> void:
+	if app.store.session != expected_session or hero != expected_hero or \
+			Merchants.equipped(app.nakama.profile, hero).get(slot) != id:
+		app.message("Équipement impossible", "Le compte ou l’équipement a changé pendant le déplacement.")
+		return
+	_equip(id, false)
+
+
 func _can_drop(_point: Vector2, data: Variant, slot: String) -> bool:
-	if shop != "Profile" or purchasing or not app.store.merchant_pending.is_empty() \
+	if purchasing or not app.store.merchant_pending.is_empty() \
 			or app.store.session != drag_session or not data is Dictionary \
 			or data.get("item") != drag_item or data.get("hero") != hero or hero != drag_hero \
 			or not catalog.items.has(drag_item) or int(app.store.merchant_inventory().get(drag_item, 0)) <= 0:
@@ -530,7 +597,7 @@ func _drop(point: Vector2, data: Variant, slot: String) -> void:
 
 
 func _commit_drop(id: String, slot: String, expected_hero: String, expected_session) -> void:
-	if shop != "Profile" or app.store.session != expected_session or hero != expected_hero \
+	if shop.is_empty() or app.store.session != expected_session or hero != expected_hero \
 			or app.nakama.profile.get("selectedHero", "ADVENTURER") != expected_hero:
 		app.message("Équipement impossible", "Le compte ou le héros a changé pendant le déplacement.")
 		return
@@ -542,7 +609,10 @@ func _preview_drag(slot: String) -> void:
 		return
 	preview_slot = slot
 	var gear := Merchants.equipped(app.nakama.profile, hero)
-	if not slot.is_empty():
+	var removing := slot == "Inventory"
+	if removing:
+		gear.erase(drag_source_slot)
+	elif not slot.is_empty():
 		for existing in gear.keys():
 			if gear[existing] == drag_item:
 				gear.erase(existing)
@@ -562,6 +632,9 @@ func _input(event: InputEvent) -> void:
 				and _can_drop(Vector2.ZERO, data, slot):
 			target = slot
 			break
+	if target.is_empty() and not drag_source_slot.is_empty() and is_instance_valid(shop_scroll) \
+			and shop_scroll.get_global_rect().has_point(mouse):
+		target = "Inventory"
 	_preview_drag(target)
 
 
@@ -570,6 +643,7 @@ func _notification(what: int) -> void:
 		drag_item = ""
 		drag_hero = ""
 		drag_session = null
+		drag_source_slot = ""
 		preview_slot = ""
 		if is_instance_valid(stats_panel) and not shop.is_empty():
 			_show_stats(Merchants.equipped(app.nakama.profile, hero))
@@ -601,14 +675,25 @@ func _open_catalog_item(id: String) -> void:
 		push_error("Marchand introuvable pour : " + id)
 		app.message("Objet indisponible", "Aucun marchand ne propose cet objet.")
 		return
+	item_history.append({"shop": shop, "item": selected})
 	if vendor != shop:
-		_open_shop(vendor, id)
+		_open_shop(vendor, id, true)
 		return
 	shop_filter = ""
 	shop_search = ""
 	acquired_only = false
 	selected = id
 	_show_shop()
+
+
+func _close_item() -> void:
+	if purchasing:
+		return
+	if item_history.is_empty():
+		_select_item("")
+		return
+	var previous: Dictionary = item_history.pop_back()
+	_open_shop(previous.shop, previous.item, true)
 
 
 func _section(box: VBoxContainer, title: String) -> void:
@@ -625,8 +710,8 @@ func _show_item(item: Dictionary, equipped: Dictionary, inventory: Dictionary) -
 	var kind: String = item.attributes.type
 	if item.tag == "Unknown":
 		u.label(detail, "OBJET INCONNU", Rect2(24, 119, detail.size.x - 48, 30), 15, u.SEA)
-		u.button(detail, "Fermer", Rect2(22, 609, (detail.size.x - 52) / 2, 59),
-			_select_item.bind(""), "ghost").name = "CloseItem"
+		u.button(detail, "Fermer" if item_history.is_empty() else "Retour", Rect2(22, 609, (detail.size.x - 52) / 2, 59),
+			_close_item, "ghost").name = "CloseItem"
 		u.label(detail, id.capitalize(), Rect2(23, 155, detail.size.x - 46, 44), 23, u.IVORY)
 		u.label(detail, "Quantité : %d · Objet absent du catalogue." % int(inventory.get(id, 0)),
 			Rect2(23, 211, detail.size.x - 46, 58), 16, u.MUTED)
@@ -642,7 +727,7 @@ func _show_item(item: Dictionary, equipped: Dictionary, inventory: Dictionary) -
 	var close_width := (detail.size.x - 52) / 2
 	if kind == "Resource" and shop != "Profile":
 		close_width = (detail.size.x - 68) / 4
-	var close: Button = u.button(detail, "Fermer", Rect2(22, 609, close_width, 59), _select_item.bind(""), "ghost")
+	var close: Button = u.button(detail, "Fermer" if item_history.is_empty() else "Retour", Rect2(22, 609, close_width, 59), _close_item, "ghost")
 	close.name = "CloseItem"
 	close.disabled = purchasing
 	u.label(detail, id.capitalize(), Rect2(23, 155, detail.size.x - 46, 44), 23, u.IVORY)
@@ -695,7 +780,7 @@ func _show_item(item: Dictionary, equipped: Dictionary, inventory: Dictionary) -
 			_detail_line(box, DAMAGE.get(damage, damage), "%+d %%" % roundi(value * 100), u.SEA if value <= 0 else u.RED)
 
 	var pending: Dictionary = app.store.merchant_pending
-	var retry: bool = pending.get("item") == id
+	var retry: bool = pending.get("item") == id and pending.get("type", "buy") == "buy"
 	if shop == "Profile" and item.tag == "RetiredItem":
 		u.label(detail, "Objet retiré du catalogue : équipement indisponible.",
 			Rect2(22, 535, detail.size.x - 44, 59), 16, u.MUTED, u.CENTER)
@@ -781,8 +866,54 @@ func _equip(id: String, wear: bool, slot := "") -> void:
 
 func _select_item(id: String) -> void:
 	if not purchasing:
+		item_history.clear()
 		selected = "" if id == selected else id
 		_refresh_shop()
+
+
+func _sale_input(event: InputEvent, id: String) -> void:
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_RIGHT or not event.pressed \
+			or purchasing or shop == "Profile" or int(app.store.merchant_inventory().get(id, 0)) <= 0:
+		return
+	var pending: Dictionary = app.store.merchant_pending
+	if not pending.is_empty() and (pending.get("type") != "sell" or pending.item != id or pending.vendor != shop):
+		app.message("Transaction en attente", "Terminez la transaction précédente avant de vendre.")
+		return
+	var value := int(catalog.items[id].attributes.value)
+	app.message("Vendre l’objet", "Vendre %s pour %d or ? Il sera retiré de tous les héros." % [id.capitalize(), value],
+		_sell.bind(id), "Vendre")
+
+
+func _sell(id: String) -> void:
+	if purchasing or shop == "Profile":
+		return
+	var pending: Dictionary = app.store.merchant_pending
+	var transaction := str(pending.id) if pending.get("type") == "sell" and pending.get("item") == id \
+		else Crypto.new().generate_random_bytes(16).hex_encode()
+	purchasing = true
+	_refresh_shop()
+	var error: String = await app.store.sell_item(shop, id, transaction)
+	purchasing = false
+	if not is_inside_tree():
+		return
+	_show_shop()
+	if not error.is_empty():
+		app.message("Vente impossible", error)
+
+
+func _retry_sale() -> void:
+	var pending: Dictionary = app.store.merchant_pending
+	if pending.get("type") != "sell" or purchasing:
+		return
+	purchasing = true
+	_refresh_shop()
+	var error: String = await app.store.sell_item(pending.vendor, pending.item, pending.id)
+	purchasing = false
+	if not is_inside_tree():
+		return
+	_show_shop()
+	if not error.is_empty():
+		app.message("Vente impossible", error)
 
 
 func _buy(id: String, quantity := 1) -> void:

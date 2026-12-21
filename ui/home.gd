@@ -3,7 +3,6 @@ extends Control
 const AccountStore = preload("res://core/account_store.gd")
 
 const Kit = preload("res://ui/kit.gd")
-const Online = preload("res://ui/online.gd")
 const MENU_SHADE := [Color("080e16ff"), Color("0d151eed"), Color("0a141c62"),
 	Color("0a141c0a"), Color("0a141c00")]
 
@@ -32,17 +31,15 @@ func setup(root) -> void:
 		var guest: bool = app.store.is_guest()
 		if guest:
 			$Profile.text = "Connexion requise"
-			$Profile.tooltip_text = "Connexion à Nakama"
-			$Profile.pressed.connect(_online.bind(true))
-			u.button(self, "Connexion", Rect2(396, 50, 180, 50), _online.bind(true), "primary")
+			$Profile.tooltip_text = "Lancez le jeu depuis l’application itch.io."
+			$Profile.pressed.connect(_online)
 		else:
-			u.button(self, "Déconnexion", Rect2(396, 50, 180, 50), app.logout)
 			app.store.sync_changed.connect(_sync_status)
 			app.nakama.lost.connect(_sync_status)
 			app.nakama.message_received.connect(_session_message)
 			_sync_status()
 	if app.store.is_guest():
-		u.label(self, "Connectez-vous pour jouer en multijoueur.", Rect2(65, 105, 520, 40), 17, u.GOLD)
+		u.label(self, "Lancez le jeu depuis itch.io pour jouer en multijoueur.", Rect2(65, 105, 520, 40), 17, u.GOLD)
 	$Ornaments.draw.connect(_ornaments.bind($Ornaments))
 	for heading in [$Blades, $LinkWord, $Sorcery, $VII, $NewGame, $Multiplayer, $History]:
 		heading.add_theme_font_override("font", u.heading)
@@ -120,13 +117,14 @@ func _sync_status() -> void:
 		_sync_label.text = "Échec de synchronisation"
 
 
-func _online(login_only := false) -> void:
+func _online() -> void:
+	if app.store.is_guest():
+		app.message("Connexion requise", "Lancez le jeu depuis l’application itch.io avec un compte connecté.")
+		return
 	if not await app.flush_profile():
 		app.message("Synchronisation impossible", "Votre profil n’a pas pu être enregistré. Vérifiez la connexion puis réessayez.")
 		return
-	var view := Online.new()
-	u.place(app.modal(), view, app.FULL)
-	view.setup(app, login_only)
+	app.navigate("lobby", "start_menu")
 
 
 func _show_credits() -> void:

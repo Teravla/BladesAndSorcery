@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
+	"strings"
 
 	"github.com/heroiclabs/nakama-common/runtime"
 )
@@ -26,21 +28,24 @@ type queue struct {
 type receipt struct {
 	Item     string `json:"item"`
 	Quantity int    `json:"quantity,omitempty"`
+	Type     string `json:"type,omitempty"`
+	Vendor   string `json:"vendor,omitempty"`
 }
 
 // Collect a command's conditional writes and wallet changes for one Nakama transaction.
 type batch struct {
-	ctx      context.Context
-	nk       runtime.NakamaModule
-	versions map[runtime.StorageRead]string
-	balances map[string]int64
-	writes   []*runtime.StorageWrite
-	deletes  []*runtime.StorageDelete
-	wallets  []*runtime.WalletUpdate
+	ctx          context.Context
+	nk           runtime.NakamaModule
+	versions     map[runtime.StorageRead]string
+	balances     map[string]int64
+	killBalances map[string]map[string]int64
+	writes       []*runtime.StorageWrite
+	deletes      []*runtime.StorageDelete
+	wallets      []*runtime.WalletUpdate
 }
 
 func newBatch(ctx context.Context, nk runtime.NakamaModule) *batch {
-	return &batch{ctx: ctx, nk: nk, versions: map[runtime.StorageRead]string{}, balances: map[string]int64{}}
+	return &batch{ctx: ctx, nk: nk, versions: map[runtime.StorageRead]string{}, balances: map[string]int64{}, killBalances: map[string]map[string]int64{}}
 }
 
 func (b *batch) read(collection, key, uid string, value any) (bool, error) {
@@ -101,6 +106,29 @@ func (c *catalog) account(b *batch, uid string) (*account, error) {
 	}
 	a.Wallet = wallet["gold"]
 	b.balances[uid] = a.Wallet
+	b.killBalances[uid] = map[string]int64{}
+	if a.Kills == nil {
+		a.Kills = map[string]int{}
+	}
+	for key, count := range wallet {
+		if !strings.HasPrefix(key, "kills:") {
+			continue
+		}
+		id := strings.TrimPrefix(key, "kills:")
+		if id == "" || count < 0 || count > int64(math.MaxInt) {
+			return nil, errors.New("invalid enemy kill wallet state")
+		}
+		a.Kills[id] = int(count)
+		b.killBalances[uid][id] = count
+	}
+	for id, count := range a.Kills {
+		if id == "" || count < 0 {
+			return nil, errors.New("invalid enemy kill state")
+		}
+		if _, exists := b.killBalances[uid][id]; !exists && count != 0 {
+			a.migratedKills = true
+		}
+	}
 	return a, nil
 }
 
@@ -109,13 +137,26 @@ func (b *batch) saveAccount(uid string, a *account, metadata map[string]any) err
 	if !ok || a.Wallet < 0 {
 		return errors.New("invalid wallet state")
 	}
+	changes := map[string]int64{}
 	if delta := a.Wallet - original; delta != 0 {
-		b.wallets = append(b.wallets, &runtime.WalletUpdate{UserID: uid, Changeset: map[string]int64{"gold": delta}, Metadata: metadata})
+		changes["gold"] = delta
 	}
-	// The RPC still exposes wallet for Godot. Never persist a second balance.
+	for id, count := range a.Kills {
+		if id == "" || count < 0 || int64(count) < b.killBalances[uid][id] {
+			return errors.New("invalid enemy kill change")
+		}
+		if delta := int64(count) - b.killBalances[uid][id]; delta != 0 {
+			changes["kills:"+id] = delta
+		}
+	}
+	if len(changes) != 0 {
+		b.wallets = append(b.wallets, &runtime.WalletUpdate{UserID: uid, Changeset: changes, Metadata: metadata})
+	}
+	// The RPC still exposes the values; the wallet is authoritative.
 	return b.put(profiles, "profile", uid, struct {
 		*account
-		Wallet *int64 `json:"wallet,omitempty"`
+		Wallet *int64          `json:"wallet,omitempty"`
+		Kills  *map[string]int `json:"kills,omitempty"`
 	}{account: a})
 }
 

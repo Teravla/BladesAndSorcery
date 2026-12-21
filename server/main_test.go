@@ -10,7 +10,7 @@ import (
 )
 
 func TestPingCommand(t *testing.T) {
-	cmd, err := parse(`{"version":"bas7-v3.5","type":"ping"}`)
+	cmd, err := parse(`{"version":"bas7-v3.6","type":"ping"}`)
 	if err != nil {
 		t.Fatalf("parse ping command: %v", err)
 	}

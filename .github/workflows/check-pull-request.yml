@@ -43,9 +43,8 @@ jobs:
           with open(".itch.toml", "rb") as f:
               actions = tomllib.load(f)["actions"]
           assert all(a["path"] == "BladesAndSorcery.exe" and a["scope"] == "profile:me" for a in actions)
-          assert actions[0]["name"] == "play" and actions[1]["args"] == ["--", "--itch-link"]
+          assert len(actions) == 1 and actions[0]["name"] == "play"
           assert actions[0]["args"] == ["--", "--itch-auto"]
-          assert actions[1]["locales"]["fr"]["name"]
           PY
 
       - name: Run offline Godot tests

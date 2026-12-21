@@ -40,6 +40,7 @@ type model struct {
 	Profile  string `xml:"equipmentProfile,attr"`
 	Vendor   string `xml:"vendor,attr"`
 	Kind     string `xml:"type,attr"`
+	Value    int64  `xml:"value,attr"`
 	Damage   string `xml:"damageType,attr"`
 	Default  bool   `xml:"unlockedByDefault,attr"`
 	Ability  attrID `xml:"Ability"`
@@ -349,26 +350,28 @@ func (c *catalog) selectHero(p *fighter, id string, a *account) bool {
 }
 
 type account struct {
-	Wallet       int64                        `json:"wallet"`
-	Best         int                          `json:"best_floor"`
-	Games        int                          `json:"games"`
-	Wins         int                          `json:"wins"`
-	Inventory    map[string]int               `json:"merchant_inventory"`
-	LegacyGear   map[string]string            `json:"equipment,omitempty"`
-	Loadouts     map[string]map[string]string `json:"equipmentByHero"`
-	SelectedHero string                       `json:"selectedHero"`
-	migratedGear bool
-	Completed    map[string]bool `json:"completed"`
-	Kills        map[string]int  `json:"kills"`
-	Resources    map[string]int  `json:"resources"`
-	Crafted      map[string]int  `json:"crafted"`
-	Levels       map[string]int  `json:"equipmentLevels"`
-	Bosses       map[string]int  `json:"flawlessBosses"`
-	BossKills    int             `json:"bossKills"`
-	Heroes       map[string]bool `json:"heroes"`
-	Artifacts    int             `json:"distinctArtifacts"`
-	Flawless     int             `json:"flawlessExpeditions"`
-	Treasure     int64           `json:"treasureGold"`
+	Wallet        int64                        `json:"wallet"`
+	Best          int                          `json:"best_floor"`
+	Games         int                          `json:"games"`
+	Wins          int                          `json:"wins"`
+	Inventory     map[string]int               `json:"merchant_inventory"`
+	LegacyGear    map[string]string            `json:"equipment,omitempty"`
+	Loadouts      map[string]map[string]string `json:"equipmentByHero"`
+	SelectedHero  string                       `json:"selectedHero"`
+	migratedGear  bool
+	migratedKills bool
+	Completed     map[string]bool `json:"completed"`
+	Kills         map[string]int  `json:"kills"`
+	Resources     map[string]int  `json:"resources"`
+	Crafted       map[string]int  `json:"crafted"`
+	Levels        map[string]int  `json:"equipmentLevels"`
+	Bosses        map[string]int  `json:"flawlessBosses"`
+	BossKills     int             `json:"bossKills"`
+	Heroes        map[string]bool `json:"heroes"`
+	Artifacts     int             `json:"distinctArtifacts"`
+	AcquiredGear  map[string]bool `json:"acquiredGear,omitempty"`
+	Flawless      int             `json:"flawlessExpeditions"`
+	Treasure      int64           `json:"treasureGold"`
 }
 
 func newAccount() *account {
@@ -579,6 +582,31 @@ func (c *catalog) shop(a *account, m model, cmd command) bool {
 		a.Loadouts[hero] = slots
 		return true
 	}
+	if cmd.Type == "sell" {
+		if !gear || m.vendor() == "" || cmd.Vendor == "" || cmd.Vendor == "Profile" ||
+			!slices.Contains([]string{"Blacksmith", "BlackMarket", "Merchant"}, cmd.Vendor) ||
+			a.Inventory[id] != 1 || m.Value < 0 || a.Wallet > math.MaxInt64-m.Value {
+			return false
+		}
+		if a.AcquiredGear == nil {
+			a.AcquiredGear = map[string]bool{}
+			for owned, count := range a.Inventory {
+				if count > 0 {
+					a.AcquiredGear[owned] = true
+				}
+			}
+		}
+		for _, slots := range a.Loadouts {
+			for slot, equipped := range slots {
+				if equipped == id {
+					delete(slots, slot)
+				}
+			}
+		}
+		delete(a.Inventory, id)
+		a.Wallet += m.Value
+		return true
+	}
 	p := m.Price
 	qty := purchaseQuantity(cmd.Quantity)
 	if cmd.Type != "buy" || p == nil || m.vendor() == "" || cmd.Vendor != m.vendor() ||
@@ -602,10 +630,14 @@ func (c *catalog) shop(a *account, m model, cmd command) bool {
 	if k == "Resource" {
 		a.Resources[id] += qty
 	}
-	if k == "Artifact" {
+	previouslyAcquired := a.AcquiredGear[id]
+	if a.AcquiredGear != nil && gear {
+		a.AcquiredGear[id] = true
+	}
+	if k == "Artifact" && !previouslyAcquired {
 		a.Artifacts++
 	}
-	if gear && len(p.Materials) > 0 {
+	if gear && len(p.Materials) > 0 && !previouslyAcquired {
 		key := strings.ToLower(k)
 		a.Crafted[key]++
 		a.Levels[key] = a.Crafted[key]

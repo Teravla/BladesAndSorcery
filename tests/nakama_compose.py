@@ -9,7 +9,7 @@ import subprocess
 import time
 from urllib import request, error
 
-VERSION = "bas7-v3.5"
+VERSION = "bas7-v3.6"
 BASE = "http://127.0.0.1:%d/v2/" % int(os.getenv("BAS7_NAKAMA_PORT", "7350"))
 BASIC = "Basic " + base64.b64encode(b"defaultkey:").decode()
 
@@ -204,7 +204,7 @@ def run():
                 goal = previous[goal]
             command(state["leader"], "next_room", target=str(goal))
         else:
-            assert state["phase"] == "combat"
+            assert state["phase"] == "combat", (state["phase"], state.get("endReason"))
             target = next(e["id"] for e in state["enemies"] if e["hp"] > 0)
             command(state["currentTurn"][2:], "attack", target=target)
     assert state["room"] == 8 and any(e["boss"] for e in state["enemies"])
@@ -223,10 +223,9 @@ def run():
         profile = rpc(token, "profile")["profile"]
         assert profile["games"] == 1 and sum(profile["resources"].values()) > 0
         assert profile["wallet"] == ends[0]["state"]["rewards"][uid]
-        assert (
-            json.loads(call("account", {}, token, "GET")["wallet"]).get("gold", 0)
-            == profile["wallet"]
-        )
+        wallet = json.loads(call("account", {}, token, "GET")["wallet"])
+        assert wallet.get("gold", 0) == profile["wallet"]
+        assert {k[6:]: v for k, v in wallet.items() if k.startswith("kills:")} == profile["kills"]
         if profile["wins"]:
             assert profile["heroes"]["WARRIOR"] and profile["completed"]["D01"]
     token = users[state["leader"]]
@@ -294,6 +293,12 @@ def run():
     assert call(
         path, dict(version=VERSION, type="equip", hero="MAGE", item="AshBomb"), buyer
     ).get("error")
+    rpc(buyer, "equip", item="AshBomb")
+    sale = dict(item="AshBomb", vendor="Merchant", transaction=secrets.token_hex(16))
+    for reply in repeat(lambda: rpc(buyer, "sell", **sale)):
+        assert reply["profile"]["wallet"] == before - 35
+        assert "AshBomb" not in reply["profile"]["merchant_inventory"]
+        assert not reply["profile"]["equipmentByHero"]["ADVENTURER"]
     winner = next(t for t in users.values() if rpc(t, "profile")["profile"]["wins"])
     profile = rpc(winner, "profile")["profile"]
     if not profile["merchant_inventory"].get("PeasantTunic"):

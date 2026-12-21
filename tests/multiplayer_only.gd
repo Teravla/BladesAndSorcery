@@ -2,24 +2,7 @@ extends SceneTree
 
 const Main = preload("res://main.tscn")
 const AccountStore = preload("res://core/account_store.gd")
-const Store = preload("res://core/store.gd")
 const Expedition = preload("res://core/expedition_v3.gd")
-
-
-class FakeClient extends Node:
-	signal message_received(message: Dictionary)
-	signal disconnected(reason: String)
-	signal failed(reason: String)
-	var logins := []
-	var messages := []
-
-	func login(email: String, password: String, nickname: String, register: bool, starters: Dictionary, link_itch := false) -> void:
-		logins.append({"email": email, "password": password, "nickname": nickname,
-			"register": register, "starters": starters, "link_itch": link_itch})
-
-	func send(message: Dictionary) -> void:
-		messages.append(message.duplicate(true))
-
 
 class FakeTransport extends Node:
 	signal packet_received(packet: Dictionary)
@@ -77,6 +60,14 @@ class FakeRewardSession extends RefCounted:
 				for slot in slots.keys():
 					if slots[slot] == command.item:
 						slots.erase(slot)
+			"sell":
+				var item: Dictionary = preload("res://models/v3_loader.gd").load_catalog().items[command.item]
+				profile.wallet += int(item.attributes.value)
+				profile.merchant_inventory.erase(command.item)
+				for slots in profile.equipmentByHero.values():
+					for slot in slots.keys():
+						if slots[slot] == command.item:
+							slots.erase(slot)
 			"shop_hero":
 				profile.selectedHero = command.hero
 		return {"status": 200, "profile": profile}
@@ -100,65 +91,15 @@ func _run() -> void:
 	app.screen.get_node("Multiplayer").pressed.emit()
 	await process_frame
 	assert(app.overlay.visible)
-	var online = app.overlay.get_child(0)
-	assert(online.email != null and not online.local)
-	assert(not online.panel.find_children("*", "Button", true, false).any(
-		func(button): return button.text == "Serveur local"))
-	online._disconnect_signals()
-	var client := FakeClient.new()
-	root.add_child(client)
-	online.client = client
-	var signup: Array = online.panel.find_children("*", "Button", true, false).filter(
-		func(button): return button.text == "Créer un compte")
-	assert(signup.size() == 1)
-	signup[0].pressed.emit()
-	assert(online.username.visible and online.panel.find_children("*", "OptionButton", true, false).is_empty())
-	online.email.text = "joueur@example.invalid"
-	online.password.text = "fixture-password"
-	online.username.text = "Joueur"
-	online._authenticate(true)
-	assert(client.logins.size() == 1 and client.logins[0].register)
-	assert(client.logins[0].starters == Store.DEFAULT_STARTERS)
-	assert(online.password.text.is_empty())
-	var login_tab: Array = online.panel.find_children("*", "Button", true, false).filter(
-		func(button): return button.text == "Connexion")
-	assert(login_tab.size() == 1)
-	login_tab[0].pressed.emit()
-	online.password.text = "fixture-password"
-	online._authenticate(false)
-	assert(client.logins.size() == 2 and not client.logins[1].register)
-	assert(client.logins[1].starters.is_empty())
-	app.itch_link_pending = true
-	online.password.text = "fixture-password"
-	online._authenticate(false)
-	assert(client.logins.size() == 3 and client.logins[2].link_itch)
-	app.itch_link_pending = false
-
-	online.local = true
-	online._local_login()
-	assert(online.panel.find_children("*", "OptionButton", true, false).is_empty())
-	online.username.text = "Joueur"
-	online.password.text = "fixture-password"
-	online.login_mode = "register"
-	online._connected()
-	assert(client.messages.size() == 1 and client.messages[0].starters == Store.DEFAULT_STARTERS)
-	assert(online.password.text.is_empty())
-	online.password.text = "fixture-password"
-	online.login_mode = "login"
-	online._connected()
-	assert(client.messages.size() == 2 and not client.messages[1].has("starters"))
-
-	online.local = false
-	online.client = null
-	client.free()
-	online._use_server(false)
+	assert(app.overlay.find_children("*", "LineEdit", true, false).is_empty())
+	app.close_modal()
 	app.nakama.username = "Joueur"
 	app.nakama.uid = account_id
 	app.nakama.profile = {"display_name": "Ancien alias", "wallet": 0, "best_floor": 0, "run": {}, "solo": {}}
 	app.nakama.profile.heroes = {"ADVENTURER": true, "WARRIOR": true}
 	app.nakama.profile.equipmentByHero = {"ADVENTURER": {}, "WARRIOR": {}}
 	app.nakama.authenticated.emit()
-	app.nakama._welcome()
+	app.screen.get_node("Multiplayer").pressed.emit()
 	assert(app.screen.name == "Lobby" and not app.overlay.visible)
 	assert(app.store.player_name == "Joueur")
 	var lobby_view: Texture2D = app.screen.get_node("Background").texture
@@ -215,6 +156,7 @@ func _run() -> void:
 		await process_frame
 		var last_row: Control = app.screen.shop_list.get_child(app.screen.shop_list.get_child_count() - 2)
 		assert(last_row.get_global_rect().end.y <= scroll.get_global_rect().end.y)
+		assert(scroll.get_v_scroll_bar().get_global_rect().position.x - last_row.get_global_rect().end.x >= 10)
 		var interior: Texture2D = app.screen.get_node("Background").texture
 		assert(interior != lobby_view and interior.resource_path not in portraits and interior.resource_path not in interiors)
 		interiors.append(interior.resource_path)
@@ -357,8 +299,48 @@ func _run() -> void:
 	app.screen.rows.Heartstone.button.pressed.emit()
 	app.screen.find_child("LinkSlimeBall", true, false).pressed.emit()
 	assert(app.screen.shop == "Merchant" and app.screen.selected == "SlimeBall")
+	assert(app.screen.find_child("CloseItem", true, false).text == "Retour")
+	app.screen.find_child("CloseItem", true, false).pressed.emit()
+	assert(app.screen.shop == "BlackMarket" and app.screen.selected == "Heartstone")
+	app.screen.find_child("LinkSlimeBall", true, false).pressed.emit()
 	app.screen.find_child("LinkHeartstone", true, false).pressed.emit()
 	assert(app.screen.shop == "BlackMarket" and app.screen.selected == "Heartstone")
+	app.screen.find_child("CloseItem", true, false).pressed.emit()
+	assert(app.screen.shop == "Merchant" and app.screen.selected == "SlimeBall")
+	app.screen.find_child("CloseItem", true, false).pressed.emit()
+	assert(app.screen.shop == "BlackMarket" and app.screen.selected == "Heartstone")
+	app.screen.find_child("CloseItem", true, false).pressed.emit()
+	reward_session.profile.equipmentByHero.ADVENTURER = {"Artifact1": "Heartstone"}
+	reward_session.profile.equipmentByHero.WARRIOR = {"Artifact1": "Heartstone"}
+	app.screen._refresh_shop()
+	var sale_value: int = app.screen.catalog.items.Heartstone.attributes.value
+	var gold_before_sale: int = reward_session.profile.wallet
+	var right_click := InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	app.screen.find_child("Artifact1", true, false).gui_input.emit(right_click)
+	assert(app.overlay.visible)
+	var sell_buttons: Array = app.overlay.find_children("*", "Button", true, false).filter(func(button): return button.text == "Vendre")
+	assert(sell_buttons.size() == 1)
+	sell_buttons[0].pressed.emit()
+	assert(not reward_session.profile.merchant_inventory.has("Heartstone"))
+	assert(reward_session.profile.wallet == gold_before_sale + sale_value)
+	assert(reward_session.profile.equipmentByHero.ADVENTURER.is_empty())
+	assert(reward_session.profile.equipmentByHero.WARRIOR.is_empty())
+	reward_session.profile.merchant_inventory.AshBomb = 1
+	reward_session.profile.equipmentByHero.ADVENTURER.Artifact1 = "AshBomb"
+	app.screen._populate_shop_list()
+	await process_frame
+	await process_frame
+	var merchant_source: Vector2 = app.screen.find_child("Artifact1", true, false).get_global_rect().get_center()
+	var merchant_target: Vector2 = app.screen.rows.AshBomb.button.get_global_rect().get_center()
+	_begin_drag(merchant_source, merchant_target)
+	await process_frame
+	assert(app.screen.preview_slot == "Inventory")
+	_release_drag(merchant_target)
+	await process_frame
+	await process_frame
+	assert(not reward_session.profile.equipmentByHero.ADVENTURER.has("Artifact1"))
 	app.screen.back()
 	reward_session.profile.merchant_inventory = {
 		"MilitiaSword": 1, "IronIngot": 2, "AshBomb": 1, "HeavyRing": 1, "DragonHeartCore": 1, "AncienObjet": 2}
@@ -385,6 +367,9 @@ func _run() -> void:
 	assert(app.screen.preview_slot == "Weapon")
 	assert(app.screen.find_child("StatsHeading", true, false).text == "Aperçu")
 	assert(app.screen.find_child("StatDamageMin", true, false).text != base_damage)
+	var preview_damage: Label = app.screen.find_child("StatDamageMin", true, false)
+	var expected_color: Color = Color("64d98a") if int(preview_damage.text) > int(base_damage) else app.u.RED
+	assert(preview_damage.get_theme_color("font_color") == expected_color)
 	assert(not reward_session.profile.equipmentByHero.ADVENTURER.has("Weapon"))
 	var move_away := InputEventMouseMotion.new()
 	move_away.position = Vector2(1430, 890)
@@ -411,7 +396,18 @@ func _run() -> void:
 	assert(reward_session.last_command.slot == "Weapon")
 	assert(reward_session.profile.equipmentByHero.ADVENTURER.Weapon == "MilitiaSword")
 	assert(app.screen.find_child("StatDamageMin", true, false).text != base_damage)
+	source = app.screen.find_child("Weapon", true, false).get_global_rect().get_center()
+	destination = app.screen.rows.MilitiaSword.button.get_global_rect().get_center()
+	_begin_drag(source, destination)
+	await process_frame
+	assert(app.screen.preview_slot == "Inventory")
+	_release_drag(destination)
+	await process_frame
+	await process_frame
+	assert(reward_session.last_command.type == "unequip")
+	assert(not reward_session.profile.equipmentByHero.ADVENTURER.has("Weapon"))
 	app.screen.rows.MilitiaSword.button.pressed.emit()
+	app.screen.find_child("Equip", true, false).pressed.emit()
 	assert(app.screen.find_child("Equip", true, false).text == "Retirer")
 	app.screen.find_child("Equip", true, false).pressed.emit()
 	assert(not reward_session.profile.equipmentByHero.ADVENTURER.has("Weapon"))
@@ -434,6 +430,8 @@ func _run() -> void:
 	await process_frame
 	assert(app.screen.preview_slot == "Artifact1")
 	assert(app.screen.find_child("StatDodge", true, false).text != base_dodge)
+	assert(app.screen.find_child("StatDodge", true, false).get_theme_color("font_color") == app.u.RED)
+	assert(app.screen.find_child("StatStun", true, false).get_theme_color("font_color") == Color("64d98a"))
 	assert(reward_session.profile.equipmentByHero.ADVENTURER.Artifact1 == "AshBomb")
 	_release_drag(destination)
 	await process_frame
@@ -757,7 +755,8 @@ func _run() -> void:
 	await process_frame
 	assert(app.overlay.visible)
 	app.nakama.authenticated.emit()
-	app.nakama._welcome()
+	app.close_modal()
+	app.screen.get_node("Multiplayer").pressed.emit()
 	assert(app.screen.name == "Lobby" and not app.overlay.visible)
 	var file: String = app.dungeon_progress_directory.path_join(account_id + ".json")
 	app.free()

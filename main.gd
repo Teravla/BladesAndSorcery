@@ -33,7 +33,6 @@ var tutorial := false
 var tutorial_to_creation := false
 var _preview_resolution := ""
 var _preview_fullscreen := false
-var itch_link_pending := false
 
 @onready var overlay: ColorRect = $Overlay
 @onready var music: AudioStreamPlayer = $Music
@@ -50,7 +49,7 @@ func _ready() -> void:
 	_extend_background.call_deferred()
 	soundtrack("launch_menu")
 	var args := OS.get_cmdline_user_args()
-	var requested := "--itch-auto" in args or "--itch-link" in args
+	var requested := "--itch-auto" in args
 	if OS.get_environment("ITCHIO_API_KEY").strip_edges().is_empty():
 		if requested:
 			message.call_deferred("Connexion itch.io indisponible",
@@ -58,11 +57,7 @@ func _ready() -> void:
 		return
 	if OS.has_feature("editor") and not requested and not nakama.local_mode():
 		return
-	itch_link_pending = "--itch-link" in args
-	if itch_link_pending:
-		screen._online.call_deferred(true)
-	else:
-		_start_itch.call_deferred()
+	_start_itch.call_deferred()
 
 
 func _start_itch() -> void:
@@ -112,22 +107,6 @@ func _new_session() -> void:
 
 func flush_profile() -> bool:
 	return await store.flush() if store is AccountStore else true
-
-
-func logout() -> void:
-	if not await flush_profile():
-		message("Synchronisation impossible", "Les dernières modifications ne sont pas sur Nakama. Vous pouvez réessayer ou les abandonner.", _logout_now, "Abandonner")
-		return
-	_logout_now()
-
-
-func _logout_now() -> void:
-	store.detach()
-	nakama.sign_out()
-	nakama = null
-	_new_session()
-	game = Adventure.new()
-	home()
 
 
 func configure() -> void:

@@ -180,11 +180,15 @@ func _build_bag(panel: Panel) -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	u.place(panel, _scroll, Rect2(12, 150, 390, 320))
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_right", 12)
+	_scroll.add_child(margin)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 6)
-	_scroll.add_child(list)
-	for target in [panel, _scroll, list]:
+	margin.add_child(list)
+	for target in [panel, _scroll, margin, list]:
 		target.set_drag_forwarding(Callable(), _can_drop.bind(""), _drop.bind(""))
 
 	# Conserver l'index réel du premier exemplaire malgré le filtre et les piles.
@@ -203,9 +207,9 @@ func _build_bag(panel: Panel) -> void:
 		var button := u.button(list, "", Rect2(), Callable(), "ghost")
 		button.custom_minimum_size.y = 56
 		_bag_buttons[id] = button
-		_row(button, id, stacks[id].index, "", data.type, "%s · valeur %d" % [Items.TYPES[data.type], data.value], 366)
+		_row(button, id, stacks[id].index, "", data.type, "%s · valeur %d" % [Items.TYPES[data.type], data.value], 350)
 		if stacks[id].quantity > 1:
-			u.label(button, "×%d" % stacks[id].quantity, Rect2(272, 4, 84, 22), 16, Kit.GOLD, Kit.RIGHT)
+			u.label(button, "×%d" % stacks[id].quantity, Rect2(256, 4, 84, 22), 16, Kit.GOLD, Kit.RIGHT)
 	if _bag_buttons.is_empty():
 		var message := "Votre sac est vide.\nVainquez des ennemis pour trouver du butin." if count == 0 else "Aucun objet dans cette catégorie."
 		u.paragraph(panel, message, Rect2(38, 240, 338, 126), 20, Kit.MUTED, Kit.CENTER)

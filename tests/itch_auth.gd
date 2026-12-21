@@ -147,13 +147,6 @@ func _run() -> void:
 	startup.auth_error = ""
 	await app._start_itch()
 	assert(app.screen.name == "Home" and not app.store.is_guest() and not app.overlay.visible)
-	app.store.detach()
-	app.home()
-	app.itch_link_pending = true
-	app.screen._online(true)
-	startup.authenticated.emit()
-	startup._welcome()
-	assert(not app.itch_link_pending and app.screen.name == "Home" and not app.overlay.visible)
 	app.screen.get_node("Multiplayer").pressed.emit()
 	assert(app.screen.name == "Lobby" and app.store.session == startup)
 	app.queue_free()

@@ -15,7 +15,7 @@ import (
 	"github.com/heroiclabs/nakama-common/runtime"
 )
 
-const protocol = "bas7-v3.5"
+const protocol = "bas7-v3.6"
 
 type command struct {
 	Version     string `json:"version"`
@@ -152,7 +152,7 @@ func (c *catalog) trade(b *batch, uid string, cmd command) (response, error) {
 	var old receipt
 	var found bool
 	var err error
-	if cmd.Type == "buy" {
+	if cmd.Type == "buy" || cmd.Type == "sell" {
 		if _, err := hex.DecodeString(cmd.Transaction); len(cmd.Transaction) != 32 || err != nil {
 			return response{Error: "Identifiant d’achat invalide."}, nil
 		}
@@ -167,7 +167,15 @@ func (c *catalog) trade(b *batch, uid string, cmd command) (response, error) {
 		return out, err
 	}
 	if found {
-		if old.Item != cmd.Item || c.items[old.Item].vendor() != cmd.Vendor || purchaseQuantity(old.Quantity) != purchaseQuantity(cmd.Quantity) {
+		oldType := old.Type
+		if oldType == "" {
+			oldType = "buy"
+		}
+		oldVendor := old.Vendor
+		if oldVendor == "" && oldType == "buy" {
+			oldVendor = c.items[old.Item].vendor()
+		}
+		if oldType != cmd.Type || old.Item != cmd.Item || oldVendor != cmd.Vendor || purchaseQuantity(old.Quantity) != purchaseQuantity(cmd.Quantity) {
 			out.Error = "Reçu incohérent."
 		}
 		return out, nil
@@ -176,8 +184,8 @@ func (c *catalog) trade(b *batch, uid string, cmd command) (response, error) {
 		out.Error = "Achat ou équipement refusé. Vérifiez le solde, les matériaux et l’inventaire."
 		return out, nil
 	}
-	if cmd.Type == "buy" {
-		if err = b.put(receipts, cmd.Transaction, uid, receipt{Item: cmd.Item, Quantity: purchaseQuantity(cmd.Quantity)}); err != nil {
+	if cmd.Type == "buy" || cmd.Type == "sell" {
+		if err = b.put(receipts, cmd.Transaction, uid, receipt{Item: cmd.Item, Quantity: purchaseQuantity(cmd.Quantity), Type: cmd.Type, Vendor: cmd.Vendor}); err != nil {
 			return out, err
 		}
 	}
@@ -226,7 +234,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 	switch cmd.Type {
 	case "ping":
 		return response{Status: "ok"}, nil
-	case "buy", "equip", "unequip", "shop_hero":
+	case "buy", "sell", "equip", "unequip", "shop_hero":
 		return c.trade(b, uid, cmd)
 	}
 	var m membership
@@ -248,7 +256,7 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 		if r.Phase != "ended" && r.player(uid) != nil {
 			out.Active = r.ID
 		}
-		if a.migratedGear || b.versions[runtime.StorageRead{Collection: profiles, Key: "profile", UserID: uid}] == "" {
+		if a.migratedGear || a.migratedKills || b.versions[runtime.StorageRead{Collection: profiles, Key: "profile", UserID: uid}] == "" {
 			err = b.saveAccount(uid, a, nil)
 		}
 		return out, err
