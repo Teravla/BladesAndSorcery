@@ -238,6 +238,12 @@ func apply_action(user_id: String, command: Dictionary) -> bool:
 	if player.is_empty():
 		return false
 	match command.type:
+		"start_solo":
+			if _state.phase != "selection" or _state.players.size() != 1:
+				return false
+			_state.leader = user_id
+			_begin_expedition()
+			return true
 		"equipment":
 			return set_equipment(user_id, command.get("slots"))
 		"select":
@@ -364,7 +370,7 @@ func _enter_room() -> void:
 		enemy.id = "%s_%d_%d" % [id, _state.room, i]
 		enemy.type = id
 		var name_rng := RandomNumberGenerator.new()
-		name_rng.seed = hash(enemy.id)
+		name_rng.seed = hash([_rng.state, enemy.id])
 		enemy.name = Actors.enemy_name(id.capitalize(), name_rng)
 		enemy.score = int(stats.Score)
 		enemy.shieldIntact = id == "GOBLIN"

@@ -213,6 +213,7 @@
         </xs:sequence>
         <xs:attribute name="id" type="EnemyId" use="required"/>
         <xs:attribute name="damageType" type="EnemyDamageType" use="required"/>
+        <xs:attribute name="localAgility" type="ProbabilityType" use="required"/>
         <xs:assert test="(@id = 'ASSASSIN' and Ability/@id = 'ambush') or (@id = 'GOBLIN' and Ability/@id = 'scrap_shield') or
             (@id = 'LICH' and Ability/@id = 'death_mark') or (@id = 'SLIME' and Ability/@id = 'sticky_residue') or
             (@id = 'SUCCUBUS' and Ability/@id = 'life_drain') or (@id = 'WOLF' and Ability/@id = 'pack_hunt')"/>

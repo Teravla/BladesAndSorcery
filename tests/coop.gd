@@ -2,6 +2,8 @@ extends SceneTree
 
 const Coop = preload("res://core/coop.gd")
 const Actors = preload("res://core/actors.gd")
+# Quatre objets et quatre survivants à la fin de la première salle.
+const SHARED_LOOT_SEED := 37
 
 
 func _players(count: int) -> Array:
@@ -57,7 +59,7 @@ func _nakama_replay() -> void:
 	assert(Run.valid_hero(skilled[0].hero, talent_profile))
 	assert(not Run.valid_hero(skilled[0].hero, {"earned": {}}))
 	var skill_run = Run.new()
-	assert(skill_run.start("skills", skilled, 14))
+	assert(skill_run.start("skills", skilled, SHARED_LOOT_SEED))
 	assert(skill_run.state.heroes[0].hero.hp > skill_run.state.heroes[1].hero.hp)
 	assert(skill_run.apply(skill_run.encode(skilled[0].uid, {"type": "skill", "index": 0})))
 	assert(skill_run.state.heroes[0].special_used)
@@ -108,7 +110,7 @@ func _nakama_replay() -> void:
 	assert(not Run.new().restore(saved))
 	# Les déplacements d’équipement doivent survivre à la relecture du journal.
 	var gear = Run.new()
-	assert(gear.start("test", players, 14))
+	assert(gear.start("test", players, SHARED_LOOT_SEED))
 	while gear.state.phase == "fight":
 		var active: int = int(gear.state.active_id.trim_prefix("p"))
 		assert(gear.apply(gear.encode(players[active].uid, {"type": "attack", "index": 0})))
@@ -122,7 +124,7 @@ func _nakama_replay() -> void:
 	assert(loaded.state == gear.state and "RingOfVigor" in loaded.state.shared and loaded.members()[0].name == "p2")
 	# Ancien coffre à trois objets pour quatre joueurs, avec un choix en cours.
 	var prior = Run.new()
-	assert(prior.start("test", players, 4))
+	assert(prior.start("test", players, 78))
 	prior.engine.classic_economy = true
 	prior.engine.manual_loot = true
 	while prior.state.phase == "fight":
@@ -205,7 +207,7 @@ func _common_replay() -> void:
 			"hero": {"name": "Guerrier", "kind": "Warrior", "personality": "Standard", "artifact": "RingOfVigor"}})
 	var a = Run.new()
 	var b = Run.new()
-	assert(a.start("test", players, 14) and b.start("test", players, 14))
+	assert(a.start("test", players, SHARED_LOOT_SEED) and b.start("test", players, SHARED_LOOT_SEED))
 	var profiles := [{"wallet": 999999999, "games": 0, "wins": 0, "best_floor": 0, "earned": {}},
 		{"wallet": 0, "games": 0, "wins": 0, "best_floor": 0, "earned": {}}]
 	while a.state.phase == "fight":
@@ -241,7 +243,7 @@ func _common_replay() -> void:
 
 	# Une ancienne partie rejoue ses votes puis transfère les sacs individuels.
 	var old = Run.new()
-	assert(old.start("test", players, 14))
+	assert(old.start("test", players, SHARED_LOOT_SEED))
 	old.engine.classic_economy = true
 	while old.state.phase == "fight":
 		var active: int = int(old.state.active_id.trim_prefix("p"))
@@ -269,7 +271,7 @@ func _common_replay() -> void:
 		assert(catching_up.apply(move, waiting_profile, "p0"))
 	# Les anciennes parties passaient de salle sans confirmation.
 	var old_ready = Run.new()
-	assert(old_ready.start("old-ready", players, 14))
+	assert(old_ready.start("old-ready", players, SHARED_LOOT_SEED))
 	while old_ready.state.phase == "fight":
 		var active: int = int(old_ready.state.active_id.trim_prefix("p"))
 		assert(old_ready.apply(old_ready.encode(players[active].uid, {"type": "attack", "index": 0})))
@@ -281,7 +283,8 @@ func _common_replay() -> void:
 	assert(migrated_ready.state == old_ready.state and migrated_ready.engine.require_ready)
 	# La génération et les actions historiques utilisent l’ancienne courbe.
 	var old_difficulty = Run.new()
-	assert(old_difficulty.start("old-difficulty", players, 14, false))
+	# Ce scénario doit survivre à deux salles pour rejouer le changement de courbe.
+	assert(old_difficulty.start("old-difficulty", players, 280, false))
 	var initial_old: Dictionary = old_difficulty.data.duplicate(true)
 	initial_old.erase("initial_gradual")
 	initial_old.erase("difficulty_moves")
@@ -313,7 +316,7 @@ func _common_replay() -> void:
 	assert(second_restore.state == migrated_difficulty.state)
 	assert(second_restore.digest == JSON.stringify(migrated_difficulty.state).sha256_text())
 	var old_variants = Run.new()
-	assert(old_variants.start("old-variants", players, 14, true, false))
+	assert(old_variants.start("old-variants", players, SHARED_LOOT_SEED, true, false))
 	while old_variants.state.phase == "fight":
 		var active: int = int(old_variants.state.active_id.trim_prefix("p"))
 		assert(old_variants.apply(old_variants.encode(players[active].uid, {"type": "attack", "index": 0})))
@@ -609,7 +612,7 @@ func _revival() -> void:
 	_invalid(game, "p0", {"type": "revive", "index": 3.5})
 	assert(game.act("p0", rescue))
 	var state := game.snapshot()
-	assert(state.heroes[3].revived and state.heroes[3].hero.hp == 63)
+	assert(state.heroes[3].revived and state.heroes[3].hero.hp == 65)
 	assert(state.turn == 1 and state.active_id == "p1" and game._pending == ["p1"])
 	game._state.heroes[3].hero.hp = 0
 	_invalid(game, "p1", rescue)

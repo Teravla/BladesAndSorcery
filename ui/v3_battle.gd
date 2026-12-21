@@ -150,7 +150,9 @@ func back() -> void:
 func shortcut(key: Key) -> void:
 	if state.get("phase") not in ["combat", "reward", "ended"]:
 		return
-	if key == KEY_I:
+	if key == KEY_M and state.phase in ["combat", "reward"]:
+		_show_map()
+	elif key == KEY_I:
 		if not _animating:
 			inventory()
 	elif key >= KEY_1 and key <= KEY_3 and _can_attack():
@@ -256,7 +258,10 @@ func _apply_state(next_state: Dictionary) -> void:
 	_clear_dynamic()
 	var status := get_node("Status") as Label
 	var dungeon := Dungeons.by_transport(dungeons, str(state.dungeon))
-	status.text = "Salle %d · %s" % [int(state.room), str(dungeon.get("name", state.dungeon))]
+	var number := int(state.currentRoom) + 1 if not state.get("map", []).is_empty() else int(state.room)
+	status.text = "Salle %d · %s" % [number, str(dungeon.get("name", state.dungeon))]
+	if state.get("leader") == app.nakama.uid:
+		status.text += " · Vous êtes chef"
 	$Title.text = "Blades & Sorcery · Préparation" if state.phase == "selection" else "Blades & Sorcery · Expédition"
 	$Tint.color.a = 0.82 if state.phase == "selection" else 0.25
 	return_button.position = Vector2(1150, 835) if state.phase == "selection" else Vector2(1150, 25)
@@ -346,12 +351,11 @@ func _expedition(status: Label) -> void:
 			u.label(dynamic, "Récompense : %d or" % _reward_amount, Rect2(620, 755, 450, 40), 18, u.SEA, u.CENTER)
 		u.button(dynamic, "Retour à la taverne", Rect2(1110, 765, 270, 50), leave, "primary")
 	if not state.get("map", []).is_empty() and state.phase in ["combat", "reward"]:
-		var minimap := DungeonMap.new()
-		minimap.rooms = state.map
-		minimap.current_room = int(state.currentRoom)
+		var minimap := _new_map()
+		minimap.name = "Minimap"
 		minimap.compact = true
-		minimap.tooltip_text = "Agrandir la carte"
-		u.place(dynamic, minimap, Rect2(1265, 810, 115, 80))
+		minimap.tooltip_text = "Ouvrir la carte du donjon (M)"
+		u.place(dynamic, minimap, Rect2(35, 18, 272, 108))
 		minimap.room_selected.connect(func(_room_id): _show_map())
 	var log_y := 825
 	for entry in state.log.slice(maxi(0, state.log.size() - 2)):
@@ -528,7 +532,8 @@ func _animate_hit(attacker: Fighter, defender: Fighter, before: Dictionary, afte
 
 
 func _selection(status: Label) -> void:
-	status.text = "Préparation du groupe · " + str(state.dungeon)
+	var dungeon := Dungeons.by_transport(dungeons, str(state.dungeon))
+	status.text = "Préparation du groupe · " + str(dungeon.get("name", state.dungeon))
 	u.label(dynamic, "Équipe · %d/4" % state.players.size(), Rect2(70, 145, 500, 45), 22, u.GOLD)
 	var y := 205
 	for player in state.players:
@@ -541,8 +546,12 @@ func _selection(status: Label) -> void:
 		u.label(dynamic, "Ready" if player.get("ready", false) else "En attente",
 			Rect2(390, y, 155, 32), 17, u.SEA if player.get("ready", false) else u.MUTED)
 		u.label(dynamic, hero_name, Rect2(70, y + 34, 330, 32), 16, u.MUTED)
-		u.button(dynamic, "Voter chef", Rect2(390, y + 33, 155, 32),
-			func(id = str(player.userId)): client.vote_leader(id), "ghost")
+		if state.players.size() == 1:
+			u.label(dynamic, "Chef du groupe", Rect2(390, y + 33, 190, 32), 17, u.GOLD)
+		else:
+			var voted: bool = state.get("leaderVotes", {}).get(app.nakama.uid) == player.userId
+			u.button(dynamic, "Votre vote" if voted else "Voter chef", Rect2(390, y + 33, 155, 32),
+				func(id = str(player.userId)): client.vote_leader(id), "selected" if voted else "ghost")
 		var gear: Dictionary = player.get("equipment", {})
 		if not gear.is_empty():
 			var detail: Label = u.label(dynamic, " · ".join(gear.values()), Rect2(70, y + 66, 475, 26), 15, u.GOLD)
@@ -574,6 +583,13 @@ func _selection(status: Label) -> void:
 		Rect2(820, 505, 260, 55), func(): client.ready(not is_ready), "primary")
 	ready_button.name = "Ready"
 	ready_button.disabled = own == null
+	if state.players.size() == 1 and own != null:
+		ready_button.position.x = 660
+		var solo: Button = u.button(dynamic, "Partir seul", Rect2(960, 505, 260, 55),
+			func(): client.start_solo(), "multiplayer")
+		solo.name = "StartSolo"
+		u.label(dynamic, "Partez immédiatement en tant que chef ou attendez d’autres joueurs.",
+			Rect2(600, 570, 740, 48), 16, u.MUTED, u.CENTER)
 
 
 func _combat(status: Label) -> void:
@@ -617,7 +633,19 @@ func _reward(status: Label) -> void:
 			and str(state.dungeon) != "hell" and state.map[int(state.bossRoom)].cleared:
 		var finish_button: Button = u.button(dynamic, "Terminer", Rect2(600, 755, 235, 44), func(): client.next_room("finish"), "primary")
 		finish_button.name = "NextRoom"
+	elif not state.get("map", []).is_empty():
+		var caption := "Choisir une salle   [M]" if state.leader == app.nakama.uid else "Voir la carte   [M]"
+		u.button(dynamic, caption, Rect2(680, 755, 330, 48), _show_map, "primary")
 	_escape_buttons()
+
+
+func _new_map() -> DungeonMap:
+	var view := DungeonMap.new()
+	view.rooms = state.map
+	view.current_room = int(state.currentRoom)
+	view.boss_room = int(state.get("bossRoom", -1))
+	view.infinite = state.dungeon == "hell"
+	return view
 
 
 func _show_map() -> void:
@@ -625,34 +653,78 @@ func _show_map() -> void:
 	if rooms.is_empty():
 		return
 	var overlay = app.modal(app.close_modal)
-	var panel: Panel = u.panel(overlay, Rect2(180, 90, 1080, 720))
+	var panel: Panel = u.panel(overlay, Rect2(104, 66, 1232, 768))
 	panel.name = "DungeonMapPanel"
-	u.label(panel, "Carte du donjon", Rect2(30, 20, 1020, 45), 26, u.GOLD, u.CENTER, true)
-	var map_view := DungeonMap.new()
-	map_view.rooms = rooms
-	map_view.current_room = int(state.currentRoom)
-	u.place(panel, map_view, Rect2(30, 80, 730, 540))
-	var info: Label = u.label(panel, "Sélectionnez une salle", Rect2(785, 105, 260, 210), 18, u.IVORY)
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var move: Button = u.button(panel, "Aller dans cette salle", Rect2(785, 380, 260, 48), func():
+	var dungeon := Dungeons.by_transport(dungeons, str(state.dungeon))
+	u.label(panel, "Carte du donjon", Rect2(32, 13, 540, 47), 30, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	u.label(panel, str(dungeon.get("name", state.dungeon)), Rect2(34, 55, 550, 32), 18, u.MUTED)
+	var secured := rooms.filter(func(room): return room.get("cleared", false)).size()
+	u.label(panel, "Salles sécurisées   %d / %d" % [secured, rooms.size()],
+		Rect2(644, 21, 350, 36), 18, u.IVORY, u.RIGHT)
+	u.color_rect(panel, Rect2(724, 66, 270, 4), Color("32404b"))
+	u.color_rect(panel, Rect2(724, 66, 270.0 * secured / rooms.size(), 4), u.SEA)
+	u.button(panel, "Fermer", Rect2(1032, 26, 168, 48), app.close_modal)
+	var map_view := _new_map()
+	map_view.name = "Map"
+	u.place(panel, map_view, Rect2(32, 104, 810, 552))
+	var details: Panel = u.panel(panel, Rect2(866, 104, 334, 552), "inset")
+	var heading: Label = u.label(details, "", Rect2(20, 23, 294, 52), 27, u.IVORY, u.CENTER, true)
+	var status: Label = u.label(details, "", Rect2(20, 76, 294, 36), 18, u.GOLD, u.CENTER)
+	var values := {}
+	var index := 0
+	var titles := {"difficulty": "Difficulté", "density": "Ennemis", "treasure": "Trésor"}
+	var secured_values := {"difficulty": "Aucun danger", "density": "Vaincus", "treasure": "Récupéré"}
+	for key in titles:
+		var y := 144 + index * 59
+		u.color_rect(details, Rect2(22, y, 290, 1), Color("293543"))
+		u.label(details, titles[key], Rect2(22, y, 110, 58), 16, u.MUTED)
+		values[key] = u.label(details, "", Rect2(132, y, 180, 58), 17, u.IVORY, u.RIGHT)
+		index += 1
+	u.color_rect(details, Rect2(22, 321, 290, 1), Color("293543"))
+	var hint: Label = u.paragraph(details, "", Rect2(22, 336, 290, 120), 17, u.MUTED, u.CENTER)
+	var move: Button = u.button(panel, "Aller dans cette salle", Rect2(888, 578, 290, 54), func():
 		var target := str(map_view.selected_room)
 		app.close_modal()
 		client.next_room(target), "primary")
-	move.disabled = true
 	map_view.room_selected.connect(func(room_id):
+		map_view.selected_room = room_id
 		var room: Dictionary = rooms[room_id]
+		var current: bool = room_id == map_view.current_room
 		var cleared: bool = room.get("cleared", false)
-		info.text = "Salle sécurisée" if cleared else "Difficulté : %s\nEnnemis : %s\nTrésor : %s" % [
-			room.difficulty, room.density, room.treasure]
-		var adjacent: bool = room_id in rooms[int(state.currentRoom)].neighbors
-		var locked := false
-		if str(state.dungeon) != "hell" and room_id == int(state.get("bossRoom", -1)):
-			locked = rooms.any(func(entry): return int(entry.id) != room_id and not entry.cleared)
+		var locked := map_view.is_locked(room_id)
+		heading.text = "Salle %02d" % (room_id + 1)
+		if map_view.is_boss(room_id):
+			heading.text += " · Boss"
+		status.text = "Vous êtes ici" if current else ("Sécurisée" if cleared else "Inexplorée")
+		status.add_theme_color_override("font_color", u.GOLD if current else (u.SEA if cleared else u.MUTED))
+		for key in values:
+			var value := str(room.get(key, "—"))
+			values[key].text = secured_values[key] if cleared else value.left(1).to_upper() + value.substr(1)
+			var color: Color = u.RED if value == "élevée" else (u.GOLD if value == "rare" else u.IVORY)
+			values[key].add_theme_color_override("font_color", u.MUTED if cleared else color)
+		move.disabled = true
 		if locked:
-			info.text += "\n\nExplorez les autres salles d'abord."
-		move.disabled = state.phase != "reward" or state.leader != app.nakama.uid or not adjacent or locked
+			status.text = "Verrouillée"
+			status.add_theme_color_override("font_color", u.RED)
+			hint.text = "Sécurisez toutes les autres salles pour accéder au boss."
+		elif state.phase != "reward":
+			hint.text = "Terminez le combat pour vous déplacer."
+		elif state.leader != app.nakama.uid:
+			hint.text = "Le chef du groupe choisit la prochaine salle."
+		elif current:
+			hint.text = "Choisissez une salle reliée à votre position par un chemin doré."
+		elif not map_view.adjacent(room_id):
+			hint.text = "Aucun passage direct. Choisissez une salle voisine."
+		else:
+			hint.text = "Vous pouvez repasser ici sans combattre." if cleared else "Le combat commencera dès votre entrée."
+			move.disabled = false
 	)
-	u.button(panel, "Fermer", Rect2(785, 565, 260, 45), app.close_modal, "ghost")
+	map_view.room_selected.emit(map_view.current_room)
+	map_view.add_legend(panel, Vector2(32, 670))
+	u.label(panel, "Molette pour zoomer   ·   Clic droit maintenu pour déplacer la carte",
+		Rect2(32, 714, 810, 32), 15, u.MUTED, u.CENTER)
+	u.label(panel, "Vous êtes chef" if state.leader == app.nakama.uid else "Membre du groupe",
+		Rect2(866, 680, 334, 48), 17, u.SEA, u.CENTER)
 
 
 func _escape_buttons() -> void:
@@ -666,8 +738,6 @@ func _escape_buttons() -> void:
 	vote.disabled = _animating
 	if pending:
 		var reject: Button = u.button(dynamic, "Continuer", Rect2(1110, 805, 270, 44), func(): client.escape(false), "ghost")
-		if not state.get("map", []).is_empty():
-			reject.size.x = 140
 		reject.name = "ContinueVote"
 		reject.disabled = _animating
 

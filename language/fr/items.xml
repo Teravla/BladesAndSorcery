@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Items>
+    <Item id="AncientAmulet" name="Amulette Ancienne"/>
+    <Item id="AncientCoin" name="Pièce Ancienne"/>
+    <Item id="AngelicArmor" name="Armure Angélique"/>
+    <Item id="AntiqueScroll" name="Parchemin Ancien"/>
+    <Item id="ApprenticeRobe" name="Robe d'Apprenti"/>
+    <Item id="ApprenticeStaff" name="Bâton d'Apprenti"/>
+    <Item id="ArchmageConduit" name="Conduit d'Archimage"/>
+    <Item id="ArchmageVestment" name="Tunique d'Archimage"/>
+    <Item id="AshBomb" name="Bombe cendrée"/>
+    <Item id="AssassinAttire" name="Tenue d'Assassin"/>
+    <Item id="BalancedDagger" name="Dague Équilibrée"/>
+    <Item id="BandOfClarity" name="Bague de Clarté"/>
+    <Item id="BarbarianFur" name="Peau de Barbare"/>
+    <Item id="BarbarianPlate" name="Plaques Barbares"/>
+    <Item id="BattleMonkAttire" name="Tenue du Moine Guerrier"/>
+    <Item id="BloodPactRing" name="Anneau du Pacte Sanglant"/>
+    <Item id="BloodstainedHood" name="Capuche Tachée de Sang"/>
+    <Item id="BronzeArmor" name="Armure de Bronze"/>
+    <Item id="BronzeStatue" name="Statue en Bronze"/>
+    <Item id="CarvedWoodenBox" name="Boîte en Bois Sculpté"/>
+    <Item id="CatSilkAttire" name="Tissu de Soie de Chat"/>
+    <Item id="CelestialGarment" name="Tissu Céleste"/>
+    <Item id="ChainPaddedShirt" name="Chemise Matelassée à Mailles"/>
+    <Item id="ChainmailArmor" name="Cotte de Mailles"/>
+    <Item id="CharmOfFocus" name="Charme de Focus"/>
+    <Item id="CosmicShard" name="Éclat Cosmique"/>
+    <Item id="CrackedClub" name="Massette Fendue"/>
+    <Item id="CrocodileLeather" name="Tunique en Cuir de Crocodile"/>
+    <Item id="CrownOfMind" name="Couronne de l'Esprit"/>
+    <Item id="CrushingHammer" name="Marteau Écrasant"/>
+    <Item id="CrystalOfInsight" name="Cristal d'Intuition"/>
+    <Item id="CrystalOrb" name="Orbe de Cristal"/>
+    <Item id="CursedBlackplate" name="Harnois Maudit"/>
+    <Item id="CursedGamblerBlade" name="Lame du Parieur Maudit"/>
+    <Item id="CursedLeather" name="Cuir Maudit"/>
+    <Item id="DoomCoin" name="Pièce du Destin Funeste"/>
+    <Item id="DragonHeartCore" name="Noyau du Cœur Draconique"/>
+    <Item id="DragonscaleArmor" name="Armure d'Écailles de Dragon"/>
+    <Item id="EmberCharm" name="Charme de Braise"/>
+    <Item id="EmberStaff" name="Bâton de Braise"/>
+    <Item id="EmeraldPendant" name="Pendentif d'Émeraude"/>
+    <Item id="EnchantedGoblet" name="Calice Enchanté"/>
+    <Item id="EternalDragonscale" name="Écaille de Dragon Éternelle"/>
+    <Item id="EternalSigil" name="Sceau Éternel"/>
+    <Item id="EyeOfVelocity" name="Œil de Vélocité"/>
+    <Item id="FrostScepter" name="Sceptre de Givre"/>
+    <Item id="GoldenCoinPouch" name="Bourse de Pièces Dorées"/>
+    <Item id="GoldenPendant" name="Pendentif Doré"/>
+    <Item id="GoldenRing" name="Anneau d'Or"/>
+    <Item id="GuardianSigil" name="Sceau du Gardien"/>
+    <Item id="HaloOfPurity" name="Halo de Pureté"/>
+    <Item id="Heartstone" name="Pierre-Cœur"/>
+    <Item id="HeavyBrigandine" name="Brigandine Lourde"/>
+    <Item id="HeavyRing" name="Anneau de lourdeur"/>
+    <Item id="HolySwordOfDawn" name="Épée Sainte de l'Aube"/>
+    <Item id="HunterBow" name="Arc de Chasseur"/>
+    <Item id="IdolOfDecay" name="Idole de Décomposition"/>
+    <Item id="InfernoBlade" name="Lame Infernale"/>
+    <Item id="IronArmor" name="Armure de Fer"/>
+    <Item id="IronLinedTunic" name="Tunique à Doublure de Fer"/>
+    <Item id="JeweledCrown" name="Couronne Bijoutée"/>
+    <Item id="JeweledDagger" name="Dague Bijoutée"/>
+    <Item id="LeatherUndervest" name="Gilet de Cuir Souple"/>
+    <Item id="Longsword" name="Épée Longue"/>
+    <Item id="LunarMantle" name="Manteau Lunaire"/>
+    <Item id="MaskOfInsanity" name="Masque de l'Insanité"/>
+    <Item id="MilitiaSword" name="Épée de Milice"/>
+    <Item id="MinorSoulGem" name="Gemme d'Âme Mineure"/>
+    <Item id="MithrilArmor" name="Armure de Mithril"/>
+    <Item id="MorningStar" name="Morning Star"/>
+    <Item id="MysticGem" name="Gemme Mystique"/>
+    <Item id="NoviceWand" name="Baguette Novice"/>
+    <Item id="OakLeafTalisman" name="Talisman de Chêne"/>
+    <Item id="ObsidianArmor" name="Armure d'Obsidienne"/>
+    <Item id="OrnateMirror" name="Miroir Orné"/>
+    <Item id="OrnateStatue" name="Statue Ornée"/>
+    <Item id="PaddedVest" name="Gilet Matelassé"/>
+    <Item id="PaladinArmor" name="Armure de Paladin"/>
+    <Item id="PeasantTunic" name="Tunique de Paysan"/>
+    <Item id="PebbleOfWind" name="Galet du Vent"/>
+    <Item id="PhoenixHeart" name="Cœur de Phénix"/>
+    <Item id="RaggedCloth" name="Tissu Déchiré"/>
+    <Item id="RecurveBow" name="Arc Recurve"/>
+    <Item id="ReinforcedLeather" name="Cuir Renforcé"/>
+    <Item id="RingOfBlades" name="Anneau acéré"/>
+    <Item id="RingOfBladesAndSorcery" name="Anneau de BandS"/>
+    <Item id="RingOfVigor" name="Anneau de Vigueur"/>
+    <Item id="RubyNecklace" name="Collier de Rubis"/>
+    <Item id="RubyRing" name="Anneau de Rubis"/>
+    <Item id="RustyDagger" name="Dague Rouillée"/>
+    <Item id="SageRobe" name="Robe du Sage"/>
+    <Item id="SaintPierreArmor" name="Armure de Saint-Pierre"/>
+    <Item id="ScaleArmor" name="Armure d'Écailles"/>
+    <Item id="ScholarRobe" name="Robe de Savant"/>
+    <Item id="SerpentEye" name="Œil du Serpent"/>
+    <Item id="ShadowGarment" name="Tissu de l'Ombre"/>
+    <Item id="ShadowGrasp" name="Emprise de l'Ombre"/>
+    <Item id="ShadowWeaveGuard" name="Garde Ombreuse"/>
+    <Item id="ShadowWeaverCloak" name="Cape du Tisseur d'Ombres"/>
+    <Item id="ShroudOfHush" name="Voile de Silence"/>
+    <Item id="SilverBracelet" name="Bracelet en Argent"/>
+    <Item id="SilverChalice" name="Calice en Argent"/>
+    <Item id="SimpleLeather" name="Cuir Simple"/>
+    <Item id="SoulLens" name="Lentille d'Âme"/>
+    <Item id="SoulReaverScythe" name="Faux Dévoreuse d'Âmes"/>
+    <Item id="SpearOfPrecision" name="Lance de Précision"/>
+    <Item id="SpikedHammer" name="Marteau Épineux"/>
+    <Item id="SpiritSilk" name="Soie Spirituelle"/>
+    <Item id="SpiritTether" name="Liaison Spirituelle"/>
+    <Item id="SteadyBand" name="Bandeau lesté"/>
+    <Item id="SteelArmor" name="Armure d'Acier"/>
+    <Item id="StoneOfEternity" name="Pierre d'Éternité"/>
+    <Item id="StormIdol" name="Idole de la Tempête"/>
+    <Item id="StormSpear" name="Lance Orageuse"/>
+    <Item id="SwiftrunnerBand" name="Bandeau du Courvite"/>
+    <Item id="VampiricShard" name="Éclat Vampirique"/>
+    <Item id="WandererShirt" name="Chemise du Vagabond"/>
+    <Item id="WarAxe" name="Hache de Guerre"/>
+    <Item id="WetStone" name="Pierre ponce"/>
+    <Item id="WornChainshirt" name="Cotte Abîmée"/>
+    <Item id="WraithVeil" name="Voile du Spectre"/>
+</Items>

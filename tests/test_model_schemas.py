@@ -37,6 +37,43 @@ class ModelSchemasTest(unittest.TestCase):
             with self.subTest(path=path):
                 ET.parse(path)
 
+    def test_adventure_references_use_shared_models(self):
+        _, heroes = load_model("entities/heroes.xml")
+        profiles = {p.get("id") for p in heroes.findall("EquipmentProfiles/EquipmentProfile")}
+        for hero in heroes.findall("Hero[@localOrder]"):
+            self.assertIn(hero.get("localEquipmentProfile", hero.get("equipmentProfile")), profiles)
+            self.assertTrue((LANGUAGE / "en/classes" / (hero.get("localKind") + ".xml")).is_file())
+        _, apparel = load_model("items/apparel.xml")
+        self.assertIsNotNone(apparel.find(f"Item[@id='{heroes.get('localApparel')}']"))
+        _, artifacts = load_model("items/artifact.xml")
+        self.assertEqual(len(artifacts.findall("Item[@localOrder]")), 9)
+        labels = ET.parse(LANGUAGE / "fr/items.xml").findall("Item")
+        names = {node.get("id") for node in labels if node.get("name", "").strip()}
+        self.assertEqual(len(names), len(labels))
+        for path in (MODELS / "items").glob("*.xml"):
+            for entry in ET.parse(path).getroot():
+                if entry.get("type") != "Resource":
+                    self.assertIn(entry.get("id"), names)
+
+    def test_enemy_names_by_gender(self):
+        schema, root = load_model("enemy_names.xml")
+        for gender in ("Female", "Male"):
+            for kind, count in (("Prefixes", 5), ("Suffixes", 24)):
+                words = root.findall(f"Common/{kind}/{gender}/Word")
+                self.assertEqual(len(words), count)
+        for path, attribute, value in (
+            ("EnemiesByGender/Male/Enemy", "id", "Lich"),
+            ("EnemiesByGender/Female/Enemy", "id", "Dragon"),
+            ("EnemiesByGender/Female/Enemy", "label", " "),
+        ):
+            candidate = deepcopy(root)
+            candidate.find(path).set(attribute, value)
+            self.assertFalse(schema.is_valid(candidate))
+        candidate = deepcopy(root)
+        suffixes = candidate.find("Common/Suffixes/Female")
+        suffixes.append(deepcopy(suffixes[0]))
+        self.assertFalse(schema.is_valid(candidate))
+
     def test_damage_affinities_validate_references_and_multipliers(self):
         schema, root = load_model("damage_types.xml")
         for attribute, value in (

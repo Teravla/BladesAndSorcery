@@ -6,6 +6,7 @@ import (
 	"math"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,53 @@ func fixture(t *testing.T) (*catalog, *expedition, *account) {
 		t.Fatal("overfilled party")
 	}
 	return c, r, a
+}
+
+func TestSoloLeader(t *testing.T) {
+	c, r, a := fixture(t)
+	r.player("d").Max, r.player("d").HP = 100000, 100000
+	start := command{Type: "start_solo"}
+	if r.act(c, r.Leader, a, start) {
+		t.Fatal("group leader started solo")
+	}
+	for _, id := range []string{"a", "b", "c"} {
+		r.leave(id)
+	}
+	if r.Leader != "d" || !r.act(c, "d", a, start) || r.Phase != "combat" || r.Leader != "d" {
+		t.Fatal("remaining player should be able to start as leader without a vote")
+	}
+	if r.act(c, "d", a, start) || r.join(c, "e", "e", a) {
+		t.Fatal("solo start did not close selection")
+	}
+	r.Phase = "reward"
+	r.Map[0].Cleared = true
+	for _, id := range r.Map[0].Neighbors {
+		if id != r.BossRoom && r.act(c, "d", a, command{Type: "next_room", Target: strconv.Itoa(id)}) {
+			return
+		}
+	}
+	t.Fatal("solo leader cannot move")
+}
+
+func TestEnemyNames(t *testing.T) {
+	c, r, _ := fixture(t)
+	for id := range c.enemies {
+		name := c.enemyNames[id]
+		article := "Le "
+		if id == "LICH" || id == "SUCCUBUS" {
+			article = "La "
+		}
+		for i := range 12 {
+			enemy := r.encounterEnemy(c, id, i, 1, false)
+			if !strings.HasPrefix(enemy.Label, article) || !strings.Contains(enemy.Label, " "+name.label+" ") || enemy.Kind != id {
+				t.Fatal(id, enemy.Label)
+			}
+		}
+	}
+	boss := r.encounterEnemy(c, "SLIME", 0, 1, true)
+	if boss.Label != c.dungeons[r.Dungeon].Boss.ID {
+		t.Fatal("boss name changed", boss.Label)
+	}
 }
 
 func TestGeneratedDungeonMap(t *testing.T) {
@@ -129,6 +177,8 @@ func nextUnclearedRoom(r *expedition, finite bool) int {
 
 func TestMapMovement(t *testing.T) {
 	c, r, a := fixture(t)
+	// Opening enemy turns must not kill the leader during this movement test.
+	r.player(r.Leader).Max, r.player(r.Leader).HP = 100000, 100000
 	r.begin(c)
 	r.Phase = "reward"
 	r.Map[r.CurrentRoom].Cleared = true

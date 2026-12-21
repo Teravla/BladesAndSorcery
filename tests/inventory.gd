@@ -112,12 +112,12 @@ func _run() -> void:
 	view._bag_buttons.Heartstone.pressed.emit()
 	view._details.get_child(-1).pressed.emit()
 	assert(edits == 5 and game.state.equipment.Artifact2 == "Heartstone")
-	assert(game.stats().max_hp == 155)
+	assert(game.stats().max_hp == 160)
 	for button in view._details.find_children("*", "Button", true, false):
 		if button.text == "Retirer":
 			button.pressed.emit()
 			break
-	assert(edits == 6 and game.stats().max_hp == 125 and view._filter == 1)
+	assert(edits == 6 and game.stats().max_hp == 130 and view._filter == 1)
 	game.state.inventory = ["RustyDagger", "Heartstone", "SoulReaverScythe", "AncientCoin", "CrackedClub"]
 	view._set_filter(0)
 	assert(view._bag_buttons.keys() == ["SoulReaverScythe", "RustyDagger", "CrackedClub", "Heartstone", "AncientCoin"])

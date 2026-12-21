@@ -74,6 +74,7 @@
         <xs:complexContent>
             <xs:extension base="ItemBaseType">
                 <xs:attribute name="type" type="NonWeaponKind" use="required"/>
+                <xs:attribute name="localOrder" type="xs:positiveInteger"/>
             </xs:extension>
         </xs:complexContent>
     </xs:complexType>
@@ -84,15 +85,19 @@
                     <xs:alternative test="@type = 'Weapon'" type="WeaponItemType"/>
                     <xs:alternative type="NonWeaponItemType"/>
                 </xs:element>
+                <xs:element name="RetiredItem" type="NonWeaponItemType" minOccurs="0" maxOccurs="unbounded"/>
             </xs:sequence>
             <xs:attribute name="category" type="ItemCategory"/>
             <xs:attribute name="chanceEncoding" type="xs:token" fixed="fraction"/>
             <xs:attribute name="modifierEncoding" type="xs:token" fixed="additive_fraction"/>
             <xs:attribute name="speedEncoding" type="xs:token" fixed="source_decimal"/>
             <xs:assert test="empty(@category) or (every $item in Item satisfies $item/@type = @category)"/>
+            <xs:assert test="empty(RetiredItem/@localOrder) and (empty(Item/@localOrder) or @category = 'Artifact')"/>
+            <xs:assert test="count(Item/@localOrder) eq count(distinct-values(Item/@localOrder))"/>
+            <xs:assert test="empty(RetiredItem) or (@category = 'Artifact' and (every $item in RetiredItem satisfies $item/@type = 'Artifact' and empty($item/Cost)))"/>
         </xs:complexType>
         <xs:unique name="itemId">
-            <xs:selector xpath="Item"/>
+            <xs:selector xpath="Item | RetiredItem"/>
             <xs:field xpath="@id"/>
         </xs:unique>
     </xs:element>

@@ -4,12 +4,17 @@ extends RefCounted
 const Adventure = preload("res://core/adventure.gd")
 const Actors = preload("res://core/actors.gd")
 const Items = preload("res://core/items.gd")
-const LegacyCatalog = preload("res://core/legacy_catalog.gd")
+const Models = preload("res://models/adventure_loader.gd")
 const VERSION := 1
 const SAVE_FOLDERS := ["player", "user1", "user2", "admin"]
 static var ENEMIES: Array = Actors.ENEMIES.keys()
-static var UNLOCK_ORDER: Dictionary = LegacyCatalog.data.unlock_order
-const DEFAULT_STARTERS := {"kind": "Warrior", "personality": "Standard", "artifact": "RingOfVigor"}
+static var UNLOCK_ORDER := {
+	"kind": Models.heroes.keys(), "personality": Models.traits.keys(), "artifact": Models.starting_artifacts,
+}
+static var DEFAULT_STARTERS := {
+	"kind": UNLOCK_ORDER.kind.front(), "personality": UNLOCK_ORDER.personality.front(),
+	"artifact": UNLOCK_ORDER.artifact.front(),
+}
 const FONT_SIZES := {"small": "Petite", "medium": "Normale", "large": "Grande", "xl": "Très grande"}
 const FONTS := {"rpg-font": "Originale", "serif": "Avec empattements", "sans-serif": "Sans empattements"}
 const RESOLUTIONS := {

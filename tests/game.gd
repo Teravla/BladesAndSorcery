@@ -461,7 +461,7 @@ func _run() -> void:
 	assert(not app.screen.artifacts.RingOfVigor.disabled and app.screen.artifacts.CharmOfFocus.disabled)
 	app.begin("Normale", "Warrior", "Standard", "RingOfVigor")
 	assert(not app.game.state.creative and app.game.state.max_rooms == 200)
-	assert(app.game.state.hero.max_hp == 115)
+	assert(app.game.state.hero.max_hp == 120)
 	app.game.state.enemies.clear()
 	app.game.state.phase = "cleared"
 	app.game.state.inventory = ["AncientCoin"]

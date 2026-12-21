@@ -429,8 +429,8 @@ func _start_room(id: int) -> void:
 		_error(id, "Vous n’êtes pas dans une partie.")
 		return
 	var room: Dictionary = rooms[memberships[account]]
-	if room.owner != account or room.game != null or room.players.size() < 2 or not _all_online(room):
-		_error(id, "Seul le chef peut commencer avec au moins deux joueurs connectés.")
+	if room.owner != account or room.game != null or not _all_online(room):
+		_error(id, "Seul le chef peut commencer quand tout le groupe est connecté.")
 		return
 	var players := []
 	for player in room.players:

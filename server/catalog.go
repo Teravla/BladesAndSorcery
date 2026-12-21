@@ -78,7 +78,18 @@ type tier struct {
 	Score  float64 `xml:"score,attr"`
 }
 
+type enemyLabel struct {
+	attrID
+	Label string `xml:"label,attr"`
+}
+
+type enemyName struct {
+	label              string
+	prefixes, suffixes []string
+}
+
 type catalog struct {
+	enemyNames             map[string]enemyName
 	order                  []string
 	boss                   tier
 	heroes, enemies, items map[string]model
@@ -165,6 +176,37 @@ func loadCatalog(root string) (*catalog, error) {
 		for _, m := range doc.Items {
 			c.items[m.ID] = m
 		}
+	}
+	var names struct {
+		Male           []enemyLabel `xml:"EnemiesByGender>Male>Enemy"`
+		Female         []enemyLabel `xml:"EnemiesByGender>Female>Enemy"`
+		MalePrefixes   []string     `xml:"Common>Prefixes>Male>Word"`
+		FemalePrefixes []string     `xml:"Common>Prefixes>Female>Word"`
+		MaleSuffixes   []string     `xml:"Common>Suffixes>Male>Word"`
+		FemaleSuffixes []string     `xml:"Common>Suffixes>Female>Word"`
+	}
+	if err := read("enemy_names", &names); err != nil {
+		return nil, err
+	}
+	c.enemyNames = make(map[string]enemyName)
+	addNames := func(entries []enemyLabel, prefixes, suffixes []string) error {
+		for _, entry := range entries {
+			id := strings.ToUpper(entry.ID)
+			if c.enemies[id].ID == "" || c.enemyNames[id].label != "" || entry.Label == "" || len(prefixes) == 0 || len(suffixes) == 0 {
+				return fmt.Errorf("invalid enemy name for %q", id)
+			}
+			c.enemyNames[id] = enemyName{entry.Label, prefixes, suffixes}
+		}
+		return nil
+	}
+	if err := addNames(names.Male, names.MalePrefixes, names.MaleSuffixes); err != nil {
+		return nil, err
+	}
+	if err := addNames(names.Female, names.FemalePrefixes, names.FemaleSuffixes); err != nil {
+		return nil, err
+	}
+	if len(c.enemyNames) != len(c.enemies) {
+		return nil, fmt.Errorf("missing enemy names")
 	}
 	var doc struct {
 		Entries []dungeon `xml:"Dungeon"`

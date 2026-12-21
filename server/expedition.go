@@ -245,7 +245,11 @@ func (r *expedition) enter(c *catalog) {
 		}
 		r.Enemies = append(r.Enemies, r.encounterEnemy(c, id, i, scale, i == count-1 && boss))
 	}
-	r.log("Salle %d", r.Room)
+	if len(r.Map) > 0 {
+		r.log("Salle %d", r.CurrentRoom+1)
+	} else {
+		r.log("Salle %d", r.Room)
+	}
 	r.round()
 	r.advance(c)
 }
@@ -274,7 +278,6 @@ func (r *expedition) encounterEnemy(c *catalog, id string, index int, scale floa
 	enemy := c.enemies[id].fighter(true)
 	enemy.Kind = id
 	enemy.ID = fmt.Sprintf("%s_%d_%d", id, r.Room, index)
-	enemy.Label = strings.ToLower(id) + fmt.Sprintf(" %d", index+1)
 	enemy.Shield = id == "GOBLIN"
 	enemy.Mark = "ready"
 	hp, damage := scale, scale
@@ -284,6 +287,12 @@ func (r *expedition) encounterEnemy(c *catalog, id string, index int, scale floa
 		hp *= c.boss.HP
 		damage *= c.boss.Damage
 		enemy.Stats["Score"] = math.Round(enemy.Stats["Score"] * c.boss.Score)
+	} else {
+		name := c.enemyNames[id]
+		// Keep cosmetic choices independent of seeded combat simulations.
+		prefix := name.prefixes[rand.IntN(len(name.prefixes))]
+		suffix := name.suffixes[rand.IntN(len(name.suffixes))]
+		enemy.Label = prefix + " " + name.label + " " + suffix
 	}
 	enemy.Stats["MaxHP"] = math.Round(enemy.Stats["MaxHP"] * hp)
 	enemy.Max = enemy.Stats.n("MaxHP")
@@ -357,8 +366,12 @@ func (f *fighter) title() string {
 
 func (r *expedition) hit(c *catalog, a, b *fighter, marked bool) bool {
 	x, y := a.Stats, b.Stats
+	target := b.title()
+	if b.Kind != "" && b.Boss == "" {
+		target = strings.ToLower(target)
+	}
 	if !r.chance(hitChance(x.n("Accuracy"), y.n("Dodge"))) {
-		r.log("%s manque %s.", a.title(), b.title())
+		r.log("%s manque %s.", a.title(), target)
 		return false
 	}
 	lo, hi, kind := x.n("DamageMin"), x.n("DamageMax"), a.Damage
@@ -416,7 +429,7 @@ func (r *expedition) hit(c *catalog, a, b *fighter, marked bool) bool {
 	if critical {
 		suffix = " (critique)"
 	}
-	r.log("%s inflige %d à %s%s.", a.title(), removed, b.title(), suffix)
+	r.log("%s frappe %s et inflige %d dégâts%s.", a.title(), target, removed, suffix)
 	if b.HP > 0 {
 		stun, _ := stunChance(x.n("Stun"), y.n("BaseStunResistance"), b.Resist)
 		if r.chance(stun) {
@@ -612,6 +625,12 @@ func (r *expedition) act(c *catalog, uid string, a *account, cmd command) bool {
 	target := r.player(cmd.Target)
 	if r.Phase == "selection" {
 		switch cmd.Type {
+		case "start_solo":
+			if len(r.Players) != 1 {
+				return false
+			}
+			r.Leader = uid
+			r.begin(c)
 		case "leader":
 			if target == nil {
 				return false

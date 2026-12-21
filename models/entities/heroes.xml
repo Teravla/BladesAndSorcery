@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Heroes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/heroes.xsd" chanceEncoding="percentage_points" multiplierEncoding="ratio" statsBasis="effective_starting_totals">
+<Heroes xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/heroes.xsd" chanceEncoding="percentage_points" multiplierEncoding="ratio" statsBasis="effective_starting_totals" localApparel="RaggedCloth">
     <EquipmentProfiles>
         <EquipmentProfile id="FLEXIBLE">
             <Slot ref="MainWeapon"/>
@@ -70,7 +70,8 @@
         </Ability>
         <Unlock status="default"/>
     </Hero>
-    <Hero id="WARRIOR" role="tank" damageType="Blunt" equipmentProfile="DUAL_WEAPON" unlockedByDefault="false">
+    <Hero id="WARRIOR" role="tank" damageType="Blunt" equipmentProfile="DUAL_WEAPON" unlockedByDefault="false"
+        localKind="Warrior" localOrder="1" localAgility="20">
         <Stats>
             <MaxHP>120</MaxHP>
             <DamageMin>10</DamageMin>
@@ -102,7 +103,8 @@
         </Ability>
         <Unlock status="pending" priority="1"/>
     </Hero>
-    <Hero id="ROGUE" role="assassin" damageType="Cut" equipmentProfile="DUAL_WEAPON" unlockedByDefault="false">
+    <Hero id="ROGUE" role="assassin" damageType="Cut" equipmentProfile="DUAL_WEAPON" unlockedByDefault="false"
+        localKind="Rogue" localOrder="2" localAgility="25">
         <Stats>
             <MaxHP>95</MaxHP>
             <DamageMin>10</DamageMin>
@@ -134,7 +136,8 @@
         </Ability>
         <Unlock status="pending"/>
     </Hero>
-    <Hero id="HUNTER" role="marksman" damageType="Standard" equipmentProfile="SINGLE_WEAPON" unlockedByDefault="false">
+    <Hero id="HUNTER" role="marksman" damageType="Standard" equipmentProfile="SINGLE_WEAPON" unlockedByDefault="false"
+        localKind="Archer" localOrder="5" localAgility="20">
         <Stats>
             <MaxHP>85</MaxHP>
             <DamageMin>11</DamageMin>
@@ -166,7 +169,8 @@
         </Ability>
         <Unlock status="pending"/>
     </Hero>
-    <Hero id="MAGE" role="glass_cannon" damageType="Magical" equipmentProfile="SINGLE_WEAPON" unlockedByDefault="false">
+    <Hero id="MAGE" role="glass_cannon" damageType="Magical" equipmentProfile="SINGLE_WEAPON" unlockedByDefault="false"
+        localKind="Sorcerer" localOrder="3" localAgility="15">
         <Stats>
             <MaxHP>70</MaxHP>
             <DamageMin>17</DamageMin>
@@ -198,7 +202,8 @@
         </Ability>
         <Unlock status="pending"/>
     </Hero>
-    <Hero id="NECROMANCER" role="summoner" damageType="Dark" equipmentProfile="SINGLE_WEAPON" unlockedByDefault="false">
+    <Hero id="NECROMANCER" role="summoner" damageType="Dark" equipmentProfile="SINGLE_WEAPON" unlockedByDefault="false"
+        localKind="Necromancer" localOrder="6" localAgility="15">
         <Stats>
             <MaxHP>80</MaxHP>
             <DamageMin>10</DamageMin>
@@ -230,7 +235,8 @@
         </Ability>
         <Unlock status="pending"/>
     </Hero>
-    <Hero id="ALCHEMIST" role="support_control" damageType="Toxic" equipmentProfile="DUAL_HAND" unlockedByDefault="false">
+    <Hero id="ALCHEMIST" role="support_control" damageType="Toxic" equipmentProfile="DUAL_HAND" unlockedByDefault="false"
+        localKind="Alchemist" localOrder="4" localAgility="15" localEquipmentProfile="SINGLE_WEAPON">
         <Stats>
             <MaxHP>85</MaxHP>
             <DamageMin>8</DamageMin>

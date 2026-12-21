@@ -24,7 +24,8 @@ func setup(kit: Kit, actor: Dictionary, index: int, options: Dictionary, count: 
 	var width := size.x
 	var middle := width / 2.0
 	var art_size := 370.0 if is_hero or actor.get("tier") == "Boss" else (285.0 if count == 3 else 316.0)
-	var bar_height := 60.0 if compact else 84.0
+	var extra := 22.0 if compact and not is_hero else 0.0
+	var bar_height := 60.0 + extra if compact else 84.0
 	var baseline := size.y - bar_height - 6.0 if compact else 358.0
 	if compact:
 		art_size = minf(width * 1.05, baseline)
@@ -59,13 +60,24 @@ func setup(kit: Kit, actor: Dictionary, index: int, options: Dictionary, count: 
 		accent = u.GOLD
 	var line := 24 if compact else 33
 	var name_size := 15 if compact else 19
+	var name_label := u.label(panel, caption, Rect2(5, 2, span - 10, line + extra), name_size, accent, u.CENTER)
 	if not is_hero:
-		name_size = clampi(floori((span - 10) * 1.7 / maxf(1, caption.length())), 10, name_size)
-	var name_label := u.label(panel, caption, Rect2(5, 2, span - 10, line), name_size, accent, u.CENTER)
+		var font := u.theme.default_font
+		var pixels := u.font_size(name_size)
+		if compact:
+			name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			name_label.add_theme_constant_override("line_spacing", 0)
+			while pixels > 11 and font.get_multiline_string_size(caption, u.CENTER, span - 10, pixels).y > line + extra:
+				pixels -= 1
+		else:
+			while pixels > 11 and font.get_string_size(caption, u.CENTER, -1, pixels).x > span - 10:
+				pixels -= 1
+		name_label.add_theme_font_size_override("font_size", pixels)
 	name_label.tooltip_text = caption
-	u.color_rect(panel, Rect2(13, 27 if compact else 39, span - 26, 6), Color("432b2e"))
-	hp_fill = u.color_rect(panel, Rect2(13, 27 if compact else 39, span - 26, 6), u.SEA if is_hero else u.RED)
-	hp_caption = u.label(panel, "", Rect2(0, 33 if compact else 46, span, line), 14 if compact else 17, u.IVORY, u.CENTER)
+	var bar := Rect2(13, 27 + extra if compact else 39, span - 26, 6)
+	u.color_rect(panel, bar, Color("432b2e"))
+	hp_fill = u.color_rect(panel, bar, u.SEA if is_hero else u.RED)
+	hp_caption = u.label(panel, "", Rect2(0, 33 + extra if compact else 46, span, line), 14 if compact else 17, u.IVORY, u.CENTER)
 	health(actor.hp)
 	target = Button.new()
 	target.flat = true

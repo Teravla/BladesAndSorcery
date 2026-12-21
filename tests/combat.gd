@@ -13,16 +13,16 @@ func _initialize() -> void:
 	var game := Adventure.new()
 	game.rng.seed = 12345
 	var warrior := game.preview("Warrior", "Standard", "RingOfVigor", {})
-	assert(warrior.hp == 125 and warrior.max_hp == 125 and warrior.damage_type == "Blunt")
-	assert(warrior.damage_min == 14 and warrior.damage_max == 19)
-	assert(warrior.modifiers.Cut == 1.0 and warrior.modifiers.Magical == 1.3)
+	assert(warrior.hp == 130 and warrior.max_hp == 130 and warrior.damage_type == "Blunt")
+	assert(warrior.damage_min == 10 and warrior.damage_max == 14)
+	assert(warrior.modifiers.Cut == 1.3 and warrior.modifiers.Magical == 1.3)
 	var brave := game.preview("Warrior", "Brave", "RingOfVigor", {})
-	assert(brave.hp == 130 and brave.damage_min == 15 and brave.damage_max == 22)
-	assert(is_equal_approx(brave.accuracy, 0.95) and brave.regen_value == 9)
+	assert(brave.hp == 135 and brave.damage_min == 11 and brave.damage_max == 17)
+	assert(is_equal_approx(brave.accuracy, 0.90) and brave.regen_value == 9)
 	var cautious := game.preview("Rogue", "Cautious", "", {})
-	assert(cautious.max_hp == 96 and cautious.regen_value == 8)
+	assert(cautious.max_hp == 101 and cautious.regen_value == 8)
 	var mage := game.preview("Sorcerer", "Impulsive", "", {"GlobalHeroHPModifier": 2.0})
-	assert(mage.max_hp == 150 and mage.damage_type == "Magical")
+	assert(mage.max_hp == 140 and mage.damage_type == "Magical")
 	assert(is_equal_approx(mage.life_drain, 0.05))
 
 	for kind in Actors.ENEMIES:
@@ -102,7 +102,7 @@ func _initialize() -> void:
 	options.AllowedEnemyTypes = ["Wolf"]
 	options.MaxRooms = 3
 	game.start("  Lune ", "Rogue", "Standard", "RingOfVigor", options)
-	assert(game.state.hero.name == "Lune" and game.state.hero.hp == 100)
+	assert(game.state.hero.name == "Lune" and game.state.hero.hp == 105)
 	assert(game.events.is_empty() and game.state.enemies.all(func(e): return e.kind == "Wolf"))
 	assert(Adventure.is_valid(game.state))
 	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(game.state))

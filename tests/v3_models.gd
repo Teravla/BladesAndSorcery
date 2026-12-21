@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Loader = preload("res://models/v3_loader.gd")
+const Actors = preload("res://core/actors.gd")
 
 
 func _initialize() -> void:
@@ -9,7 +10,15 @@ func _initialize() -> void:
 	assert(not catalog.is_empty())
 	assert(catalog.heroes.size() == 7)
 	assert(catalog.enemies.size() == 6)
+	var rng := RandomNumberGenerator.new()
+	for id in catalog.enemies:
+		var kind: String = id.capitalize()
+		var name := Actors.enemy_name(kind, rng)
+		assert(name.begins_with("La " if id in ["LICH", "SUCCUBUS"] else "Le "))
+		assert(" " + Actors.ENEMY_LABELS[kind] + " " in name)
+		assert(Actors.ENEMY_LANGUAGE[kind].suffixes.size() == 24)
 	assert(catalog.items.size() == 138)
+	assert(not catalog.items.has("DoomCoin"))
 	assert(catalog.affinities.Blunt.Cut == 1.5)
 	assert(catalog.affinities.Cut.Blunt == 0.75)
 	assert(catalog.affinities.Standard.is_empty())

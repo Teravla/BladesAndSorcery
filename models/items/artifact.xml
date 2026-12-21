@@ -1,34 +1,34 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Items xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/items.xsd" category="Artifact" chanceEncoding="fraction" modifierEncoding="additive_fraction" speedEncoding="source_decimal">
-    <Item id="AshBomb" type="Artifact" value="15">
+    <Item id="AshBomb" type="Artifact" value="15" localOrder="4">
         <Effects>
             <Dodge>0.05</Dodge>
         </Effects>
         <Cost amount="25" />
         <Unlock status="undefined" />
     </Item>
-    <Item id="CharmOfFocus" type="Artifact" value="15">
+    <Item id="CharmOfFocus" type="Artifact" value="15" localOrder="2">
         <Effects>
             <Accuracy>0.05</Accuracy>
         </Effects>
         <Cost amount="25" />
         <Unlock status="undefined" />
     </Item>
-    <Item id="HeavyRing" type="Artifact" value="15">
+    <Item id="HeavyRing" type="Artifact" value="15" localOrder="5">
         <Effects>
             <Stun>0.05</Stun>
         </Effects>
         <Cost amount="25" />
         <Unlock status="undefined" />
     </Item>
-    <Item id="PebbleOfWind" type="Artifact" value="15">
+    <Item id="PebbleOfWind" type="Artifact" value="15" localOrder="3">
         <Effects>
             <Speed>0.05</Speed>
         </Effects>
         <Cost amount="25" />
         <Unlock status="undefined" />
     </Item>
-    <Item id="RingOfBlades" type="Artifact" value="15">
+    <Item id="RingOfBlades" type="Artifact" value="15" localOrder="8">
         <Effects>
             <DamageMin>1</DamageMin>
             <DamageMax>1</DamageMax>
@@ -36,28 +36,28 @@
         <Cost amount="25" />
         <Unlock status="undefined" />
     </Item>
-    <Item id="RingOfVigor" type="Artifact" value="15">
+    <Item id="RingOfVigor" type="Artifact" value="15" localOrder="1">
         <Effects>
             <MaxHP>10</MaxHP>
         </Effects>
         <Cost amount="25" />
         <Unlock status="undefined" />
     </Item>
-    <Item id="SteadyBand" type="Artifact" value="15">
+    <Item id="SteadyBand" type="Artifact" value="15" localOrder="7">
         <Effects>
             <Soak>1</Soak>
         </Effects>
         <Cost amount="25" />
         <Unlock status="undefined" />
     </Item>
-    <Item id="WetStone" type="Artifact" value="15">
+    <Item id="WetStone" type="Artifact" value="15" localOrder="6">
         <Effects>
             <CritChance>0.05</CritChance>
         </Effects>
         <Cost amount="25" />
         <Unlock status="undefined" />
     </Item>
-    <Item id="OakLeafTalisman" type="Artifact" value="20">
+    <Item id="OakLeafTalisman" type="Artifact" value="20" localOrder="9">
         <Effects>
             <RegenValue>2</RegenValue>
             <RegenChance>0.05</RegenChance>
@@ -256,4 +256,99 @@
         </Cost>
         <Unresolved field="CritChance" status="incomplete" direction="positive" />
     </Item>
+    <!-- Readable in saved adventures, excluded from drops and shops. -->
+    <RetiredItem id="DragonHeartCore" type="Artifact" value="95">
+        <Effects>
+            <MaxHP>60</MaxHP>
+            <RegenValue>10</RegenValue>
+            <RegenChance>0.24</RegenChance>
+            <DamageMax>12</DamageMax>
+        </Effects>
+    </RetiredItem>
+    <RetiredItem id="EternalSigil" type="Artifact" value="100">
+        <Effects>
+            <MaxHP>70</MaxHP>
+            <RegenValue>7</RegenValue>
+            <RegenChance>0.17</RegenChance>
+            <Soak>6</Soak>
+        </Effects>
+        <Modifiers>
+            <Modifier damageType="Magical" value="-0.25" />
+        </Modifiers>
+    </RetiredItem>
+    <RetiredItem id="CosmicShard" type="Artifact" value="110">
+        <Effects>
+            <Speed>0.15</Speed>
+            <Agility>0.15</Agility>
+            <CritChance>0.15</CritChance>
+            <DamageMax>15</DamageMax>
+        </Effects>
+    </RetiredItem>
+    <RetiredItem id="BloodPactRing" type="Artifact" value="140">
+        <Effects>
+            <MaxHP>-30</MaxHP>
+            <DamageMax>25</DamageMax>
+            <LifeDrain>0.35</LifeDrain>
+        </Effects>
+    </RetiredItem>
+    <RetiredItem id="ShadowGrasp" type="Artifact" value="145">
+        <Effects>
+            <Speed>-0.08</Speed>
+            <Dodge>-0.08</Dodge>
+            <CritChance>0.18</CritChance>
+            <Agility>0.18</Agility>
+            <LifeDrain>0.15</LifeDrain>
+        </Effects>
+        <Modifiers>
+            <Modifier damageType="Dark" value="-0.4" />
+            <Modifier damageType="Toxic" value="-0.2" />
+        </Modifiers>
+    </RetiredItem>
+    <RetiredItem id="IdolOfDecay" type="Artifact" value="140">
+        <Effects>
+            <RegenValue>-6</RegenValue>
+            <RegenChance>-0.1</RegenChance>
+            <DamageMin>6</DamageMin>
+            <DamageMax>10</DamageMax>
+            <LifeDrain>0.2</LifeDrain>
+        </Effects>
+        <Modifiers>
+            <Modifier damageType="Toxic" value="-0.4" />
+        </Modifiers>
+    </RetiredItem>
+    <RetiredItem id="MaskOfInsanity" type="Artifact" value="150">
+        <Effects>
+            <Dodge>-0.1</Dodge>
+            <MaxHP>-30</MaxHP>
+            <CritChance>0.3</CritChance>
+            <Agility>0.3</Agility>
+            <Speed>0.15</Speed>
+            <DamageMax>12</DamageMax>
+        </Effects>
+    </RetiredItem>
+    <RetiredItem id="DoomCoin" type="Artifact" value="160">
+        <Effects>
+            <Accuracy>-0.1</Accuracy>
+            <DamageMin>-10</DamageMin>
+            <DamageMax>35</DamageMax>
+            <Agility>0.2</Agility>
+            <Stun>0.2</Stun>
+            <CritChance>0.2</CritChance>
+            <RegenChance>0.15</RegenChance>
+        </Effects>
+    </RetiredItem>
+    <RetiredItem id="RingOfBladesAndSorcery" type="Artifact" value="199">
+        <Effects>
+            <Accuracy>0.2</Accuracy>
+            <Stun>0.4</Stun>
+            <CritChance>0.2</CritChance>
+            <Dodge>0.2</Dodge>
+            <Speed>0.2</Speed>
+            <Agility>0.2</Agility>
+            <LifeDrain>0.2</LifeDrain>
+            <RegenChance>0.2</RegenChance>
+            <DamageMin>20</DamageMin>
+            <DamageMax>20</DamageMax>
+        </Effects>
+    </RetiredItem>
 </Items>

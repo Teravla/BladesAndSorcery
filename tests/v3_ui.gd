@@ -52,6 +52,10 @@ func _initialize() -> void:
 	map.rooms = [{"id": 0, "x": 0, "y": 0, "width": 5, "height": 4, "neighbors": [1]},
 		{"id": 1, "x": 10, "y": 5, "width": 4, "height": 5, "neighbors": [0]}]
 	var layout: Dictionary = map._layout()
+	assert(map._passages.size() == 1)
+	var first := map._room_rect(map.rooms[0], layout)
+	assert(map._room_at(first.position + Vector2.ONE) == 0)
+	assert(map._room_at(first.end + Vector2.ONE) == -1)
 	var selected := [-1]
 	map.room_selected.connect(func(room_id): selected[0] = room_id)
 	var click := InputEventMouseButton.new()
@@ -60,6 +64,15 @@ func _initialize() -> void:
 	click.position = map._room_rect(map.rooms[1], layout).get_center()
 	map._gui_input(click)
 	assert(selected[0] == 1 and map.selected_room == 1)
+	var before_zoom := map._room_rect(map.rooms[1], layout)
+	click.button_index = MOUSE_BUTTON_WHEEL_UP
+	map._gui_input(click)
+	var zoomed := map._room_rect(map.rooms[1], map._layout())
+	assert(zoomed.size.x > before_zoom.size.x)
+	assert(zoomed.get_center().is_equal_approx(click.position))
+	click.button_index = MOUSE_BUTTON_LEFT
+	map.infinite = true
+	assert(map.is_boss(4) and map.is_boss(9) and not map.is_locked(4))
 	map.compact = true
 	map._gui_input(click)
 	assert(selected[0] == -1)
@@ -73,13 +86,13 @@ func _initialize() -> void:
 	map_battle.u.configure({})
 	map_battle.state = {"phase": "reward", "leader": "leader", "dungeon": "dungeon_01",
 		"currentRoom": 0, "bossRoom": 2, "map": [
-			{"id": 0, "x": 0, "y": 0, "width": 5, "height": 4, "neighbors": [1, 2], "cleared": true},
+			{"id": 0, "x": 0, "y": 0, "width": 5, "height": 4, "neighbors": [1.0, 2.0], "cleared": true},
 			{"id": 1, "x": 10, "y": 0, "width": 5, "height": 4, "neighbors": [0], "cleared": false,
 				"difficulty": "faible", "density": "peu nombreux", "treasure": "ordinaire"},
 			{"id": 2, "x": 20, "y": 0, "width": 5, "height": 4, "neighbors": [0], "cleared": false,
 				"difficulty": "élevée", "density": "nombreux", "treasure": "rare"},
 		]}
-	map_battle._show_map()
+	map_battle.shortcut(KEY_M)
 	var panel := map_app.overlay.get_node("DungeonMapPanel")
 	var expanded: Control
 	var move: Button
@@ -89,8 +102,29 @@ func _initialize() -> void:
 		elif child is Button and child.text == "Aller dans cette salle":
 			move = child
 	assert(expanded != null and move != null and move.disabled)
+	# Room 1 connects directly to room 3. Its corridor must bypass room 2.
+	var plan := expanded as DungeonMap
+	plan._layout()
+	assert(plan._passages.size() == 2)
+	var route: Dictionary = plan._passages.filter(func(p): return p.b == 2).front()
+	assert(route.a == 0 and route.points.size() >= 4)
+	assert(route.points[0].is_equal_approx(plan._floors[0].get_center()))
+	assert(route.points[-1].is_equal_approx(plan._floors[2].get_center()))
+	for i in range(1, route.points.size()):
+		var a: Vector2 = route.points[i - 1]
+		var b: Vector2 = route.points[i]
+		assert(a.x == b.x or a.y == b.y)
+		assert(not plan._floors[1].intersects(Rect2(a, b - a).abs().grow(0.17)))
 	expanded.room_selected.emit(2)
 	assert(move.disabled)
+	map_battle.state.map[1].cleared = true
+	expanded.room_selected.emit(2)
+	assert(not move.disabled)
+	map_battle.state.map[1].cleared = false
+	map_battle.state.phase = "combat"
+	expanded.room_selected.emit(1)
+	assert(move.disabled)
+	map_battle.state.phase = "reward"
 	expanded.set("selected_room", 1)
 	expanded.room_selected.emit(1)
 	assert(not move.disabled)

@@ -3,7 +3,7 @@ extends RefCounted
 ## occurrence d'un identifiant dans le sac représente un exemplaire.
 
 const Actors = preload("res://core/actors.gd")
-const LegacyCatalog = preload("res://core/legacy_catalog.gd")
+const Models = preload("res://models/adventure_loader.gd")
 const Skills = preload("res://core/skills.gd")
 const STAT_SYMBOLS := {
 	"max_hp": "+", "regen_value": "↗", "regen_chance": "↗", "life_drain": "◊",
@@ -11,8 +11,7 @@ const STAT_SYMBOLS := {
 	"crit_chance": "☀", "stun": "!", "agility": "↔", "speed": "↑",
 	"dodge": "↙", "soak": "□", "resistance": "●",
 }
-static var _catalogue: Dictionary = LegacyCatalog.data.items
-static var COMPATIBLE: Dictionary = LegacyCatalog.data.compatible_slots
+static var _catalogue: Dictionary = Models.items
 const SLOTS := {
 	"MainWeapon": "Arme principale", "SideWeapon": "Arme secondaire", "Armor": "Armure",
 	"Apparel": "Tenue", "Artifact1": "Artefact I", "Artifact2": "Artefact II", "Artifact3": "Artefact III",
@@ -32,7 +31,7 @@ const LABELS := {
 	"life_drain": "vol de vie", "accuracy": "précision", "dodge": "esquive",
 	"speed": "vitesse", "stun": "étourdissement", "agility": "agilité", "crit_chance": "critique",
 }
-static var FLAT_STATS: Array = LegacyCatalog.data.flat_stats
+const FLAT_STATS := Actors.INTEGER_STATS
 
 
 static func has_item(id: String) -> bool:
@@ -59,10 +58,14 @@ static func class_slots(kind: String) -> Array:
 static func slots_for(id: String, kind := "") -> Array:
 	if not has_item(id):
 		return []
-	var slots: Array = COMPATIBLE[_catalogue[_base_id(id)].type]
-	if kind.is_empty():
-		return slots.duplicate()
-	return slots.filter(func(slot): return slot in class_slots(kind))
+	var type: String = _catalogue[_base_id(id)].type
+	var slots := SLOTS.keys() if kind.is_empty() else class_slots(kind)
+	return slots.filter(func(slot):
+		match type:
+			"Weapon": return slot in ["MainWeapon", "SideWeapon"]
+			"Artifact": return slot.begins_with("Artifact")
+			_: return slot == type
+	)
 
 
 static func item(id: String) -> Dictionary:
@@ -127,7 +130,7 @@ static func tooltip(id: String) -> String:
 
 static func starting_equipment(kind: String, artifact: String) -> Dictionary:
 	var hero: Dictionary = Actors.HEROES[kind]
-	var gear := {"MainWeapon": hero.starting_weapon, "Apparel": hero.starting_apparel}
+	var gear: Dictionary = hero.starting_equipment.duplicate()
 	if "Artifact1" in slots_for(artifact):
 		gear["Artifact1"] = artifact
 	return gear
@@ -135,7 +138,7 @@ static func starting_equipment(kind: String, artifact: String) -> Dictionary:
 
 static func roll_loot(rng: RandomNumberGenerator, room := 0, variants := false) -> String:
 	# Comme RoomsService, tous les types concrets ont la même probabilité.
-	var ids := _catalogue.keys()
+	var ids := Models.loot
 	var id: String = ids[rng.randi_range(0, ids.size() - 1)]
 	if variants and _catalogue[id].type == "Weapon":
 		var tier := 1

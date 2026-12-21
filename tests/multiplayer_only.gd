@@ -264,6 +264,13 @@ func _run() -> void:
 		selection_players.append({"userId": account_id if index == 0 else "other-%d" % index,
 			"username": "Joueur %d" % index, "hero": "ADVENTURER",
 			"ready": index == 1})
+	relay.match_id = "test-match"
+	relay.state_received.emit({"room": 0, "dungeon": "dungeon_01", "players": [selection_players[0]],
+		"leader": account_id, "phase": "selection", "selectionRemainingMs": 19000})
+	assert(app.screen.dynamic.find_children("*", "Label", true, false).any(
+		func(label): return label.text == "Chef du groupe"))
+	app.screen.dynamic.get_node("StartSolo").pressed.emit()
+	assert(_sent(relay, transport).type == "start_solo")
 	relay.state_received.emit({"room": 0, "dungeon": "dungeon_01", "players": selection_players,
 		"enemies": [], "log": [], "phase": "selection", "currentTurn": "", "selectionRemainingMs": 19000})
 	assert(not app.screen.dungeon_choice.visible and not app.screen.search_button.visible
@@ -280,7 +287,7 @@ func _run() -> void:
 	assert(app.screen.dynamic.get_node("HeroWARRIOR").disabled)
 	assert(app.screen.dynamic.get_node("HeroMAGE").disabled)
 	assert(app.screen.dynamic.get_node("SelectionCountdown").text == "Temps restant : 19 s")
-	relay.match_id = "test-match"
+	assert(not app.screen.dynamic.has_node("StartSolo"))
 	app.screen.dynamic.get_node("HeroADVENTURER").pressed.emit()
 	var action: Variant = _sent(relay, transport)
 	assert(not action.has("actor") and action.type == "select" and action.hero == "ADVENTURER")

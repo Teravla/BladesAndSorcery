@@ -3,7 +3,6 @@ extends Control
 const Kit = preload("res://ui/kit.gd")
 const Items = preload("res://core/items.gd")
 const Actors = preload("res://core/actors.gd")
-const LegacyCatalog = preload("res://core/legacy_catalog.gd")
 static var TRAIT_INFO: Dictionary = Kit.TRAIT_INFO
 static var CLASS_INFO: Dictionary = Kit.CLASS_INFO
 var app
@@ -39,21 +38,18 @@ func setup(root) -> void:
 	var form := $Form
 	portrait = Control.new()
 	u.place(left, portrait, Rect2(0, 0, 506, 718))
-	for key in LegacyCatalog.data.unlock_order.kind:
+	for key in app.store.UNLOCK_ORDER.kind:
 		var x := 20 + classes.size() % 3 * 157
 		var y := 24 + floori(classes.size() / 3.0) * 55
 		classes[key] = u.button(left, u.CLASS_NAMES[key], Rect2(x, y, 151, 50), _select_class.bind(key))
 	u.label(form, "Nom du héros", Rect2(32, 29, 300, 46), 23, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	hero_name = $Form/HeroName
 	u.label(form, "Personnalité", Rect2(32, 101, 650, 46), 23, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	for key in LegacyCatalog.data.unlock_order.personality:
+	for key in app.store.UNLOCK_ORDER.personality:
 		traits[key] = u.button(form, u.TRAITS[key], _choice_rect(traits.size(), 157), _select_trait.bind(key))
 	trait_hint = u.paragraph(form, "", Rect2(33, 263, 725, 64), 18, u.MUTED)
 	u.label(form, "Artefact de départ", Rect2(32, 330, 700, 46), 23, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	var options: Dictionary = LegacyCatalog.data.starting_artifacts
-	for id in options:
-		if not options[id].get("unlocked", false):
-			continue
+	for id in app.store.UNLOCK_ORDER.artifact:
 		if artifact.is_empty():
 			artifact = id
 		var b := u.button(form, Items.item(id).name, _choice_rect(artifacts.size(), 384), _select_artifact.bind(id))

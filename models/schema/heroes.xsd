@@ -208,6 +208,11 @@
         <xs:attribute name="damageType" type="DamageType" use="required"/>
         <xs:attribute name="equipmentProfile" type="ProfileId" use="required"/>
         <xs:attribute name="unlockedByDefault" type="xs:boolean" use="required"/>
+        <xs:attribute name="localKind" type="xs:NCName"/>
+        <xs:attribute name="localOrder" type="xs:positiveInteger"/>
+        <xs:attribute name="localAgility" type="ChancePoints"/>
+        <xs:attribute name="localEquipmentProfile" type="ProfileId"/>
+        <xs:assert test="exists(@localOrder) eq exists(@localKind) and exists(@localOrder) eq exists(@localAgility)"/>
         <xs:assert test="(string(@unlockedByDefault) = ('true', '1') and Unlock/@status = 'default') or
             (string(@unlockedByDefault) = ('false', '0') and Unlock/@status = 'pending')"/>
         <xs:assert test="(@id = 'ADVENTURER' and Ability/@id = 'versatility' and @equipmentProfile = 'FLEXIBLE') or
@@ -426,6 +431,8 @@
             <xs:attribute name="chanceEncoding" type="xs:token" use="required" fixed="percentage_points"/>
             <xs:attribute name="multiplierEncoding" type="xs:token" use="required" fixed="ratio"/>
             <xs:attribute name="statsBasis" type="xs:token" use="required" fixed="effective_starting_totals"/>
+            <xs:attribute name="localApparel" type="xs:NCName" use="required"/>
+            <xs:assert test="count(Hero/@localOrder) eq 6 and count(distinct-values(Hero/@localOrder)) eq 6 and count(distinct-values(Hero/@localKind)) eq 6"/>
             <xs:assert test="count(distinct-values(Hero/@id)) eq 7"/>
             <xs:assert test="every $h in Hero satisfies (
                 every $i in $h/StartingEquipment/Item satisfies

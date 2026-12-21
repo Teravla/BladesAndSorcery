@@ -1,7 +1,8 @@
 extends SceneTree
 
 const Items = preload("res://core/items.gd")
-const LegacyCatalog = preload("res://core/legacy_catalog.gd")
+const Models = preload("res://models/adventure_loader.gd")
+const Adventure = preload("res://core/adventure.gd")
 const STATE := {
 	"hero": {
 		"kind": "Warrior", "max_hp": 115, "hp": 115, "damage_type": "Blunt", "damage_min": 12, "damage_max": 16,
@@ -14,7 +15,8 @@ const STATE := {
 func _initialize() -> void:
 	# Un échec d'assertion avant la fin doit aussi échouer en ligne de commande.
 	quit(1)
-	var catalogue: Dictionary = LegacyCatalog.data.items
+	var catalogue: Dictionary = Models.items
+	assert(Models.loot.size() == 112 and "DoomCoin" not in Models.loot)
 	assert(catalogue.size() == 121)
 	for id in catalogue:
 		var data := Items.item(id)
@@ -39,8 +41,14 @@ func _initialize() -> void:
 				assert(Items.unequip(test, slot))
 				assert(test.inventory == [id] and test.equipment.is_empty())
 
-	var starters: Dictionary = LegacyCatalog.data.starting_artifacts
+	var starters: Array = Models.starting_artifacts
+	var adventure := Adventure.new()
 	for kind in ["Warrior", "Rogue", "Sorcerer", "Alchemist", "Archer", "Necromancer"]:
+		var preview := adventure.preview(kind, "Standard", "", {})
+		var model: Dictionary = Models.heroes[kind]
+		for stat in ["max_hp", "damage_min", "damage_max", "accuracy", "speed", "stun", "crit_chance"]:
+			assert(is_equal_approx(preview[stat], model[stat]), kind + " · " + stat)
+		assert(preview.damage_type == model.damage_type)
 		var slots := Items.class_slots(kind)
 		assert(slots.size() == 6 and ["MainWeapon", "Armor", "Apparel", "Artifact1", "Artifact2"].all(func(slot): return slot in slots))
 		assert(("SideWeapon" in slots) == (kind in ["Warrior", "Rogue"]))

@@ -311,8 +311,7 @@ func _home(best_room: int) -> void:
 	kind = _choices(panel, u.CLASS_NAMES, Rect2(590, 205, 470, 50), "kind")
 	personality = _choices(panel, u.TRAITS, Rect2(70, 280, 470, 50), "personality")
 	var artifacts := {}
-	for item_id in ["RingOfVigor", "CharmOfFocus", "PebbleOfWind", "AshBomb", "HeavyRing",
-			"WetStone", "SteadyBand", "RingOfBlades", "OakLeafTalisman"]:
+	for item_id in Store.UNLOCK_ORDER.artifact:
 		artifacts[item_id] = Items.item(item_id).name
 	artifact = _choices(panel, artifacts, Rect2(590, 280, 470, 50), "artifact")
 	u.button(panel, "Créer une partie privée", Rect2(70, 396, 470, 60), _create, "primary")
@@ -441,10 +440,7 @@ func _lobby() -> void:
 			u.label(panel, hero.name + " · " + u.CLASS_NAMES[hero.kind], Rect2(608, 179 + i * 86, 490, 55), 19, u.MUTED)
 		u.label(panel, player.name + suffix, Rect2(165, 179 + i * 86, 427, 55), 21, u.IVORY)
 	if lobby.get("owner", "") == account:
-		var start: Button = u.button(panel, "Commencer", Rect2(350, 560, 480, 65), _start, "primary")
-		start.disabled = players.size() < 2
-		if start.disabled:
-			u.label(panel, "En attente d’un deuxième joueur…", Rect2(80, 652, 1020, 55), 19, u.MUTED, u.CENTER)
+		u.button(panel, "Partir seul" if players.size() == 1 else "Commencer", Rect2(350, 560, 480, 65), _start, "primary")
 	else:
 		u.label(panel, "En attente du chef de groupe…", Rect2(80, 570, 1020, 55), 21, u.MUTED, u.CENTER)
 

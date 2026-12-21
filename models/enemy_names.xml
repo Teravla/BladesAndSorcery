@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<EnemyNames xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="schema/enemy_names.xsd">
+    <Common>
+        <Prefixes>
+            <Female>
+                <Word>La féroce</Word>
+                <Word>La sauvage</Word>
+                <Word>La redoutable</Word>
+                <Word>La sinistre</Word>
+                <Word>La vorace</Word>
+            </Female>
+            <Male>
+                <Word>Le féroce</Word>
+                <Word>Le sauvage</Word>
+                <Word>Le redoutable</Word>
+                <Word>Le sinistre</Word>
+                <Word>Le vorace</Word>
+            </Male>
+        </Prefixes>
+        <Suffixes>
+            <Female>
+                <Word>maudite</Word>
+                <Word>immortelle</Word>
+                <Word>squelettique</Word>
+                <Word>nécromancienne</Word>
+                <Word>séduisante</Word>
+                <Word>envoûtante</Word>
+                <Word>tentatrice</Word>
+                <Word>dangereuse</Word>
+                <Word>globulante</Word>
+                <Word>collante</Word>
+                <Word>gélatineuse</Word>
+                <Word>baveuse</Word>
+                <Word>siffleuse</Word>
+                <Word>croqueuse</Word>
+                <Word>chasseuse</Word>
+                <Word>écorcheuse</Word>
+                <Word>voleuse</Word>
+                <Word>maline</Word>
+                <Word>crieuse</Word>
+                <Word>pilleuse</Word>
+                <Word>silencieuse</Word>
+                <Word>sombre</Word>
+                <Word>traqueuse</Word>
+                <Word>perfide</Word>
+            </Female>
+            <Male>
+                <Word>maudit</Word>
+                <Word>immortel</Word>
+                <Word>squelettique</Word>
+                <Word>nécromancien</Word>
+                <Word>séduisant</Word>
+                <Word>envoûtant</Word>
+                <Word>tentateur</Word>
+                <Word>dangereux</Word>
+                <Word>globulant</Word>
+                <Word>collant</Word>
+                <Word>gélatineux</Word>
+                <Word>baveux</Word>
+                <Word>siffleur</Word>
+                <Word>croqueur</Word>
+                <Word>chasseur</Word>
+                <Word>écorcheur</Word>
+                <Word>voleur</Word>
+                <Word>malin</Word>
+                <Word>crieur</Word>
+                <Word>pilleur</Word>
+                <Word>silencieux</Word>
+                <Word>sombre</Word>
+                <Word>traqueur</Word>
+                <Word>perfide</Word>
+            </Male>
+        </Suffixes>
+    </Common>
+    <EnemiesByGender>
+        <Male>
+            <Enemy id="Slime" label="slime"/>
+            <Enemy id="Wolf" label="loup"/>
+            <Enemy id="Goblin" label="gobelin"/>
+            <Enemy id="Assassin" label="assassin"/>
+        </Male>
+        <Female>
+            <Enemy id="Lich" label="liche"/>
+            <Enemy id="Succubus" label="succube"/>
+        </Female>
+    </EnemiesByGender>
+</EnemyNames>

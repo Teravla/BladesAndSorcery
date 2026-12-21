@@ -29,9 +29,13 @@ Nakama determines prices, validates ownership and applies equipment to the selec
 ## Cooperative expeditions
 
 1. Choose a dungeon, then select **Rechercher un groupe** (Find a group). You join or open a Nakama room; up to three other players who choose the same dungeon can join you. Only D01 is available at the start; hover over a locked dungeon to see its requirements.
-2. For 20 seconds, the shared screen displays players, their heroes and their **Ready** status. The Adventurer is selected initially. A first victory in each distinct dungeon unlocks the next hero in XML order, starting with the Warrior. You can confirm or cancel **Ready** and vote for the leader. The game starts when the timer expires, even if you are alone, or earlier if four players are ready.
-3. During your turn, click an enemy or use an available ability. The **1**, **2** and **3** keys also target enemies. Click the minimap to enlarge it. After securing a room, the leader selects an adjacent room on the map and confirms the move. The group can also vote to extract.
+2. During the 20-second selection period, you can choose a hero and toggle **Ready**. The Adventurer is selected initially. A first victory in each distinct dungeon unlocks the next hero in XML order, starting with the Warrior. If you are alone, you are automatically the leader. Choose **Partir seul** to start immediately, or wait for other players. Groups can vote for their leader. The game starts when the timer expires or four players are ready.
+3. During your turn, click an enemy or use an available ability. The **1**, **2** and **3** keys also target enemies. Click the minimap or press **M** to open the map. Scroll to zoom and drag with the right mouse button to pan. After combat, the leader chooses an adjacent room along a gold path and confirms the move. The group can also vote to extract.
 4. Open **Inventaire** (Inventory) or press **I** to see accumulated treasures, their rooms and values. Resources are not displayed in this inventory. Leaving selection releases the slot. Leaving combat returns to the lobby and preserves the expedition. Open the tavern and select **Reprendre l’expédition** to rejoin.
+
+Godot and Nakama generate French enemy names using the gender, label, prefixes and suffixes in `models/enemy_names.xml`, validated by `models/schema/enemy_names.xsd`. Bosses retain their dungeon names.
+
+Local adventures and Nakama share the XML definitions in `models/entities/` and `models/items/`. The `localOrder` attribute sets the selection order for local heroes and starting artifacts. The French inventory labels live in `language/fr/items.xml`. Retired artifacts in `models/items/artifact.xml` remain readable in saved adventures and are excluded from new loot and shops.
 
 After 30 seconds without a request, a participant is considered disconnected. If a living teammate remains online, the server skips absent turns and transfers leadership if needed. When everyone leaves, the stored run waits for the next request. The server checks the selection deadline and presence on incoming commands, including Godot’s half-second polls. Each accepted change increments a revision. Stale commands return the latest snapshot.
 
@@ -164,7 +168,7 @@ Options contain only Interface and Graphics. The game uses the Nakama username a
 | `core/dungeons.gd`, `core/dungeon_progress.gd` | Dungeon display requirements and legacy local progress                                |
 | `core/store.gd`                                | Versioned local files and statistics                                                  |
 | `network/`                                     | Accounts, matchmaking and multiplayer transport; legacy server retained               |
-| `legacy_models/`, `core/coop.gd`               | Legacy mode data and rules                                                            |
+| `core/coop.gd`                                | Cooperative adventure rules                                                           |
 | `assets/`                                      | Artwork, audio, icons and fonts                                                       |
 | `tests/`                                       | Godot tests, with data isolated in `.godot/`                                          |
 
@@ -229,7 +233,7 @@ mkdir -p builds
 godot --headless --path . --export-release "Windows Desktop"
 ```
 
-The [Windows Desktop](export_presets.cfg) preset includes JSON files, the Nakama client key and licenses. It excludes archives, tools, tests and build outputs.
+The [Windows Desktop](export_presets.cfg) preset includes XML models and translations, the Nakama client key and licenses. It excludes archives, tools, tests and build outputs.
 
 ## Credits
 

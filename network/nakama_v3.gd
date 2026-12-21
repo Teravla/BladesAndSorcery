@@ -55,6 +55,10 @@ func ready(value: bool) -> void:
 	_submit({"type": "ready" if value else "unready"})
 
 
+func start_solo() -> void:
+	_submit({"type": "start_solo"})
+
+
 func vote_leader(user_id: String) -> void:
 	_submit({"type": "leader", "target": user_id})
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Enemies xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../schema/enemies.xsd">
-    <Enemy id="ASSASSIN" damageType="Cut">
+    <Enemy id="ASSASSIN" damageType="Cut" localAgility="0.10">
         <Stats>
             <MaxHP>45</MaxHP>
             <DamageMin>13</DamageMin>
@@ -34,7 +34,7 @@
         </Indicators>
     </Enemy>
 
-    <Enemy id="GOBLIN" damageType="Blunt">
+    <Enemy id="GOBLIN" damageType="Blunt" localAgility="0.05">
         <Stats>
             <MaxHP>50</MaxHP>
             <DamageMin>17</DamageMin>
@@ -67,7 +67,7 @@
         </Indicators>
     </Enemy>
 
-    <Enemy id="LICH" damageType="Dark">
+    <Enemy id="LICH" damageType="Dark" localAgility="0.05">
         <Stats>
             <MaxHP>64</MaxHP>
             <DamageMin>13</DamageMin>
@@ -103,7 +103,7 @@
         </Indicators>
     </Enemy>
 
-    <Enemy id="SLIME" damageType="Toxic">
+    <Enemy id="SLIME" damageType="Toxic" localAgility="0.05">
         <Stats>
             <MaxHP>60</MaxHP>
             <DamageMin>20</DamageMin>
@@ -137,7 +137,7 @@
         </Indicators>
     </Enemy>
 
-    <Enemy id="SUCCUBUS" damageType="Magical">
+    <Enemy id="SUCCUBUS" damageType="Magical" localAgility="0.05">
         <Stats>
             <MaxHP>51</MaxHP>
             <DamageMin>14</DamageMin>
@@ -170,7 +170,7 @@
         </Indicators>
     </Enemy>
 
-    <Enemy id="WOLF" damageType="Cut">
+    <Enemy id="WOLF" damageType="Cut" localAgility="0.10">
         <Stats>
             <MaxHP>52</MaxHP>
             <DamageMin>16</DamageMin>
