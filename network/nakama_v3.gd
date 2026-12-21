@@ -135,8 +135,19 @@ func _request(action: Dictionary) -> void:
 		_revision = int(snapshot.revision)
 		_phase = snapshot.phase
 		snapshot.selectionRemainingMs = result.selectionRemainingMs
+		# A click may be queued while a hero choice, a poll or the first solo click is in flight.
+		if _pending.get("type") == "start_solo":
+			if not result.has("error") and _phase == "selection" and snapshot.players.size() == 1:
+				_pending.revision = _revision
+			else:
+				_pending.clear()
 		state_received.emit(snapshot)
 	if result.has("error"):
-		match_error.emit(result.error)
+		# Older Nakama modules report a combat error for an unknown lobby command.
+		if action.type == "start_solo" and result.status == 200 and snapshot.get("phase") == "selection" \
+				and snapshot.get("players", []).size() == 1 and int(snapshot.revision) == action.revision:
+			match_error.emit("Départ immédiat indisponible. Si vous restez seul, vous partirez en chef à la fin du compte à rebours.")
+		else:
+			match_error.emit(result.error)
 		if result.status != 200:
 			_revision = 0

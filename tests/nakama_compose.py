@@ -56,8 +56,25 @@ def repeat(fn):
         return list(pool.map(lambda _: fn(), range(4)))
 
 
+def check_solo():
+    assert os.getenv("BAS7_NAKAMA_LOCAL") == "1"
+    uid, token = login(secrets.token_hex(8) + "@example.invalid")
+    try:
+        prepared = rpc(token, "join", dungeon="dungeon_01")["state"]
+        solo = rpc(
+            token, "start_solo", runId=prepared["runId"], revision=prepared["revision"]
+        )["state"]
+        assert solo["phase"] == "combat" and len(solo["players"]) == 1
+        assert solo["leader"] == uid and solo["map"]
+        rpc(token, "escape", runId=solo["runId"], revision=solo["revision"])
+    finally:
+        call("account", {}, token, "DELETE")
+    print("OK - solo start as leader")
+
+
 def run():
     assert os.getenv("BAS7_NAKAMA_LOCAL") == "1"
+    check_solo()
     mails = [secrets.token_hex(8) + "@example.invalid" for _ in range(4)]
     call(
         "account/authenticate/email?create=true",
@@ -116,8 +133,10 @@ def run():
         )
         result = call(path, payload, users[who])
         assert result.get("error") and result["state"]["revision"] == state["revision"]
+        return result["error"]
 
     leader = next(iter(users))
+    assert "groupe" in denied(leader, "start_solo")
     denied(leader, "select", hero="MAGE")
     command(leader, "leader", target=leader)
     for uid in users:

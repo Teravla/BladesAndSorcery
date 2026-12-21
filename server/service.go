@@ -285,7 +285,11 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 		changed = true
 	}
 	if cmd.Type != "poll" && cmd.Type != "join" {
-		if changed || cmd.Revision != r.Revision {
+		if cmd.Type == "start_solo" && r.Phase != "selection" {
+			out.Error = "L’expédition a déjà commencé."
+		} else if cmd.Type == "start_solo" && len(r.Players) > 1 {
+			out.Error = "Un autre joueur a rejoint le groupe. Le départ solo est indisponible."
+		} else if changed || cmd.Revision != r.Revision {
 			out.Error = "État actualisé. Réessayez."
 		} else {
 			var a *account
@@ -296,7 +300,11 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 				}
 			}
 			if !r.act(c, uid, a, cmd) {
-				out.Error = "Action refusée. Vérifiez le tour, la cible ou la capacité."
+				if r.Phase == "selection" {
+					out.Error = "Action indisponible pendant la préparation du groupe."
+				} else {
+					out.Error = "Action refusée. Vérifiez le tour, la cible ou la capacité."
+				}
 			} else {
 				if cmd.Type == "select" && a.SelectedHero != cmd.Hero {
 					a.SelectedHero = cmd.Hero
