@@ -12,9 +12,11 @@ Expeditions support one to four players. The Nakama Go module reads the XML cata
 
 ## First game
 
-A connection is required to join an adventure, even alone; graphics and audio preferences remain on the device.
+A connection is required to join an adventure, even alone. Graphics and audio preferences remain on the device. Master volume defaults to 50%. Saved volume settings are preserved.
 
-When launched from the itch.io app, the game signs in automatically and opens the lobby if the server's itch.io provider is deployed. Otherwise, click **Connexion** (Log in) at the top left or **Enter in the univers**. Create an account with your email address, a password of at least eight characters and a username, or log in to your existing account. The lobby contains the blacksmith, black market, merchant and tavern. The Nakama session remains active until you select **Déconnexion** (Log out) or close the game; the game stores neither passwords nor tokens on disk.
+When you launch the game from the itch.io app, it signs in automatically and displays your username on the home screen. Select **Enter in the univers** to open the lobby.
+
+If automatic sign-in is unavailable, click **Connexion** (Log in) at the top left or **Enter in the univers**. Create an account with your email address, a password of at least eight characters and a username, or log in to your existing account. The lobby contains the blacksmith, black market, merchant and tavern. The Nakama session remains active until you select **Déconnexion** (Log out) or close the game; the game stores neither passwords nor tokens on disk.
 
 To keep an existing email account, choose **Associer un compte existant** in the itch.io app's launch actions **before** launching with **Play**, and sign in with that email account. Subsequent **Play** launches use the linked account automatically. **Play** creates a separate account immediately if the itch.io identity is not yet linked. Nakama does not merge accounts: if an identity is already linked to another account, the link is refused and neither account's progress is merged. Contact the server administrator before making any account migration. Editor and direct executable launches keep the normal email login.
 
@@ -127,7 +129,7 @@ Keep the Nakama and plugin builder image tags in `docker-compose.yml` aligned (3
 
 For a Windows build that targets Compose, run `.\Build.ps1 -ItchLocal`. This creates **both** `builds/itch-local/BladesAndSorcery.exe` and `builds/itch-local/.itch.toml`. Keep them together. Use `butler validate builds/itch-local` to validate the folder. The local manifest passes `--bas7-local` to each action. Never publish this development folder to a public channel.
 
-The [itch.io app](https://itch.io/docs/itch/integrating/manifest-actions.html) supplies a temporary `ITCHIO_API_KEY` only when it launches an action requesting access. Building locally does not update an installed itch.io game. For a test with no real credentials, set `BAS7_NAKAMA_LOCAL=1` and `BAS7_TEST_ITCH_EXPORT=1` and run `python tests/itch_compose.py` after the local export. This checks that the Windows executable reaches the lobby using a synthetic session in an isolated stack.
+The [itch.io app](https://itch.io/docs/itch/integrating/manifest-actions.html) supplies a temporary `ITCHIO_API_KEY` only when it launches an action requesting access. Building locally does not update an installed itch.io game. For a test with no real credentials, set `BAS7_NAKAMA_LOCAL=1` and `BAS7_TEST_ITCH_EXPORT=1` and run `python tests/itch_compose.py` after the local export. This checks that the Windows executable returns to the home screen after signing in using a synthetic session in an isolated stack.
 
 The itch.io launcher manifest requests `profile:me`. Its two actions run `BladesAndSorcery.exe`, as named by the release workflow. The provider sends the bearer token to `https://api.itch.io/profile` and uses the returned stable ID. A real launcher test still requires an itch.io account. Verify a fresh login, linking before first launch, relaunch after token rotation and a refused duplicate link. Never log access tokens.
 

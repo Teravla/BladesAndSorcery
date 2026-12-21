@@ -23,7 +23,7 @@ const RESOLUTIONS := {
 }
 const TEXTURE_FILTERS := {"original": "Originale", "nearest": "Nette (pixels)", "linear": "Lissée"}
 const ACCESS := {
-	"MasterVolume": 100, "MusicVolume": 100, "SfxVolume": 100,
+	"MasterVolume": 50, "MusicVolume": 100, "SfxVolume": 100,
 	"FontSize": "medium", "FontFamily": "rpg-font", "HighContrast": false,
 	"DisableTransparency": false, "LargeUi": false, "EasyDragDrop": false,
 	"Fullscreen": false, "DisableAnimations": false, "Resolution": "1152x720",

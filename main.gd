@@ -95,8 +95,8 @@ func _itch_authenticated() -> void:
 		nakama.failed.disconnect(_itch_failed)
 	if nakama.disconnected.is_connected(_itch_failed):
 		nakama.disconnected.disconnect(_itch_failed)
-	navigate("lobby", "start_menu")
-	print("itch.io — connexion Nakama réussie, lobby ouvert")
+	home()
+	print("itch.io — connexion Nakama réussie, accueil affiché")
 
 
 func _new_session() -> void:

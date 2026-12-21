@@ -55,6 +55,24 @@ func TestSoloLeader(t *testing.T) {
 	t.Fatal("solo leader cannot move")
 }
 
+func TestCombatLogUsesUsernames(t *testing.T) {
+	c, r, _ := fixture(t)
+	a, b := r.player("a"), r.player("b")
+	a.Name, b.Name = "Lyra_42", "Rook"
+	enemy := r.encounterEnemy(c, "GOBLIN", 0, 1, false)
+	r.hit(c, a, enemy, false)
+	if !strings.HasPrefix(r.Log[0], "Lyra_42 ") || !strings.Contains(r.Log[0], strings.ToLower(enemy.Label)) {
+		t.Fatal(r.Log)
+	}
+	enemy.Stats["Accuracy"] = 200
+	enemy.Stats["DamageMin"], enemy.Stats["DamageMax"] = 100, 100
+	b.HP = 1
+	r.hit(c, enemy, b, false)
+	if !strings.Contains(r.Log[1], "frappe Rook ") || r.Log[2] != "Rook est tombé." {
+		t.Fatal(r.Log)
+	}
+}
+
 func TestEnemyNames(t *testing.T) {
 	c, r, _ := fixture(t)
 	for id := range c.enemies {

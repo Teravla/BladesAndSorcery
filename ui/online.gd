@@ -255,8 +255,11 @@ func _received(message: Dictionary) -> void:
 			u.button(panel, "Annuler la recherche", Rect2(350, 420, 480, 60), _leave)
 		"welcome":
 			if not local:
-				app.itch_link_pending = false
-				app.navigate("lobby", "start_menu")
+				if app.itch_link_pending:
+					app.itch_link_pending = false
+					app.home()
+				else:
+					app.navigate("lobby", "start_menu")
 				return
 			if profile_only:
 				app.home()

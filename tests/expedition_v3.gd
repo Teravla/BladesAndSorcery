@@ -115,6 +115,9 @@ func _initialize() -> void:
 	assert(after_first.rngState == after_resume.rngState)
 	assert(after_first.currentTurn == after_resume.currentTurn)
 	assert(after_first.log == after_resume.log)
+	var attack_line: String = after_first.log[state.log.size()]
+	assert(attack_line.begins_with(first._player(actor).username + " "))
+	assert(state.enemies[0].name in attack_line)
 	assert(after_first.enemies[0].hp == after_resume.enemies[0].hp)
 
 	var defaults := Expedition.new()

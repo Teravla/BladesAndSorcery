@@ -125,11 +125,13 @@ func _run() -> void:
 	root.add_child(app)
 	app.nakama.queue_free()
 	var startup := MockLogin.new()
+	startup.username = "JoueurItch"
 	app.nakama = startup
 	app.add_child(startup)
 	startup.authenticated.connect(func(): app.store.attach(startup))
 	await process_frame
-	assert(startup.socket_opened and app.screen.name == "Lobby" and not app.store.is_guest())
+	assert(startup.socket_opened and app.screen.name == "Home" and not app.store.is_guest())
+	assert(app.screen.get_node("Profile").text == startup.username and not app.overlay.visible)
 	OS.unset_environment("ITCHIO_API_KEY")
 	app.store.detach()
 	startup.auth_error = "rejected"
@@ -137,7 +139,16 @@ func _run() -> void:
 	assert(app.overlay.visible and app.store.is_guest())
 	startup.auth_error = ""
 	await app._start_itch()
-	assert(app.screen.name == "Lobby" and not app.store.is_guest() and not app.overlay.visible)
+	assert(app.screen.name == "Home" and not app.store.is_guest() and not app.overlay.visible)
+	app.store.detach()
+	app.home()
+	app.itch_link_pending = true
+	app.screen._online(true)
+	startup.authenticated.emit()
+	startup._welcome()
+	assert(not app.itch_link_pending and app.screen.name == "Home" and not app.overlay.visible)
+	app.screen.get_node("Multiplayer").pressed.emit()
+	assert(app.screen.name == "Lobby" and app.store.session == startup)
 	app.queue_free()
 	print("OK — authentification et association itch.io")
 	quit(0)

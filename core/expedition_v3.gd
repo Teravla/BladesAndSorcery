@@ -156,7 +156,7 @@ func choose_hero(user_id: String, hero_id: String) -> bool:
 	player.maxHp = int(player.stats.MaxHP)
 	player.hp = player.maxHp
 	player.ready = false
-	_log("%s choisit %s." % [player.username, hero_id])
+	_log("%s choisit %s." % [_display_name(player), hero_id])
 	return true
 
 
@@ -280,7 +280,7 @@ func apply_action(user_id: String, command: Dictionary) -> bool:
 				return false
 			player.bodyguardTarget = ally.userId
 			player.bodyguardUsed = true
-			_log("%s protège un allié." % player.hero)
+			_log("%s protège %s." % [_display_name(player), _display_name(ally)])
 			return true
 		"potion":
 			return _potion(player, str(command.get("target", user_id)))
@@ -587,7 +587,7 @@ func _on_defeat(target: Dictionary, attacker: Dictionary) -> void:
 	if target.has("userId"):
 		target.dead = true
 		target.deathRoom = _state.room
-		_log("%s est tombé." % target.hero)
+		_log("%s est tombé." % _display_name(target))
 		return
 	if target.get("type", "") == "BOSS":
 		return
@@ -683,7 +683,7 @@ func _potion(player: Dictionary, target_id: String) -> bool:
 		return false
 	target.hp += amount
 	player.potionUsed = true
-	_log("%s soigne %s de %d PV." % [player.hero, target.hero, amount])
+	_log("%s soigne %s de %d PV." % [_display_name(player), _display_name(target), amount])
 	_end_player_action(player)
 	return true
 
@@ -709,7 +709,7 @@ func _reanimate(player: Dictionary) -> bool:
 	summon.tempResistance = 0
 	player.summon = summon
 	player.reanimateUsed = true
-	_log("%s réanime un %s." % [player.hero, summon.type])
+	_log("%s réanime un %s." % [_display_name(player), summon.type])
 	_end_player_action(player)
 	return true
 
@@ -802,7 +802,10 @@ func _chance(percent: int) -> bool:
 
 
 func _display_name(entity: Dictionary) -> String:
-	return str(entity.get("hero", entity.get("type", "revenant")))
+	if entity.has("userId"):
+		var username := str(entity.get("username", "")).strip_edges()
+		return username if not username.is_empty() else "Joueur"
+	return str(entity.get("name", entity.get("type", "revenant")))
 
 
 func _log(message: String) -> void:

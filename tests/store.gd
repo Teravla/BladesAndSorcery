@@ -41,6 +41,7 @@ func _run() -> void:
 	var store := Store.new(temp)
 	store.load_settings()
 	assert(store.settings == Store.GAMEPLAY and store.access == Store.ACCESS)
+	assert(store.access.MasterVolume == 50)
 	assert(store.saves().is_empty())
 	assert(not store.erase({"id": "../settings"}))
 
@@ -140,7 +141,7 @@ func _run() -> void:
 		assert("Créatif" not in check.text)
 	var slider: HSlider = menu.find_children("*", "HSlider", true, false)[0]
 	slider.value = 25
-	assert(store.access.MasterVolume == 100)
+	assert(store.access.MasterVolume == 50)
 	var sizes: OptionButton = menu.find_children("*", "OptionButton", true, false)[0]
 	var fonts: OptionButton = menu.find_children("*", "OptionButton", true, false)[1]
 	sizes.select(3)
@@ -160,7 +161,7 @@ func _run() -> void:
 	store.access.Resolution = "3440x1440"
 	assert(store.save_settings())
 	store.load_settings()
-	assert(store.access.Resolution == "3440x1440")
+	assert(store.access.Resolution == "3440x1440" and store.access.MasterVolume == 25)
 	store.access.FontSize = "unknown"
 	store.access.Resolution = "invalid"
 	store.access.TextureFilter = "invalid"

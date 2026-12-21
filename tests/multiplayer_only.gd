@@ -234,6 +234,10 @@ func _run() -> void:
 		func(label): return "V3" in label.text))
 	assert(app.screen._progress_summary().crafted.weapon == 1)
 	assert(app.screen.dungeon_choice.item_count == 11)
+	var popup: PopupMenu = app.screen.dungeon_choice.get_popup()
+	assert(popup.get_theme_icon("radio_checked") == app.u.DROPDOWN_CHECK)
+	assert(popup.get_theme_icon("radio_unchecked_disabled") == app.u.DROPDOWN_LOCK)
+	assert(popup.get_theme_icon("radio_unchecked").get_width() == 1)
 	assert(not app.screen.dungeon_choice.is_item_disabled(0))
 	for index in range(1, 11):
 		assert(app.screen.dungeon_choice.is_item_disabled(index))
@@ -431,6 +435,17 @@ func _run() -> void:
 	app.screen.dynamic.get_node("Inventory").pressed.emit()
 	assert(app.overlay.visible and app.overlay.has_node("TreasureInventory"))
 	app.close_modal()
+	for party_size in [1, 4]:
+		var fallen := participants.slice(0, party_size, 1, true)
+		for player in fallen:
+			player.dead = true
+			player.hp = 0
+		relay.state_received.emit({"runId": "defeat-%d" % party_size, "room": 1, "dungeon": "dungeon_01",
+			"players": fallen, "enemies": [], "log": [], "phase": "ended", "currentTurn": "",
+			"endReason": "team_wipe", "rewards": {account_id: 0}})
+		var expected := "You have fallen." if party_size == 1 else "Your party has fallen."
+		assert(app.screen.dynamic.find_children("*", "Label", true, false).any(
+			func(label): return label.text == expected))
 	app.screen.leave()
 	transport.free()
 	assert(app.screen.name == "Lobby")

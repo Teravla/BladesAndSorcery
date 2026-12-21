@@ -373,7 +373,7 @@ func (r *expedition) reassign(c *catalog) bool {
 		}
 		p := r.entity(r.Turn)
 		p.Resist = 0
-		r.log("%s est absent et passe son tour.", p.Hero)
+		r.log("%s est absent et passe son tour.", p.title())
 		r.advance(c)
 		changed = true
 	}

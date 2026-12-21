@@ -358,8 +358,11 @@ func (r *expedition) chance(n int64) bool {
 }
 
 func (f *fighter) title() string {
-	if f.Hero != "" {
-		return f.Hero
+	if f.User != "" {
+		if f.Name == "" {
+			return "Joueur"
+		}
+		return f.Name
 	}
 	return f.Label
 }
@@ -442,7 +445,7 @@ func (r *expedition) hit(c *catalog, a, b *fighter, marked bool) bool {
 		b.Summon = nil
 		delete(r.EscapeVotes, b.User)
 		b.DeathRoom = int64(r.Room)
-		r.log("%s est tombé.", b.Hero)
+		r.log("%s est tombé.", b.title())
 	} else if b.Owner == "" {
 		owner := a
 		if a.Owner != "" {
@@ -719,7 +722,7 @@ func (r *expedition) act(c *catalog, uid string, a *account, cmd command) bool {
 		}
 		target.HP += heal
 		p.PotionUsed = true
-		r.log("%s récupère %d PV.", target.Hero, heal)
+		r.log("%s récupère %d PV.", target.title(), heal)
 	case "reanimate":
 		last := len(r.Corpses) - 1
 		if p.Ability != "reanimate" || p.ReanimateUsed || p.Summon != nil || last < 0 {

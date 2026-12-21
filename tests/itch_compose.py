@@ -53,8 +53,16 @@ def verify():
     token = authenticate("other")
     other = account(token)
     assert api.call("account", {}, token, "GET")["user"]["username"] == "NewHero"
-    party = api.rpc(token, "join", dungeon="dungeon_01")["state"]["players"]
-    assert any(p["userId"] == other and p["username"] == "NewHero" for p in party)
+    state = api.rpc(token, "join", dungeon="dungeon_01")["state"]
+    assert any(p["userId"] == other and p["username"] == "NewHero" for p in state["players"])
+    api.rpc(linked, "leave", runId=run_id, revision=state["revision"])
+    state = api.rpc(token, "poll", runId=run_id)["state"]
+    fight = api.rpc(token, "start_solo", runId=run_id, revision=state["revision"])["state"]
+    if fight["phase"] == "combat":
+        fight = api.rpc(token, "attack", runId=run_id, revision=fight["revision"],
+                        target=fight["enemies"][0]["id"])["state"]
+    assert any("NewHero" in line for line in fight["log"])
+    assert all("ADVENTURER" not in line for line in fight["log"])
     assert other != uid and other == account(authenticate("other"))
     api.call("account/link", payload("first"), second, reject=409)
     assert account(authenticate("first")) == uid
@@ -75,8 +83,8 @@ def verify_local_export():
                     "--log-file", log, *play["args"]], cwd=folder, env=env,
                    timeout=30, check=True)
     output = log.read_text(encoding="utf-8")
-    assert "lobby ouvert" in output and "ERROR:" not in output and "rotated" not in output
-    print("OK - exported game entered the lobby using the local manifest")
+    assert "accueil affiché" in output and "ERROR:" not in output and "rotated" not in output
+    print("OK - exported game reached the home screen using the local manifest")
 
 
 def run():

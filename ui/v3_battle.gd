@@ -213,10 +213,11 @@ func _refresh_dungeons() -> void:
 	for dungeon in dungeons.values():
 		var unlocked: bool = progress_error.is_empty() and Dungeons.is_unlocked(dungeon, summary)
 		var index := dungeon_choice.item_count
-		dungeon_choice.add_item("%s · %s%s" % [dungeon.id, dungeon.name, "" if unlocked else " (verrouillé)"])
+		dungeon_choice.add_item("%s    %s" % [dungeon.id, dungeon.name])
 		dungeon_choice.set_item_metadata(index, dungeon.transport)
 		dungeon_choice.set_item_disabled(index, not unlocked)
-		dungeon_choice.get_popup().set_item_tooltip(index, Dungeons.describe_conditions(dungeon))
+		var hint := Dungeons.describe_conditions(dungeon)
+		dungeon_choice.get_popup().set_item_tooltip(index, hint if unlocked else "Verrouillé\n" + hint)
 
 
 func _clear_dynamic() -> void:
@@ -346,7 +347,10 @@ func _expedition(status: Label) -> void:
 	elif state.phase == "reward":
 		_reward(status)
 	elif state.phase == "ended":
-		u.label(dynamic, "Fin : " + str(state.endReason), Rect2(620, 710, 450, 45), 22, u.GOLD, u.CENTER, true)
+		var outcome := "Fin : " + str(state.endReason)
+		if state.endReason == "team_wipe":
+			outcome = "You have fallen." if state.players.size() == 1 else "Your party has fallen."
+		u.label(dynamic, outcome, Rect2(620, 710, 450, 45), 22, u.GOLD, u.CENTER, true)
 		if _reward_run_id == _run_id and not _run_id.is_empty():
 			u.label(dynamic, "Récompense : %d or" % _reward_amount, Rect2(620, 755, 450, 40), 18, u.SEA, u.CENTER)
 		u.button(dynamic, "Retour à la taverne", Rect2(1110, 765, 270, 50), leave, "primary")
@@ -359,7 +363,9 @@ func _expedition(status: Label) -> void:
 		minimap.room_selected.connect(func(_room_id): _show_map())
 	var log_y := 825
 	for entry in state.log.slice(maxi(0, state.log.size() - 2)):
-		u.label(dynamic, str(entry), Rect2(600, log_y, 480, 25), 13, u.MUTED)
+		var line: Label = u.label(dynamic, str(entry), Rect2(600, log_y, 480, 25), 13, u.MUTED)
+		line.mouse_filter = MOUSE_FILTER_PASS
+		line.tooltip_text = line.text
 		log_y += 26
 
 

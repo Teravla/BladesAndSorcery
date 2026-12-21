@@ -12,6 +12,9 @@ const CENTER := HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
 const TITLE := preload("res://assets/fonts/Cinzel.ttf")
 const TEXT := preload("res://assets/fonts/Lato.ttf")
+const DROPDOWN_ARROW := preload("res://assets/icons/dropdown_arrow.svg")
+const DROPDOWN_CHECK := preload("res://assets/icons/dropdown_check.svg")
+const DROPDOWN_LOCK := preload("res://assets/icons/dropdown_lock.svg")
 const Items = preload("res://core/items.gd")
 const ModelLoader = preload("res://models/loader.gd")
 static var CLASS_LANGUAGE: Dictionary = ModelLoader.load_directory("res://language/en/classes")
@@ -85,7 +88,7 @@ func configure(options: Dictionary) -> void:
 			heading = TEXT
 	theme.default_font_size = font_size(20)
 	theme.set_color("font_color", "Label", Color.WHITE if high_contrast else IVORY)
-	for control in ["Button", "OptionButton", "CheckButton", "CheckBox"]:
+	for control in ["Button", "CheckButton", "CheckBox"]:
 		for state in ["normal", "hover", "pressed", "disabled", "hover_pressed", "focus"]:
 			var variant := "ghost" if control in ["CheckButton", "CheckBox"] else "normal"
 			theme.set_stylebox(state, control, _button_box(variant, state))
@@ -94,6 +97,7 @@ func configure(options: Dictionary) -> void:
 		theme.set_color("font_pressed_color", control, GOLD)
 		theme.set_color("font_disabled_color", control, Color("a6a8ad"))
 		theme.set_constant("outline_size", control, 0)
+	_configure_dropdowns()
 	theme.set_color("font_color", "LineEdit", IVORY)
 	theme.set_color("font_placeholder_color", "LineEdit", MUTED)
 	theme.set_color("caret_color", "LineEdit", GOLD)
@@ -105,6 +109,48 @@ func configure(options: Dictionary) -> void:
 	theme.set_stylebox("panel", "TooltipPanel", box(Color("101720"), GOLD, 1, 14))
 	theme.set_color("font_color", "TooltipLabel", IVORY)
 	theme.set_font_size("font_size", "TooltipLabel", font_size(17))
+
+
+func _configure_dropdowns() -> void:
+	var brass := GOLD if high_contrast else Color("96794c")
+	for control in ["OptionButton", "PopupMenu"]:
+		theme.set_font_size("font_size", control, font_size(18))
+		theme.set_color("font_color", control, Color.WHITE if high_contrast else IVORY)
+		theme.set_color("font_disabled_color", control, MUTED if high_contrast else Color("9ba5b2"))
+		theme.set_color("font_hover_color", control, GOLD)
+		theme.set_constant("h_separation", control, 10)
+		theme.set_constant("outline_size", control, 0)
+	theme.set_icon("arrow", "OptionButton", DROPDOWN_ARROW)
+	theme.set_constant("arrow_margin", "OptionButton", 8)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var active: bool = state in ["hover", "pressed"]
+		var fill := Color("242e39") if active else Color("0d151e")
+		var edge := GOLD if active else brass
+		var field := box(fill, edge if state != "disabled" else Color("46505a"), 1, 5)
+		field.content_margin_left = 15
+		field.content_margin_right = 10
+		theme.set_stylebox(state, "OptionButton", field)
+	theme.set_stylebox("focus", "OptionButton", box(Color.TRANSPARENT, GOLD, 2))
+	for state in ["pressed", "hover_pressed", "focus"]:
+		theme.set_color("font_" + state + "_color", "OptionButton", GOLD)
+
+	var panel := box(Color("101923"), brass, 1, 6, 5)
+	panel.shadow_color = Color(0, 0, 0, 0.4)
+	panel.shadow_size = 6
+	panel.shadow_offset = Vector2(0, 3)
+	var hover := box(Color("354047"), GOLD, 0, 0, 2)
+	hover.border_width_left = 3
+	theme.set_stylebox("panel", "PopupMenu", panel)
+	theme.set_stylebox("hover", "PopupMenu", hover)
+	theme.set_constant("item_start_padding", "PopupMenu", 10)
+	theme.set_constant("item_end_padding", "PopupMenu", 14)
+	theme.set_constant("v_separation", "PopupMenu", 15)
+	# Keep native keyboard selection and tooltips, with no radio dots on empty rows.
+	var blank := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
+	theme.set_icon("radio_unchecked", "PopupMenu", blank)
+	theme.set_icon("radio_checked", "PopupMenu", DROPDOWN_CHECK)
+	theme.set_icon("radio_unchecked_disabled", "PopupMenu", DROPDOWN_LOCK)
+	theme.set_icon("radio_checked_disabled", "PopupMenu", DROPDOWN_LOCK)
 
 
 func font_size(base: int) -> int:
