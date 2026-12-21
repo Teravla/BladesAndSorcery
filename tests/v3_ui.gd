@@ -51,6 +51,10 @@ func _initialize() -> void:
 	var sequence := battle._state_damage_sequence(before, after)
 	assert(sequence.size() == 2 and sequence[0].enemy and not sequence[1].enemy)
 	assert(not battle._has_state_damage(before, {"phase": "selection", "room": 1}))
+	before.enemies[0].id = "wave-1"
+	after.enemies[0].id = "wave-2"
+	after.players[0].hp = before.players[0].hp
+	assert(not battle._has_state_damage(before, after))
 	battle.free()
 	var map := DungeonMap.new()
 	map.size = Vector2(400, 300)
@@ -82,6 +86,20 @@ func _initialize() -> void:
 	map._gui_input(click)
 	assert(selected[0] == -1)
 	map.free()
+	var narrow := DungeonMap.new()
+	narrow.rooms = [{"id": 0, "neighbors": [1]}, {"id": 1, "neighbors": [0]}]
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, 3, 1)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	grid.set_point_solid(Vector2i(1, 0))
+	grid.set_point_solid(Vector2i(0, 0))
+	grid.set_point_solid(Vector2i(2, 0))
+	narrow._route_passages(grid, PackedVector2Array([Vector2(0, 0), Vector2(2, 0)]))
+	assert(not narrow._route_failure and narrow._passages[0].points.size() >= 4)
+	for point in narrow._passages[0].points:
+		assert(point != Vector2(1, 0))
+	narrow.free()
 	var map_battle := Battle.new()
 	var map_app := MapApp.new()
 	var map_client := MapClient.new()
@@ -93,11 +111,31 @@ func _initialize() -> void:
 	fighter.size = Vector2(300, 450)
 	fighter.setup(map_battle.u, {"kind": "Adventurer", "name": "Joueur",
 		"hp": 20, "max_hp": 20, "tier": "Standard", "combat_stats": {},
-		"leader": true, "active": true}, -1, Store.GAMEPLAY, 1)
+		"leader": true, "active": true, "stunned": true}, -1, Store.GAMEPLAY, 1)
 	var hero_panel: Panel = fighter.find_children("*", "Panel", false, false)[0]
 	assert(hero_panel.get_theme_stylebox("panel").border_color == map_battle.u.RED)
-	assert("Chef du groupe" in fighter.target.tooltip_text)
+	assert(fighter.has_node("TurnHalo") and fighter.has_node("Stunned"))
+	assert("Chef du groupe" in fighter.target.tooltip_text and "Étourdi" in fighter.target.tooltip_text)
 	fighter.free()
+	fighter = Fighter.new()
+	fighter.size = Vector2(300, 450)
+	fighter.setup(map_battle.u, {"kind": "Adventurer", "name": "Joueur",
+		"hp": 20, "max_hp": 20, "tier": "Standard", "combat_stats": {},
+		"leader": true, "active": false}, -1, Store.GAMEPLAY, 1)
+	assert(not fighter.has_node("TurnHalo"))
+	fighter.free()
+	map_battle.state = {"currentTurn": "P:other", "players": [
+		{"userId": "leader", "username": "Chef"}, {"userId": "other", "username": "Lyra"}]}
+	assert(map_battle._waiting_turn() == "En attente de Lyra")
+	map_battle.state.currentTurn = ""
+	assert(map_battle._waiting_turn() == "En attente du prochain tour")
+	var event_before := {"runId": "run", "players": [{"userId": "leader", "dead": false}]}
+	var event_after := {"runId": "run", "players": [{"userId": "leader", "dead": true, "stunEvents": 1}]}
+	var events: Dictionary = map_battle._combat_events(event_before, event_after)
+	assert(events.death and events.stunned == ["leader"])
+	assert(not map_battle._combat_events(event_after, event_after).death)
+	assert(map_battle._combat_events({}, event_after).stunned.is_empty())
+	assert(not map_battle._combat_events({}, event_after).death)
 	map_battle.dynamic = Control.new()
 	map_battle.state = {"players": [{"userId": "leader", "dead": false}],
 		"escapeVotes": {"other": true}}

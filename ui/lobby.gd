@@ -6,7 +6,8 @@ const Merchants = preload("res://core/merchant_catalog.gd")
 const Battle = preload("res://ui/v3_battle.gd")
 const SHOP_GAP := 12.0
 const SHOP_MARGIN := 52.0
-const KINDS := {"Weapon": "Arme", "Armor": "Armure", "Artifact": "Artefact", "Apparel": "Tenue", "Resource": "Ressource"}
+const KINDS := {"Weapon": "Arme", "Armor": "Armure", "Artifact": "Artefact", "Apparel": "Tenue",
+	"Resource": "Ressource", "Unknown": "Objet inconnu"}
 const SLOTS := {"Weapon": "Arme", "Armor": "Armure", "Apparel": "Tenue",
 	"Artifact1": "Artefact I", "Artifact2": "Artefact II", "Artifact3": "Artefact III"}
 const STATS := {"DamageMin": "Dégâts minimum", "DamageMax": "Dégâts maximum", "Soak": "Protection",
@@ -44,8 +45,11 @@ var selected := ""
 var purchasing := false
 var shop_filter := ""
 var shop_sort := 0
+var shop_search := ""
 var shop_list: VBoxContainer
 var shop_count: Label
+var filter_picker: OptionButton
+var search_input: LineEdit
 
 
 func setup(root) -> void:
@@ -99,10 +103,11 @@ func _show_lobby() -> void:
 		button.name = destination.id
 		u.paragraph(card, destination.description, Rect2(14, 376, 372, 56), 16, u.MUTED, u.CENTER)
 	var tavern: Panel = u.panel(content, Rect2(95, 690, 1250, 100))
-	var enter: Button = u.button(tavern, "Auberge", Rect2(22, 24, 356, 52),
+	var enter: Button = u.button(tavern, "Auberge", Rect2(22, 24, 235, 52),
 		func(): app.navigate("adventure", "start_menu"), "primary")
 	enter.name = "Tavern"
-	u.label(tavern, "Choisir un donjon et rechercher un groupe.", Rect2(420, 20, 790, 60), 19, u.IVORY)
+	u.button(tavern, "Profil", Rect2(270, 24, 200, 52), _open_shop.bind("Profile"), "multiplayer").name = "OpenProfile"
+	u.label(tavern, "Préparez votre héros ou partez en expédition.", Rect2(500, 20, 700, 60), 19, u.IVORY)
 	u.button(content, "Retour", Rect2(1180, 835, 180, 45), back, "ghost")
 
 
@@ -111,13 +116,21 @@ func _open_shop(vendor: String) -> void:
 	if catalog.is_empty():
 		app.message("Catalogue indisponible", "Impossible de charger le catalogue des objets.")
 		return
+	if vendor == "Profile":
+		for root in catalog.item_models.values():
+			for item in Loader.children(root, "RetiredItem"):
+				catalog.items[item.attributes.id] = item
+		for id in app.store.merchant_inventory():
+			if not catalog.items.has(id):
+				catalog.items[id] = {"tag": "Unknown", "attributes": {"id": id, "type": "Unknown", "value": 0}, "children": []}
 	shop = vendor
-	$Background.texture = load(INTERIORS[vendor])
-	$Tint.color = Color("060a1220")
+	$Background.texture = lobby_view if vendor == "Profile" else load(INTERIORS[vendor])
+	$Tint.color = Color("102b35a0") if vendor == "Profile" else Color("060a1220")
 	shop_shade.show()
 	selected = ""
 	shop_filter = ""
 	shop_sort = 0
+	shop_search = ""
 	_show_shop()
 
 
@@ -125,23 +138,37 @@ func _show_shop() -> void:
 	u.clear(content)
 	var right := size.x - SHOP_MARGIN
 	var width := (right - SHOP_MARGIN - SHOP_GAP) / 2.0
-	var title: String = {"Blacksmith": "Forgeron", "BlackMarket": "Marché noir", "Merchant": "Marchand"}[shop]
+	var title: String = {"Blacksmith": "Forgeron", "BlackMarket": "Marché noir", "Merchant": "Marchand", "Profile": "Profil · Inventaire"}[shop]
 	u.label(content, title, Rect2(SHOP_MARGIN, 26, width, 60), 32, u.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	balance = u.label(content, "", Rect2(right - 318, 29, 318, 52), 24, u.GOLD, u.RIGHT)
 	var left: Panel = u.panel(content, Rect2(SHOP_MARGIN, 104, width, 692))
-	u.label(left, "En vente", Rect2(22, 10, 260, 46), 21, u.IVORY)
+	if shop == "Profile":
+		left.add_theme_stylebox_override("panel", u.box(Color("10242aee"), u.SEA, 1))
+	u.label(left, "Vos objets" if shop == "Profile" else "En vente", Rect2(22, 10, 260, 46), 21, u.IVORY)
 	shop_count = u.label(left, "", Rect2(width - 178, 10, 156, 46), 16, u.MUTED, u.RIGHT)
+	var search := LineEdit.new()
+	search_input = search
+	search.name = "ShopSearch"
+	search.placeholder_text = "Rechercher un objet…"
+	search.clear_button_enabled = true
+	search.text_changed.connect(func(text):
+		shop_search = text.strip_edges()
+		_populate_shop_list())
+	u.place(left, search, Rect2(12, 59, width - 24, 42))
 	var filter := OptionButton.new()
+	filter_picker = filter
 	filter.name = "ShopFilter"
 	filter.add_item("Tous les types")
 	filter.set_item_metadata(0, "")
 	for kind in KINDS:
+		if kind == "Unknown":
+			continue
 		filter.add_item(KINDS[kind])
 		filter.set_item_metadata(filter.item_count - 1, kind)
 	filter.item_selected.connect(func(index):
 		shop_filter = filter.get_item_metadata(index)
 		_populate_shop_list())
-	u.place(left, filter, Rect2(12, 59, (width - 30) / 2, 42))
+	u.place(left, filter, Rect2(12, 108, (width - 30) / 2, 42))
 	var sort := OptionButton.new()
 	sort.name = "ShopSort"
 	for caption in ["Nom A–Z", "Nom Z–A", "Type", "Valeur croissante", "Valeur décroissante"]:
@@ -149,17 +176,19 @@ func _show_shop() -> void:
 	sort.item_selected.connect(func(index):
 		shop_sort = index
 		_populate_shop_list())
-	u.place(left, sort, Rect2(18 + (width - 30) / 2, 59, (width - 30) / 2, 42))
+	u.place(left, sort, Rect2(18 + (width - 30) / 2, 108, (width - 30) / 2, 42))
 	var scroll := ScrollContainer.new()
 	scroll.name = "ShopList"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	u.place(left, scroll, Rect2(12, 110, width - 24, 557))
+	u.place(left, scroll, Rect2(12, 159, width - 24, 508))
 	shop_list = VBoxContainer.new()
 	shop_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shop_list.add_theme_constant_override("separation", 6)
 	scroll.add_child(shop_list)
 	detail = u.panel(content, Rect2(left.get_rect().end.x + SHOP_GAP, left.position.y, width, left.size.y))
+	if shop == "Profile":
+		detail.add_theme_stylebox_override("panel", u.box(Color("10242aee"), u.SEA, 1))
 	u.button(content, "Retour au lobby", Rect2(right - 240, 820, 240, 52), back, "normal").name = "ShopBack"
 	_populate_shop_list()
 
@@ -167,8 +196,14 @@ func _show_shop() -> void:
 func _populate_shop_list() -> void:
 	u.clear(shop_list)
 	rows.clear()
-	var items := Merchants.items_for(catalog, shop)
-	items = items.filter(func(item): return shop_filter.is_empty() or item.attributes.type == shop_filter)
+	var inventory: Dictionary = app.store.merchant_inventory()
+	var items: Array = catalog.items.values() if shop == "Profile" else Merchants.items_for(catalog, shop)
+	items = items.filter(func(item):
+		var id: String = item.attributes.id
+		return (shop != "Profile" or int(inventory.get(id, 0)) > 0) \
+			and (shop_filter.is_empty() or item.attributes.type == shop_filter) \
+			and (shop_search.is_empty() or id.to_lower().contains(shop_search.to_lower()) \
+				or id.capitalize().to_lower().contains(shop_search.to_lower())))
 	items.sort_custom(_shop_item_less)
 	shop_count.text = "%d objets" % items.size()
 	var width := detail.size.x
@@ -182,7 +217,7 @@ func _populate_shop_list() -> void:
 		var name_label: Label = u.label(row, id.capitalize(), Rect2(16, 5, width - 191, 32), 18, u.IVORY)
 		u.label(row, KINDS[kind], Rect2(16, 36, width - 191, 27), 14, u.MUTED)
 		var status: Label = u.label(row, "", Rect2(width - 177, 9, 118, 52), 16, u.GOLD, u.RIGHT)
-		rows[id] = {"button": row, "title": name_label, "status": status, "price": Merchants.cost(item).gold}
+		rows[id] = {"button": row, "title": name_label, "status": status, "price": Merchants.cost(item).get("gold", 0)}
 		row.tooltip_text = _item_tooltip(item)
 	_refresh_shop()
 
@@ -203,6 +238,8 @@ func _shop_item_less(a: Dictionary, b: Dictionary) -> bool:
 
 func _item_tooltip(item: Dictionary) -> String:
 	var attributes: Dictionary = item.attributes
+	if item.get("tag") == "Unknown":
+		return "%s\nObjet absent du catalogue." % str(attributes.id).capitalize()
 	var lines := PackedStringArray([str(attributes.id).capitalize(),
 		"%s · Valeur %d" % [KINDS[attributes.type], int(attributes.value)]])
 	if attributes.type == "Weapon":
@@ -233,7 +270,8 @@ func _refresh_shop() -> void:
 		row.button.disabled = purchasing
 		u.style_button(row.button, "selected" if selected == id else "normal")
 		row.title.add_theme_color_override("font_color", u.GOLD if selected == id else u.IVORY)
-		row.status.text = ("Équipé" if worn else "Acquis") if owned else "%d or" % row.price
+		row.status.text = ("Équipé" if worn else "× %d" % int(inventory.get(id, 0))) if shop == "Profile" \
+			else (("Équipé" if worn else "Acquis") if owned else "%d or" % row.price)
 		row.status.add_theme_color_override("font_color", u.SEA if owned else u.GOLD)
 	u.clear(detail)
 	_hero_selector(profile)
@@ -311,10 +349,10 @@ func _show_equipment(gear: Dictionary) -> void:
 		var id: String = gear.get(slot, "")
 		var starter: bool = slot == "Weapon" and id.is_empty()
 		var value := _starting_weapon() if starter else id
-		var action := _select_item.bind(id) if not id.is_empty() else Callable()
+		var action := _filter_slot.bind(slot) if shop == "Profile" else (_select_item.bind(id) if not id.is_empty() else Callable())
 		var row: Button = u.button(detail, "", Rect2(20, y, detail.size.x - 40, 74), action)
 		row.name = slot
-		if id.is_empty():
+		if id.is_empty() and shop != "Profile":
 			row.mouse_default_cursor_shape = Control.CURSOR_ARROW
 		u.label(row, SLOTS[slot], Rect2(15, 5, 280, 26), 14, u.SEA)
 		u.label(row, "Libre" if value.is_empty() else value.capitalize(), Rect2(15, 30, row.size.x - 141, 36),
@@ -331,6 +369,18 @@ func _show_equipment(gear: Dictionary) -> void:
 				Rect2(row.size.x - 136, 31, 121, 31), 15, u.MUTED, u.RIGHT)
 		row.disabled = purchasing
 		y += 83
+
+
+func _filter_slot(slot: String) -> void:
+	shop_filter = "Artifact" if slot.begins_with("Artifact") else slot
+	selected = ""
+	shop_search = ""
+	search_input.text = ""
+	for index in filter_picker.item_count:
+		if filter_picker.get_item_metadata(index) == shop_filter:
+			filter_picker.select(index)
+			break
+	_populate_shop_list()
 
 
 func _detail_line(box: VBoxContainer, title: String, value: String, color: Color) -> void:
@@ -353,6 +403,14 @@ func _section(box: VBoxContainer, title: String) -> void:
 func _show_item(item: Dictionary, equipped: Dictionary, inventory: Dictionary) -> void:
 	var id: String = item.attributes.id
 	var kind: String = item.attributes.type
+	if item.tag == "Unknown":
+		u.label(detail, "OBJET INCONNU", Rect2(24, 119, detail.size.x - 175, 30), 15, u.SEA)
+		u.button(detail, "Fermer", Rect2(detail.size.x - 142, 115, 120, 40),
+			_select_item.bind(""), "ghost").name = "CloseItem"
+		u.label(detail, id.capitalize(), Rect2(23, 155, detail.size.x - 46, 44), 23, u.IVORY)
+		u.label(detail, "Quantité : %d · Objet absent du catalogue." % int(inventory.get(id, 0)),
+			Rect2(23, 211, detail.size.x - 46, 58), 16, u.MUTED)
+		return
 	var price := Merchants.cost(item)
 	var owned := int(inventory.get(id, 0))
 	var gear := kind in Merchants.GEAR_TYPES
@@ -366,9 +424,12 @@ func _show_item(item: Dictionary, equipped: Dictionary, inventory: Dictionary) -
 	close.disabled = purchasing
 	u.label(detail, id.capitalize(), Rect2(23, 155, detail.size.x - 46, 44), 23, u.IVORY)
 	var banner: Panel = u.panel(detail, Rect2(22, 211, detail.size.x - 44, 58), "inset")
-	u.label(banner, "Équipement" if gear and owned else "Prix", Rect2(14, 4, 195, 50), 17, u.MUTED)
-	var amount := ("Équipé" if worn else "Acquis") if gear and owned else "%d or" % price.gold
-	u.label(banner, amount, Rect2(banner.size.x - 227, 4, 210, 50), 20, u.SEA if gear and owned else (u.RED if app.store.gold() < price.gold else u.GOLD), u.RIGHT)
+	u.label(banner, "Possédé" if shop == "Profile" else ("Équipement" if gear and owned else "Prix"),
+		Rect2(14, 4, 195, 50), 17, u.MUTED)
+	var amount := ("Équipé" if worn else "× %d" % owned) if shop == "Profile" \
+		else (("Équipé" if worn else "Acquis") if gear and owned else "%d or" % price.gold)
+	u.label(banner, amount, Rect2(banner.size.x - 227, 4, 210, 50), 20,
+		u.SEA if shop == "Profile" or gear and owned else (u.RED if app.store.gold() < price.gold else u.GOLD), u.RIGHT)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	u.place(detail, scroll, Rect2(23, 280, detail.size.x - 46, 241))
@@ -410,6 +471,38 @@ func _show_item(item: Dictionary, equipped: Dictionary, inventory: Dictionary) -
 
 	var pending: Dictionary = app.store.merchant_pending
 	var retry: bool = pending.get("item") == id
+	if shop == "Profile" and item.tag == "RetiredItem":
+		u.label(detail, "Objet retiré du catalogue : équipement indisponible.",
+			Rect2(22, 609, detail.size.x - 44, 59), 16, u.MUTED, u.CENTER)
+		return
+	if shop == "Profile" and not pending.is_empty():
+		u.label(detail, "Terminez l’achat en cours dans la boutique.", Rect2(22, 609, detail.size.x - 44, 59),
+			16, u.MUTED, u.CENTER)
+		return
+	if shop == "Profile" and not gear:
+		u.label(detail, "Ressource disponible dans votre inventaire.", Rect2(22, 609, detail.size.x - 44, 59),
+			16, u.MUTED, u.CENTER)
+		return
+	if kind == "Resource":
+		var quantities := [1, 5, 10]
+		var gap := 8.0
+		var button_width := (detail.size.x - 44 - gap * 2) / 3.0
+		for i in quantities.size():
+			var quantity: int = quantities[i]
+			var matching_retry: bool = retry and int(pending.get("quantity", 1)) == quantity
+			var scaled := {"gold": int(price.gold) * quantity, "materials": {}}
+			for material in price.materials:
+				scaled.materials[material] = int(price.materials[material]) * quantity
+			var unavailable := Merchants.missing_cost(scaled, app.store.gold(), inventory)
+			if not pending.is_empty():
+				unavailable = "" if matching_retry else "Terminez l’achat en cours."
+			var caption := ("Réessayer ×%d" if matching_retry else "Acheter ×%d") % quantity
+			var buy: Button = u.button(detail, caption,
+				Rect2(22 + i * (button_width + gap), 609, button_width, 59), _buy.bind(id, quantity), "primary")
+			buy.name = "Buy" if quantity == 1 else "Buy%d" % quantity
+			buy.disabled = purchasing or not unavailable.is_empty()
+			buy.tooltip_text = "%d or" % scaled.gold if unavailable.is_empty() else unavailable
+		return
 	var reason := ""
 	var caption := "Acheter"
 	var action := _buy.bind(id)
@@ -460,15 +553,16 @@ func _select_item(id: String) -> void:
 		_refresh_shop()
 
 
-func _buy(id: String) -> void:
+func _buy(id: String, quantity := 1) -> void:
 	if purchasing:
 		return
 	purchasing = true
 	_refresh_shop()
 	var pending: Dictionary = app.store.merchant_pending
 	var transaction := str(pending.id) if not pending.is_empty() and pending.item == id \
+		and int(pending.get("quantity", 1)) == quantity \
 		else Crypto.new().generate_random_bytes(16).hex_encode()
-	var error: String = await app.store.buy_item(shop, id, transaction)
+	var error: String = await app.store.buy_item(shop, id, transaction, quantity)
 	purchasing = false
 	if not is_inside_tree():
 		return

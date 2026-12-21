@@ -41,6 +41,17 @@ func _run() -> void:
 	assert((await store.buy_item("Blacksmith", "IronIngot", "receipt")).is_empty())
 	assert(api.calls[-1] == api.calls[-2] and not api.calls[-1].has("wallet"))
 	assert(store.merchant_pending.is_empty() and not store.sync_failed and store.gold() == 33)
+	api.response = {"status": 0}
+	assert(not (await store.buy_item("Blacksmith", "IronIngot", "bulk-receipt", 5)).is_empty())
+	var bulk_call: Dictionary = api.calls[-1].duplicate()
+	assert(bulk_call.quantity == 5)
+	var count: int = api.calls.size()
+	assert(not (await store.buy_item("Blacksmith", "IronIngot", "bulk-receipt", 10)).is_empty())
+	assert(api.calls.size() == count)
+	api.response = {"status": 200, "profile": {"wallet": 3, "heroes": {"ADVENTURER": true},
+		"merchant_inventory": {"IronIngot": 6}}}
+	assert((await store.buy_item("Blacksmith", "IronIngot", "bulk-receipt", 5)).is_empty())
+	assert(api.calls[-1] == bulk_call and store.merchant_pending.is_empty())
 	api.response = {"status": 200, "error": "Refusé"}
 	assert(await store.set_equipped("BronzeArmor", true, "ADVENTURER") == "Refusé")
 	assert(api.calls[-1] == {"type": "equip", "hero": "ADVENTURER", "item": "BronzeArmor", "version": Api.PROTOCOL})

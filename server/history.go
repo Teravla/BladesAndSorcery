@@ -12,11 +12,9 @@ const history = "bas7_history"
 
 // One create-only object per player and completed expedition.
 func (b *batch) recordGame(r *expedition, p *fighter, ended time.Time) error {
-	materials := map[string]int{}
-	for _, drop := range r.RunLoot {
-		if drop.Type == "Resource" && (!p.Dead || drop.Room <= p.DeathRoom) {
-			materials[drop.ID]++
-		}
+	materials, err := r.materialsFor(p)
+	if err != nil {
+		return err
 	}
 	return b.put(history, r.ID, p.User, map[string]any{
 		"runId": r.ID, "endedAt": ended.UTC().Format(time.RFC3339Nano),

@@ -24,7 +24,8 @@ type queue struct {
 	Run string `json:"run"`
 }
 type receipt struct {
-	Item string `json:"item"`
+	Item     string `json:"item"`
+	Quantity int    `json:"quantity,omitempty"`
 }
 
 // Collect a command's conditional writes and wallet changes for one Nakama transaction.

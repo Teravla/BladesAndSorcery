@@ -44,10 +44,18 @@ class FakeRewardSession extends RefCounted:
 	func game_command(command: Dictionary) -> Dictionary:
 		match command.type:
 			"buy":
-				assert(command.item == "MilitiaSword")
-				profile.wallet = 0
-				profile.merchant_inventory = {"MilitiaSword": 1}
-				profile.crafted = {"weapon": 1}
+				if command.item == "MilitiaSword":
+					profile.wallet = 0
+					profile.merchant_inventory = {"MilitiaSword": 1}
+					profile.crafted = {"weapon": 1}
+				else:
+					var quantity: int = command.quantity
+					var item: Dictionary = preload("res://models/v3_loader.gd").load_catalog().items[command.item]
+					var price: Dictionary = preload("res://core/merchant_catalog.gd").cost(item)
+					profile.wallet -= price.gold * quantity
+					if not profile.has("merchant_inventory"):
+						profile.merchant_inventory = {}
+					profile.merchant_inventory[command.item] = int(profile.merchant_inventory.get(command.item, 0)) + quantity
 			"equip":
 				profile.equipmentByHero[command.hero] = {"Weapon": command.item}
 			"unequip":
@@ -223,6 +231,17 @@ func _run() -> void:
 		await process_frame
 		scroll.scroll_vertical = 65
 		var resource: String = {"Blacksmith": "IronIngot", "BlackMarket": "SoulFragment", "Merchant": "Cloth"}[id]
+		var search: LineEdit = app.screen.find_child("ShopSearch", true, false)
+		search.text = resource.to_lower()
+		search.text_changed.emit(search.text)
+		assert(app.screen.rows.size() == 1 and app.screen.rows.has(resource))
+		search.text = "inexistant"
+		search.text_changed.emit(search.text)
+		assert(app.screen.rows.is_empty())
+		search.text = ""
+		search.text_changed.emit("")
+		await process_frame
+		scroll.scroll_vertical = 65
 		app.screen.rows[resource].button.pressed.emit()
 		assert(app.screen.find_child("Buy", true, false).disabled)
 		app.screen.rows[resource].button.pressed.emit()
@@ -231,6 +250,15 @@ func _run() -> void:
 		reward_session.profile.wallet = 100
 		app.screen.rows[resource].button.pressed.emit()
 		assert(not app.screen.find_child("Buy", true, false).disabled)
+		assert(app.screen.find_child("Buy5", true, false) and app.screen.find_child("Buy10", true, false))
+		if id == "Merchant":
+			reward_session.profile.wallet = 10000
+			app.screen._refresh_shop()
+			var before: int = int(reward_session.profile.get("merchant_inventory", {}).get(resource, 0))
+			app.screen.find_child("Buy5", true, false).pressed.emit()
+			assert(reward_session.profile.merchant_inventory[resource] == before + 5)
+			app.screen.find_child("Buy10", true, false).pressed.emit()
+			assert(reward_session.profile.merchant_inventory[resource] == before + 15)
 		reward_session.profile.wallet = 0
 		if id == "BlackMarket":
 			reward_session.profile.wallet = 100
@@ -278,6 +306,32 @@ func _run() -> void:
 		assert(app.screen.selected.is_empty() and app.screen.get_node("Background").texture == interior)
 		app.screen.back()
 		assert(app.screen.get_node("Background").texture == lobby_view)
+	reward_session.profile.merchant_inventory = {
+		"MilitiaSword": 1, "IronIngot": 2, "AshBomb": 1, "DragonHeartCore": 1, "AncienObjet": 2}
+	app.screen.find_child("OpenProfile", true, false).pressed.emit()
+	assert(app.screen.shop == "Profile" and app.screen.rows.size() == 5)
+	app.screen.rows.AncienObjet.button.pressed.emit()
+	assert(app.screen.detail.find_children("*", "Label", true, false).any(
+		func(label): return "absent du catalogue" in label.text))
+	app.screen.find_child("CloseItem", true, false).pressed.emit()
+	var profile_search: LineEdit = app.screen.find_child("ShopSearch", true, false)
+	profile_search.text = "introuvable"
+	profile_search.text_changed.emit(profile_search.text)
+	assert(app.screen.rows.is_empty())
+	app.screen.find_child("Weapon", true, false).pressed.emit()
+	assert(profile_search.text.is_empty() and app.screen.shop_filter == "Weapon"
+		and app.screen.rows.size() == 1 and app.screen.rows.has("MilitiaSword"))
+	app.screen.rows.MilitiaSword.button.pressed.emit()
+	assert(app.screen.find_child("Equip", true, false).text == "Équiper")
+	app.screen.find_child("Equip", true, false).pressed.emit()
+	assert(reward_session.profile.equipmentByHero.ADVENTURER.Weapon == "MilitiaSword")
+	app.screen.find_child("CloseItem", true, false).pressed.emit()
+	app.screen.find_child("Artifact1", true, false).pressed.emit()
+	assert(app.screen.shop_filter == "Artifact" and app.screen.rows.has("AshBomb")
+		and app.screen.rows.has("DragonHeartCore"))
+	app.screen.rows.DragonHeartCore.button.pressed.emit()
+	assert(not app.screen.find_child("Equip", true, false))
+	app.screen.back()
 	app.nakama.profile.heroes.erase("WARRIOR")
 	assert(not app.screen.find_child("Tavern", true, false).disabled)
 	app.screen.find_child("Tavern", true, false).pressed.emit()
@@ -428,13 +482,14 @@ func _run() -> void:
 	assert(app.overlay.visible)
 	var inventory = app.overlay.get_node("TreasureInventory")
 	var inventory_labels: Array = inventory.find_children("*", "Label", true, false).map(func(label): return label.text)
-	assert(inventory_labels.has("Aucun trésor pour le moment.") and not inventory_labels.has("12 or"))
+	assert(inventory_labels.has("Resource 1 · salle 1") and inventory_labels.has("Ressource × 1")
+		and not inventory_labels.has("12 or"))
 	combat.runLoot.append({"type": "Treasure", "id": "treasure_1", "value": 30, "room": 1})
 	relay.state_received.emit(combat)
 	inventory = app.overlay.get_node("TreasureInventory")
 	inventory_labels = inventory.find_children("*", "Label", true, false).map(func(label): return label.text)
 	assert(inventory_labels.has("Trésor · salle 1") and inventory_labels.has("30 or"))
-	assert(not inventory_labels.any(func(text): return "resource" in text.to_lower() or "12 or" in text))
+	assert(inventory_labels.has("Resource 1 · salle 1") and not inventory_labels.has("12 or"))
 	combat.runLoot.append({"type": "Treasure", "id": "treasure_2", "value": 35, "room": 2})
 	relay.state_received.emit(combat)
 	inventory = app.overlay.get_node("TreasureInventory")
@@ -448,6 +503,27 @@ func _run() -> void:
 	assert(app.screen.dynamic.get_node("Enemy0").target.disabled)
 	assert(app.screen.dynamic.get_node("Enemy1").target.disabled
 		and app.screen.dynamic.get_node("Enemy1").hp_caption.text == "Vaincu")
+	assert(app.screen.dynamic.find_children("*", "Label", true, false).any(
+		func(label): return label.text == "En attente de Allié"))
+	var event_state: Dictionary = combat.duplicate(true)
+	event_state.players[ally_index].stunEvents = 1
+	event_state.players[ally_index].pendingStun = false
+	relay.state_received.emit(event_state)
+	await _wait_for_battle_state(app.screen)
+	assert(app.screen.event_layer.find_children("StunNotice", "Label", false, false).size() == 1)
+	relay.state_received.emit(event_state)
+	await _wait_for_battle_state(app.screen)
+	assert(app.screen.event_layer.find_children("StunNotice", "Label", false, false).size() == 1)
+	var animated: bool = app.u.animated
+	app.u.animated = false
+	event_state.players[own_index].dead = true
+	event_state.players[own_index].hp = 0
+	relay.state_received.emit(event_state)
+	await _wait_for_battle_state(app.screen)
+	assert(app.screen.event_layer.has_node("DeathBanner"))
+	await create_timer(2.8).timeout
+	assert(not app.screen.event_layer.has_node("DeathBanner"))
+	app.u.animated = animated
 	var write_count: int = transport.writes.size()
 	app.screen.shortcut(KEY_1)
 	assert(transport.writes.size() == write_count)
@@ -465,6 +541,50 @@ func _run() -> void:
 	app.screen.dynamic.get_node("EscapeVote").pressed.emit()
 	action = _sent(relay, transport)
 	assert(action.type == "escape")
+
+	var mapped: Dictionary = combat.duplicate(true)
+	mapped.map = [
+		{"id": 0.0, "x": 0, "y": 0, "width": 5, "height": 4, "neighbors": [1.0], "cleared": true},
+		{"id": 1.0, "x": 10, "y": 0, "width": 5, "height": 4, "neighbors": [0.0, 2.0], "cleared": false,
+			"difficulty": "faible", "density": "peu nombreux", "treasure": "ordinaire"},
+		{"id": 2.0, "x": 20, "y": 0, "width": 5, "height": 4, "neighbors": [1.0], "cleared": false,
+			"difficulty": "élevée", "density": "nombreux", "treasure": "rare"},
+	]
+	mapped.currentRoom = 0.0
+	mapped.bossRoom = 2.0
+	mapped.escapeVotes = {}
+	relay.state_received.emit(mapped)
+	await _wait_for_battle_state(app.screen)
+	app.screen.shortcut(KEY_M)
+	await process_frame
+	var dungeon_map = app.overlay.get_node("DungeonMapPanel/Map")
+	assert(dungeon_map.is_locked(2))
+	dungeon_map.room_selected.emit(1)
+	var move: Button = app.overlay.get_node("DungeonMapPanel").find_children("*", "Button", false, false).filter(
+		func(button): return button.text == "Aller dans cette salle")[0]
+	assert(not move.disabled)
+	move.pressed.emit()
+	assert(_sent(relay, transport).target == "1")
+	mapped.currentRoom = 1.0
+	mapped.room += 1
+	mapped.phase = "combat"
+	relay.state_received.emit(mapped)
+	await _wait_for_battle_state(app.screen)
+	app.screen.shortcut(KEY_M)
+	await process_frame
+	mapped.phase = "reward"
+	mapped.map[1].cleared = true
+	relay.state_received.emit(mapped)
+	await _wait_for_battle_state(app.screen)
+	await process_frame
+	dungeon_map = app.overlay.get_node("DungeonMapPanel/Map")
+	assert(not dungeon_map.is_locked(2))
+	dungeon_map.room_selected.emit(2)
+	move = app.overlay.get_node("DungeonMapPanel").find_children("*", "Button", false, false).filter(
+		func(button): return button.text == "Aller dans cette salle")[0]
+	assert(not move.disabled)
+	move.pressed.emit()
+	assert(_sent(relay, transport).target == "2")
 
 	var four := Expedition.new()
 	assert(four.start([{"userId": account_id}, {"userId": "other-1"},

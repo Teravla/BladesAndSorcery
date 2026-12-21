@@ -32,6 +32,7 @@ func calculateReward(state rewardState, userID string) (int64, error) {
 		state.Room < 0 || state.Room > maxTreasure || len(state.Players) == 0 || len(state.Players) > 4 || state.RunLoot == nil {
 		return 0, errInvalidReward
 	}
+
 	ids := make(map[string]bool, len(state.Players))
 	var player rewardPlayer
 	found := false
@@ -76,4 +77,51 @@ func calculateReward(state rewardState, userID string) (int64, error) {
 		denominator *= 10
 	}
 	return total / denominator, nil
+}
+
+func (r *expedition) materialsFor(player *fighter) (map[string]int, error) {
+	materials := map[string]int{}
+	if player == nil || r.player(player.User) == nil || len(r.Players) == 0 {
+		return nil, errInvalidReward
+	}
+	next := 0
+	assigned := map[string]map[string]int{}
+	for _, drop := range r.RunLoot {
+		if drop.Type != "Resource" {
+			continue
+		}
+		if drop.ID == "" || drop.Room < 1 || drop.Room > int64(r.Room) {
+			return nil, errInvalidReward
+		}
+		if !r.SharedMaterials {
+			if !player.Dead || drop.Room <= player.DeathRoom {
+				materials[drop.ID]++
+			}
+			continue
+		}
+		if assigned[drop.ID] == nil {
+			assigned[drop.ID] = map[string]int{}
+		}
+		chosen := -1
+		for offset := 0; offset < len(r.Players); offset++ {
+			index := (next + offset) % len(r.Players)
+			member := r.Players[index]
+			if member.Dead && drop.Room > member.DeathRoom {
+				continue
+			}
+			if chosen < 0 || assigned[drop.ID][member.User] < assigned[drop.ID][r.Players[chosen].User] {
+				chosen = index
+			}
+		}
+		if chosen < 0 {
+			return nil, errInvalidReward
+		}
+		member := r.Players[chosen]
+		assigned[drop.ID][member.User]++
+		if member.User == player.User {
+			materials[drop.ID]++
+		}
+		next = (chosen + 1) % len(r.Players)
+	}
+	return materials, nil
 }

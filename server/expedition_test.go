@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -160,6 +161,147 @@ func TestEnemyNames(t *testing.T) {
 	}
 }
 
+func TestBossWavesPersistAndRewardOnce(t *testing.T) {
+	for _, dungeonID := range []string{"dungeon_01", "dungeon_02", "dungeon_03", "dungeon_04",
+		"dungeon_05", "dungeon_06", "dungeon_07", "dungeon_08", "dungeon_09", "dungeon_10", "hell"} {
+		t.Run(dungeonID, func(t *testing.T) {
+			c, r, _ := fixture(t)
+			r.Dungeon = dungeonID
+			r.Map = []mapRoom{{ID: 0, Cleared: true}, {ID: 1, Difficulty: "élevée", Density: "nombreux", Treasure: "rare"}}
+			r.CurrentRoom, r.BossRoom = 1, 1
+			if dungeonID == "hell" {
+				r.Map[1].ID, r.CurrentRoom = 4, 4
+				r.Map = append(r.Map[:1], mapRoom{}, mapRoom{}, mapRoom{}, r.Map[1], mapRoom{})
+			}
+			for _, p := range r.Players {
+				p.Max, p.HP, p.Stats["Speed"] = 100000, 100000, 1000
+			}
+			r.enter(c)
+			p := r.Players[0]
+			p.HP, p.PotionUsed, p.ReanimateUsed = 90000, true, true
+			firstKind := r.Enemies[0].Kind
+			var lastIDs []string
+			for wave := 1; wave <= 3; wave++ {
+				if r.Phase != "combat" || r.BossWave != wave || r.Map[r.CurrentRoom].Cleared || len(r.RunLoot) != 0 {
+					t.Fatalf("wave %d: unexpected state %+v", wave, r)
+				}
+				if p.HP != 90000 || !p.PotionUsed || !p.ReanimateUsed || r.RoomFirstEnemy != firstKind {
+					t.Fatal("health, abilities or first enemy changed between waves")
+				}
+				if wave == 3 {
+					if len(r.Enemies) != 1 || r.Enemies[0].Kind != r.WaveBossType || r.Enemies[0].Boss != r.WaveBoss {
+						t.Fatalf("incorrect boss: %+v", r.Enemies)
+					}
+					if dungeonID == "dungeon_01" && r.Enemies[0].Kind != "SLIME" {
+						t.Fatal("slime king is not a slime")
+					}
+				}
+				ids := []string{}
+				for _, enemy := range r.Enemies {
+					if wave < 3 && enemy.Boss != "" {
+						t.Fatal("boss appeared before the third wave")
+					}
+					if slices.Contains(lastIDs, enemy.ID) {
+						t.Fatal("enemy IDs reused between waves")
+					}
+					ids = append(ids, enemy.ID)
+					enemy.HP = 0
+				}
+				lastIDs = ids
+				data, err := json.Marshal(r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var restored expedition
+				if err := json.Unmarshal(data, &restored); err != nil {
+					t.Fatal(err)
+				}
+				r, p = &restored, restored.Players[0]
+				r.check(c)
+			}
+			if r.Phase != "reward" || !r.Map[r.CurrentRoom].Cleared || len(r.RunLoot) != 2 || len(r.Loot) != 2 {
+				t.Fatal("boss room did not produce exactly one reward")
+			}
+			expected := map[string]string{"ASSASSIN": "AssassinSeal", "WOLF": "WolfPelt", "SLIME": "SlimeBall",
+				"GOBLIN": "GoblinTooth", "LICH": "LichDust", "SUCCUBUS": "SuccubusHorn"}[firstKind]
+			if r.Loot[1].ID != expected {
+				t.Fatal("boss room resource changed with the wave")
+			}
+			r.enter(c)
+			if r.Phase != "reward" || len(r.RunLoot) != 2 || len(r.Loot) != 0 {
+				t.Fatal("revisiting boss room produced another encounter or reward")
+			}
+		})
+	}
+}
+
+func TestLegacyBossEncounterDoesNotRestart(t *testing.T) {
+	c, r, _ := fixture(t)
+	r.Map = []mapRoom{{ID: 0}, {ID: 1}}
+	r.CurrentRoom, r.BossRoom, r.Room, r.Phase = 1, 1, 7, "combat"
+	r.Enemies = []*fighter{r.encounterEnemy(c, "SLIME", 0, 1, true)}
+	r.Enemies[0].HP = 0
+	data, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored expedition
+	if err = json.Unmarshal(data, &restored); err != nil {
+		t.Fatal(err)
+	}
+	restored.check(c)
+	if restored.Phase != "reward" || restored.BossWave != 0 || !restored.Map[1].Cleared {
+		t.Fatal("legacy boss restarted as a new wave encounter")
+	}
+}
+
+func TestSummonCanStartNextBossWave(t *testing.T) {
+	c, r, _ := fixture(t)
+	for _, player := range r.Players {
+		player.Max, player.HP, player.Stats["Speed"] = 100000, 100000, 1000
+	}
+	r.Room, r.Phase, r.BossWave = 4, "combat", 1
+	r.WaveBoss, r.WaveBossType = "TheSlimeKing", "SLIME"
+	enemy := r.encounterEnemy(c, "SLIME", 0, 1, false)
+	enemy.HP, enemy.Stats["Dodge"] = 1, 0
+	summon := r.encounterEnemy(c, "GOBLIN", 1, 1, false)
+	summon.Owner, summon.Left = "a", 1
+	summon.Stats["Accuracy"], summon.Stats["DamageMin"], summon.Stats["DamageMax"] = 1000, 100, 100
+	r.Players[0].Summon = summon
+	r.Enemies, r.Order, r.Index = []*fighter{enemy}, []string{"S:a"}, 0
+	r.advance(c)
+	if r.Phase != "combat" || r.BossWave != 2 || r.Players[0].Summon != nil || len(r.RunLoot) != 0 ||
+		!strings.HasPrefix(r.Turn, "P:") {
+		t.Fatal("summon kill did not safely advance to the next wave")
+	}
+}
+
+func TestMonsterStunEventSurvivesConsumption(t *testing.T) {
+	c, r, _ := fixture(t)
+	player := r.Players[0]
+	player.HP, player.Max = 10000, 10000
+	player.Stats["BaseStunResistance"] = 0
+	enemy := r.encounterEnemy(c, "SLIME", 0, 1, false)
+	enemy.Stats["Accuracy"], enemy.Stats["Stun"] = 200, 100
+	r.hit(c, enemy, player, false)
+	if !player.Stunned || player.StunEvents != 1 {
+		t.Fatal("monster stun was not recorded")
+	}
+	r.Phase, r.Enemies, r.Order, r.Index = "combat", []*fighter{enemy}, []string{"P:a", "P:b"}, 0
+	r.advance(c)
+	if player.Stunned || player.StunEvents != 1 || r.Turn != "P:b" {
+		t.Fatal("consuming the stun lost its event")
+	}
+	data, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored expedition
+	if err := json.Unmarshal(data, &restored); err != nil || restored.Players[0].StunEvents != 1 {
+		t.Fatal("stun event did not survive snapshot serialization", err)
+	}
+}
+
 func TestGeneratedDungeonMap(t *testing.T) {
 	for iteration := 0; iteration < 20; iteration++ {
 		rooms := generateDungeonMap(12)
@@ -259,6 +401,63 @@ func nextUnclearedRoom(r *expedition, finite bool) int {
 	return -1
 }
 
+func TestLastRoomUnlocksBossAndStartsEncounter(t *testing.T) {
+	for iteration := 0; iteration < 5; iteration++ {
+		c, r, a := fixture(t)
+		for _, player := range r.Players {
+			player.Max, player.HP, player.Stats["Speed"] = 1000000, 1000000, 1000
+			player.Stats["Accuracy"], player.Stats["DamageMin"], player.Stats["DamageMax"] = 1000, 100, 100
+		}
+		r.begin(c)
+		sawFinalRoom, reachedBoss := false, false
+		for steps := 0; steps < 100; steps++ {
+			for r.Phase == "combat" {
+				var enemy *fighter
+				for _, candidate := range r.Enemies {
+					if candidate.HP > 0 {
+						enemy = candidate
+						break
+					}
+				}
+				if enemy == nil {
+					t.Fatal("combat has no living enemies")
+				}
+				enemy.HP, enemy.Stats["Dodge"] = 1, 0
+				r.Turn = "P:" + r.Leader
+				if !r.act(c, r.Leader, a, command{Type: "attack", Target: enemy.ID}) {
+					t.Fatal("could not finish enemy during traversal")
+				}
+			}
+			if r.Phase != "reward" {
+				t.Fatalf("unexpected phase %s", r.Phase)
+			}
+			if r.CurrentRoom == r.BossRoom {
+				reachedBoss = true
+				break
+			}
+			remaining := 0
+			for index, room := range r.Map {
+				if index != r.BossRoom && !room.Cleared {
+					remaining++
+				}
+			}
+			if remaining == 1 {
+				sawFinalRoom = true
+			}
+			target := nextUnclearedRoom(r, true)
+			if target < 0 || !r.act(c, r.Leader, a, command{Type: "next_room", Target: strconv.Itoa(target)}) {
+				t.Fatalf("could not move towards last room or boss: target %d, remaining %d", target, remaining)
+			}
+			if target == r.BossRoom && (remaining != 0 || r.BossWave != 1) {
+				t.Fatal("boss unlocked early or its first wave did not start")
+			}
+		}
+		if !sawFinalRoom || !reachedBoss {
+			t.Fatal("did not traverse the last room and boss")
+		}
+	}
+}
+
 func TestMapMovement(t *testing.T) {
 	c, r, a := fixture(t)
 	// Opening enemy turns must not kill the leader during this movement test.
@@ -348,7 +547,7 @@ func TestRoomHintsMatchEncounter(t *testing.T) {
 			}
 			enemy.HP = 0
 		}
-		r.check()
+		r.check(c)
 		if r.Phase != "reward" || r.Loot[0].Value != tc.gold {
 			t.Fatalf("treasure %s does not match reward", tc.treasure)
 		}
@@ -494,7 +693,7 @@ func TestVotesInterruptionsAndWipe(t *testing.T) {
 		p.HP = 0
 		p.DeathRoom = 1
 	}
-	r.check()
+	r.check(c)
 	if r.End != "team_wipe" || c.settle(r, r.Players[0], a) != nil || c.settle(r, r.Players[0], a) == nil || a.Games != 1 {
 		t.Fatal("wipe or duplicate settlement")
 	}

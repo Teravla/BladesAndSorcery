@@ -70,14 +70,14 @@ func set_equipped(item_id: String, wear: bool, hero: String) -> String:
 	return await _trade({"type": "equip" if wear else "unequip", "item": item_id, "hero": hero})
 
 
-func buy_item(vendor: String, item_id: String, transaction_id: String) -> String:
-	var purchase := {"vendor": vendor, "item": item_id, "id": transaction_id}
+func buy_item(vendor: String, item_id: String, transaction_id: String, quantity := 1) -> String:
+	var purchase := {"vendor": vendor, "item": item_id, "id": transaction_id, "quantity": quantity}
 	if not merchant_pending.is_empty() and merchant_pending != purchase:
 		return "Terminez d’abord l’achat de %s." % merchant_pending.item
 	if syncing or is_guest():
 		return "Transaction indisponible."
 	merchant_pending = purchase
-	return await _trade({"type": "buy", "vendor": vendor, "item": item_id, "transaction": transaction_id})
+	return await _trade({"type": "buy", "vendor": vendor, "item": item_id, "transaction": transaction_id, "quantity": quantity})
 
 
 func _trade(command: Dictionary) -> String:

@@ -5,7 +5,7 @@
             <Enemy ref="SLIME"/>
             <Enemy ref="GOBLIN"/>
         </Enemies>
-        <Boss id="TheSlimeKing" cyclic="false"/>
+        <Boss id="TheSlimeKing" cyclic="false" enemy="SLIME"/>
         <Mechanic id="toxic_waters"/>
         <UnlockConditions/>
     </Dungeon>
@@ -14,7 +14,7 @@
             <Enemy ref="WOLF"/>
             <Enemy ref="GOBLIN"/>
         </Enemies>
-        <Boss id="Fenrir" cyclic="false"/>
+        <Boss id="Fenrir" cyclic="false" enemy="WOLF"/>
         <Mechanic id="predators_territory"/>
         <UnlockConditions>
             <Condition type="dungeonCompleted" target="D01" minimum="1" labelKey="condition_1"/>
@@ -26,7 +26,7 @@
             <Enemy ref="GOBLIN"/>
             <Enemy ref="SLIME"/>
         </Enemies>
-        <Boss id="TheGoblinWarlord" cyclic="false"/>
+        <Boss id="TheGoblinWarlord" cyclic="false" enemy="GOBLIN"/>
         <Mechanic id="collapsing_tunnels"/>
         <UnlockConditions>
             <Condition type="dungeonCompleted" target="D02" minimum="1" labelKey="condition_1"/>
@@ -41,7 +41,7 @@
             <Enemy ref="ASSASSIN"/>
             <Enemy ref="LICH"/>
         </Enemies>
-        <Boss id="TheGravekeeper" cyclic="false"/>
+        <Boss id="TheGravekeeper" cyclic="false" enemy="LICH"/>
         <Mechanic id="restless_dead"/>
         <UnlockConditions>
             <Condition type="dungeonCompleted" target="D03" minimum="1" labelKey="condition_1"/>
@@ -54,7 +54,7 @@
             <Enemy ref="ASSASSIN"/>
             <Enemy ref="SUCCUBUS"/>
         </Enemies>
-        <Boss id="TheBloodCountess" cyclic="false"/>
+        <Boss id="TheBloodCountess" cyclic="false" enemy="SUCCUBUS"/>
         <Mechanic id="blood_curse"/>
         <UnlockConditions>
             <Condition type="dungeonCompleted" target="D04" minimum="1" labelKey="condition_1"/>
@@ -68,7 +68,7 @@
             <Enemy ref="LICH"/>
             <Enemy ref="SUCCUBUS"/>
         </Enemies>
-        <Boss id="TheDrownedProphet" cyclic="false"/>
+        <Boss id="TheDrownedProphet" cyclic="false" enemy="LICH"/>
         <Mechanic id="rising_waters"/>
         <UnlockConditions>
             <Condition type="dungeonCompleted" target="D05" minimum="1" labelKey="condition_1"/>
@@ -81,7 +81,7 @@
             <Enemy ref="ASSASSIN"/>
             <Enemy ref="WOLF"/>
         </Enemies>
-        <Boss id="TheIronTyrant" cyclic="false"/>
+        <Boss id="TheIronTyrant" cyclic="false" enemy="GOBLIN"/>
         <Mechanic id="reinforcements"/>
         <UnlockConditions>
             <Condition type="dungeonCompleted" target="D06" minimum="1" labelKey="condition_1"/>
@@ -93,7 +93,7 @@
             <Enemy ref="LICH"/>
             <Enemy ref="SUCCUBUS"/>
         </Enemies>
-        <Boss id="TheFallenSaint" cyclic="false"/>
+        <Boss id="TheFallenSaint" cyclic="false" enemy="LICH"/>
         <Mechanic id="profaned_altars"/>
         <UnlockConditions>
             <Condition type="dungeonCompleted" target="D07" minimum="1" labelKey="condition_1"/>
@@ -107,7 +107,7 @@
             <Enemy ref="ASSASSIN"/>
             <Enemy ref="SUCCUBUS"/>
         </Enemies>
-        <Boss id="TheArchlich" cyclic="false"/>
+        <Boss id="TheArchlich" cyclic="false" enemy="LICH"/>
         <Mechanic id="dark_ritual"/>
         <UnlockConditions>
             <Condition type="dungeonCompleted" target="D08" minimum="1" labelKey="condition_1"/>
@@ -124,7 +124,7 @@
             <Enemy ref="SUCCUBUS"/>
             <Enemy ref="WOLF"/>
         </Enemies>
-        <Boss id="TheHollowKing" cyclic="false"/>
+        <Boss id="TheHollowKing" cyclic="false" enemy="LICH"/>
         <Mechanic id="royal_judgment"/>
         <UnlockConditions>
             <Condition type="dungeonCompleted" target="D09" minimum="1" labelKey="condition_1"/>

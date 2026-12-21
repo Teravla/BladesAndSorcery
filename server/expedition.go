@@ -38,6 +38,7 @@ type fighter struct {
 	Target        string            `json:"markedTarget"`
 	TurnTaken     bool              `json:"turnTaken"`
 	Stunned       bool              `json:"pendingStun"`
+	StunEvents    int               `json:"stunEvents,omitempty"`
 	Resist        int64             `json:"tempResistance"`
 	Slow          int               `json:"slowRolls"`
 	Summon        *fighter          `json:"summon"`
@@ -47,37 +48,42 @@ type fighter struct {
 }
 
 type expedition struct {
-	random      *rand.Rand
-	ID          string            `json:"runId"`
-	Revision    int               `json:"revision"`
-	Dungeon     string            `json:"dungeon"`
-	Deadline    int64             `json:"deadline"`
-	Phase       string            `json:"phase"`
-	End         string            `json:"endReason"`
-	Room        int               `json:"room"`
-	Round       int               `json:"round"`
-	Players     []*fighter        `json:"players"`
-	Enemies     []*fighter        `json:"enemies"`
-	Corpses     []*fighter        `json:"corpses"`
-	Order       []string          `json:"turnOrder"`
-	Index       int               `json:"turnIndex"`
-	Turn        string            `json:"currentTurn"`
-	Gold        int64             `json:"gold"`
-	Leader      string            `json:"leader"`
-	LeaderVotes map[string]string `json:"leaderVotes"`
-	EscapeVotes map[string]bool   `json:"escapeVotes"`
-	Connected   map[string]bool   `json:"connected"`
-	Log         []string          `json:"log"`
-	Loot        []rewardLoot      `json:"loot"`
-	RunLoot     []rewardLoot      `json:"runLoot"`
-	Rewards     map[string]int64  `json:"rewards"`
-	Map         []mapRoom         `json:"map,omitempty"`
-	CurrentRoom int               `json:"currentRoom"`
-	BossRoom    int               `json:"bossRoom"`
+	random          *rand.Rand
+	ID              string            `json:"runId"`
+	Revision        int               `json:"revision"`
+	Dungeon         string            `json:"dungeon"`
+	Deadline        int64             `json:"deadline"`
+	Phase           string            `json:"phase"`
+	End             string            `json:"endReason"`
+	Room            int               `json:"room"`
+	Round           int               `json:"round"`
+	Players         []*fighter        `json:"players"`
+	Enemies         []*fighter        `json:"enemies"`
+	Corpses         []*fighter        `json:"corpses"`
+	Order           []string          `json:"turnOrder"`
+	Index           int               `json:"turnIndex"`
+	Turn            string            `json:"currentTurn"`
+	Gold            int64             `json:"gold"`
+	Leader          string            `json:"leader"`
+	LeaderVotes     map[string]string `json:"leaderVotes"`
+	EscapeVotes     map[string]bool   `json:"escapeVotes"`
+	Connected       map[string]bool   `json:"connected"`
+	Log             []string          `json:"log"`
+	Loot            []rewardLoot      `json:"loot"`
+	RunLoot         []rewardLoot      `json:"runLoot"`
+	SharedMaterials bool              `json:"sharedMaterials,omitempty"`
+	Rewards         map[string]int64  `json:"rewards"`
+	Map             []mapRoom         `json:"map,omitempty"`
+	CurrentRoom     int               `json:"currentRoom"`
+	BossRoom        int               `json:"bossRoom"`
+	BossWave        int               `json:"bossWave,omitempty"`
+	WaveBoss        string            `json:"waveBoss,omitempty"`
+	WaveBossType    string            `json:"waveBossType,omitempty"`
+	RoomFirstEnemy  string            `json:"roomFirstEnemy,omitempty"`
 }
 
 func newRun(id, d string, now int64) *expedition {
-	return &expedition{ID: id, Dungeon: d, Deadline: now + 20000, Phase: "selection", Connected: map[string]bool{}, LeaderVotes: map[string]string{}, EscapeVotes: map[string]bool{}, Enemies: []*fighter{}, Log: []string{}, Loot: []rewardLoot{}, RunLoot: []rewardLoot{}, Rewards: map[string]int64{}}
+	return &expedition{ID: id, Dungeon: d, Deadline: now + 20000, Phase: "selection", Connected: map[string]bool{}, LeaderVotes: map[string]string{}, EscapeVotes: map[string]bool{}, Enemies: []*fighter{}, Log: []string{}, Loot: []rewardLoot{}, RunLoot: []rewardLoot{}, Rewards: map[string]int64{}, SharedMaterials: true}
 }
 
 func (r *expedition) randomInt(n int) int {
@@ -198,7 +204,20 @@ func (r *expedition) begin(c *catalog) {
 	r.enter(c)
 }
 
+func (r *expedition) allReady() bool {
+	if len(r.Players) == 0 {
+		return false
+	}
+	for _, player := range r.Players {
+		if !player.Ready {
+			return false
+		}
+	}
+	return true
+}
+
 func (r *expedition) enter(c *catalog) {
+	r.BossWave, r.WaveBoss, r.WaveBossType, r.RoomFirstEnemy = 0, "", "", ""
 	if len(r.Map) > 0 && r.Map[r.CurrentRoom].Cleared {
 		r.Phase = "reward"
 		r.EscapeVotes = map[string]bool{}
@@ -224,6 +243,36 @@ func (r *expedition) enter(c *catalog) {
 		p.Guard = ""
 	}
 	d := c.dungeons[r.Dungeon]
+	boss := d.Count == r.Room || d.Count == 0 && r.Room%5 == 0
+	if len(r.Map) > 0 {
+		boss = d.Count > 0 && r.CurrentRoom == r.BossRoom || d.Count == 0 && r.CurrentRoom%5 == 4
+		if d.Count == 0 && r.CurrentRoom == len(r.Map)-1 {
+			r.extendMap()
+		}
+	}
+	if boss {
+		bossModel := d.Boss
+		if bossModel.Cyclic {
+			bossModel = c.bosses[r.randomInt(len(c.bosses))]
+		}
+		r.BossWave, r.WaveBoss, r.WaveBossType = 1, bossModel.ID, bossModel.Enemy
+	}
+	r.spawnWave(c)
+	r.RoomFirstEnemy = r.Enemies[0].Kind
+	if len(r.Map) > 0 {
+		r.log("Salle %d", r.CurrentRoom+1)
+	} else {
+		r.log("Salle %d", r.Room)
+	}
+	if boss {
+		r.log("Vague 1 / 3")
+	}
+	r.round()
+	r.advance(c)
+}
+
+func (r *expedition) spawnWave(c *catalog) {
+	d := c.dungeons[r.Dungeon]
 	count := min(3, 1+r.Room/3)
 	if d.Count == 0 {
 		count = 2 + (r.Room-1)/5
@@ -236,9 +285,9 @@ func (r *expedition) enter(c *catalog) {
 		if room.Density == "nombreux" {
 			count = 3 + r.randomInt(2)
 		}
-		if d.Count == 0 && r.CurrentRoom == len(r.Map)-1 {
-			r.extendMap()
-		}
+	}
+	if r.BossWave == 3 {
+		count = 1
 	}
 	alive := 0
 	for _, player := range r.Players {
@@ -247,21 +296,22 @@ func (r *expedition) enter(c *catalog) {
 		}
 	}
 	scale := encounterScale(r.Room, difficulty) * encounterGroupScale(alive, count)
+	r.Enemies = nil
 	for i := range count {
 		id := d.Pool[r.randomInt(len(d.Pool))].ID
-		boss := d.Count == r.Room || d.Count == 0 && r.Room%5 == 0
-		if len(r.Map) > 0 {
-			boss = d.Count > 0 && r.CurrentRoom == r.BossRoom || d.Count == 0 && r.CurrentRoom%5 == 4
+		boss := r.BossWave == 3
+		if boss {
+			id = r.WaveBossType
 		}
-		r.Enemies = append(r.Enemies, r.encounterEnemy(c, id, i, scale, i == count-1 && boss))
+		enemy := r.encounterEnemy(c, id, i, scale, boss)
+		if r.BossWave > 0 {
+			enemy.ID += fmt.Sprintf("_w%d", r.BossWave)
+		}
+		if boss {
+			enemy.Boss, enemy.Label = r.WaveBoss, r.WaveBoss
+		}
+		r.Enemies = append(r.Enemies, enemy)
 	}
-	if len(r.Map) > 0 {
-		r.log("Salle %d", r.CurrentRoom+1)
-	} else {
-		r.log("Salle %d", r.Room)
-	}
-	r.round()
-	r.advance(c)
 }
 
 func encounterScale(room int, difficulty string) float64 {
@@ -447,6 +497,10 @@ func (r *expedition) hit(c *catalog, a, b *fighter, marked bool) bool {
 		stun, _ := stunChance(x.n("Stun"), y.n("BaseStunResistance"), b.Resist)
 		if r.chance(stun) {
 			b.Stunned = true
+			if a.Kind != "" && a.Owner == "" && b.User != "" {
+				b.StunEvents++
+				r.log("%s est étourdi !", b.title())
+			}
 		}
 		return true
 	}
@@ -514,7 +568,7 @@ func (r *expedition) enemyAction(c *catalog, e *fighter) {
 	}
 }
 
-func (r *expedition) check() {
+func (r *expedition) check(c *catalog) {
 	alive := false
 	for _, p := range r.Players {
 		if !p.Dead {
@@ -530,14 +584,25 @@ func (r *expedition) check() {
 			return
 		}
 	}
+	if r.BossWave > 0 && r.BossWave < 3 {
+		r.BossWave++
+		r.spawnWave(c)
+		r.log("Vague %d / 3", r.BossWave)
+		r.round()
+		return
+	}
 	r.Phase = "reward"
 	r.Turn = ""
 	if len(r.Map) > 0 {
 		r.Map[r.CurrentRoom].Cleared = true
 	}
 	n := int64(r.Room)
-	// One crafting material per eligible participant. Only treasure pays gold.
-	material := map[string]string{"ASSASSIN": "AssassinSeal", "WOLF": "WolfPelt", "SLIME": "SlimeBall", "GOBLIN": "GoblinTooth", "LICH": "LichDust", "SUCCUBUS": "SuccubusHorn"}[r.Enemies[0].Kind]
+	// Only treasure pays gold.
+	firstEnemy := r.RoomFirstEnemy
+	if firstEnemy == "" {
+		firstEnemy = r.Enemies[0].Kind
+	}
+	material := map[string]string{"ASSASSIN": "AssassinSeal", "WOLF": "WolfPelt", "SLIME": "SlimeBall", "GOBLIN": "GoblinTooth", "LICH": "LichDust", "SUCCUBUS": "SuccubusHorn"}[firstEnemy]
 	treasure := 25 + 5*n
 	if len(r.Map) > 0 && r.Map[r.CurrentRoom].Treasure == "rare" {
 		treasure *= 2
@@ -594,7 +659,7 @@ func (r *expedition) advance(c *catalog) {
 				}
 			}
 			f.Resist = 0
-			r.check()
+			r.check(c)
 		}
 		if t[0] == 'S' {
 			f.Left--
@@ -653,12 +718,7 @@ func (r *expedition) act(c *catalog, uid string, a *account, cmd command) bool {
 			return c.selectHero(p, cmd.Hero, a)
 		case "ready", "unready":
 			p.Ready = cmd.Type == "ready"
-			if len(r.Players) == 4 {
-				for _, q := range r.Players {
-					if !q.Ready {
-						return true
-					}
-				}
+			if p.Ready && r.allReady() {
 				r.begin(c)
 			}
 		default:
@@ -714,7 +774,7 @@ func (r *expedition) act(c *catalog, uid string, a *account, cmd command) bool {
 			return false
 		}
 		r.hit(c, p, e, false)
-		r.check()
+		r.check(c)
 	case "bodyguard":
 		if p.Ability != "bodyguard" || p.BodyguardUsed || target == nil || target == p || target.Dead {
 			return false

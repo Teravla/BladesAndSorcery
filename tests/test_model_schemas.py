@@ -127,6 +127,12 @@ class ModelSchemasTest(unittest.TestCase):
             "Dungeon[@id='D02']/UnlockConditions/Condition[@type='dungeonCompleted']"
         ).attrib["target"]
         self.assertFalse(schema.is_valid(candidate))
+        candidate = deepcopy(root)
+        del candidate.find("Dungeon[@id='D01']/Boss").attrib["enemy"]
+        self.assertFalse(schema.is_valid(candidate))
+        candidate = deepcopy(root)
+        candidate.find("Dungeon[@id='H01']/Boss").set("enemy", "SLIME")
+        self.assertFalse(schema.is_valid(candidate))
 
     def test_weapon_requires_damage_type(self):
         schema, root = load_model("items/weapon.xml")

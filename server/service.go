@@ -15,7 +15,7 @@ import (
 	"github.com/heroiclabs/nakama-common/runtime"
 )
 
-const protocol = "bas7-v3.2"
+const protocol = "bas7-v3.4"
 
 type command struct {
 	Version     string `json:"version"`
@@ -28,6 +28,7 @@ type command struct {
 	Item        string `json:"item"`
 	Vendor      string `json:"vendor"`
 	Transaction string `json:"transaction"`
+	Quantity    int    `json:"quantity"`
 }
 
 func parse(payload string) (command, error) {
@@ -165,7 +166,7 @@ func (c *catalog) trade(b *batch, uid string, cmd command) (response, error) {
 		return out, err
 	}
 	if found {
-		if old.Item != cmd.Item || c.items[old.Item].vendor() != cmd.Vendor {
+		if old.Item != cmd.Item || c.items[old.Item].vendor() != cmd.Vendor || purchaseQuantity(old.Quantity) != purchaseQuantity(cmd.Quantity) {
 			out.Error = "Reçu incohérent."
 		}
 		return out, nil
@@ -175,7 +176,7 @@ func (c *catalog) trade(b *batch, uid string, cmd command) (response, error) {
 		return out, nil
 	}
 	if cmd.Type == "buy" {
-		if err = b.put(receipts, cmd.Transaction, uid, receipt{cmd.Item}); err != nil {
+		if err = b.put(receipts, cmd.Transaction, uid, receipt{Item: cmd.Item, Quantity: purchaseQuantity(cmd.Quantity)}); err != nil {
 			return out, err
 		}
 	}
@@ -271,6 +272,14 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 			b.remove(runs, r.ID, "")
 			return response{}, nil
 		}
+		if r.allReady() {
+			r.begin(c)
+			if r.Phase == "ended" {
+				if _, err := c.settleRun(b, &r, now, ""); err != nil {
+					return response{}, err
+				}
+			}
+		}
 		return response{}, b.saveRun(&r)
 	}
 	changed, err := r.presence(b, uid, now, m)
@@ -319,24 +328,9 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 		}
 	}
 	if r.Phase == "ended" {
-		// The run version guards all participant rewards in the same MultiUpdate.
-		for _, p := range r.Players {
-			a, e := c.account(b, p.User)
-			if e != nil {
-				return out, e
-			}
-			if e = c.settle(&r, p, a); e != nil {
-				return out, e
-			}
-			if e = b.saveAccount(p.User, a, map[string]any{"type": "expedition", "runId": r.ID, "dungeon": r.Dungeon, "reason": r.End}); e != nil {
-				return out, e
-			}
-			if e = b.recordGame(&r, p, time.UnixMilli(now)); e != nil {
-				return out, e
-			}
-			if p.User == uid {
-				out.Profile = a
-			}
+		out.Profile, err = c.settleRun(b, &r, now, uid)
+		if err != nil {
+			return out, err
 		}
 	}
 	if changed {
@@ -345,6 +339,29 @@ func (c *catalog) execute(b *batch, uid, name string, cmd command) (response, er
 		out.State = nil
 	}
 	return out, err
+}
+
+func (c *catalog) settleRun(b *batch, r *expedition, now int64, uid string) (*account, error) {
+	var profile *account
+	for _, p := range r.Players {
+		a, err := c.account(b, p.User)
+		if err != nil {
+			return nil, err
+		}
+		if err = c.settle(r, p, a); err != nil {
+			return nil, err
+		}
+		if err = b.saveAccount(p.User, a, map[string]any{"type": "expedition", "runId": r.ID, "dungeon": r.Dungeon, "reason": r.End}); err != nil {
+			return nil, err
+		}
+		if err = b.recordGame(r, p, time.UnixMilli(now)); err != nil {
+			return nil, err
+		}
+		if p.User == uid {
+			profile = a
+		}
+	}
+	return profile, nil
 }
 
 func (r *expedition) reassign(c *catalog) bool {
@@ -394,17 +411,21 @@ func (c *catalog) settle(r *expedition, p *fighter, a *account) error {
 	if _, exists := r.Rewards[p.User]; exists {
 		return errInvalidReward
 	}
+	materials, err := r.materialsFor(p)
+	if err != nil {
+		return err
+	}
+	for id := range materials {
+		if c.items[id].Kind != "Resource" {
+			return errInvalidReward
+		}
+	}
 	r.Rewards[p.User] = gold
 	a.Wallet += gold
 	a.Treasure += gold
-	for _, drop := range r.RunLoot {
-		if drop.Type == "Resource" && (!p.Dead || drop.Room <= p.DeathRoom) {
-			if c.items[drop.ID].Kind != "Resource" {
-				return errInvalidReward
-			}
-			a.Inventory[drop.ID]++
-			a.Resources[drop.ID]++
-		}
+	for id, count := range materials {
+		a.Inventory[id] += count
+		a.Resources[id] += count
 	}
 	a.Games++
 	a.Best = max(a.Best, r.Room)

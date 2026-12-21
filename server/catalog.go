@@ -66,9 +66,15 @@ type dungeon struct {
 	Transport string `xml:"transportId,attr"`
 	Rooms     string `xml:"rooms,attr"`
 	Count     int
-	Pool      []ref     `xml:"Enemies>Enemy"`
-	Boss      attrID    `xml:"Boss"`
-	Unlock    condition `xml:"UnlockConditions"`
+	Pool      []ref       `xml:"Enemies>Enemy"`
+	Boss      dungeonBoss `xml:"Boss"`
+	Unlock    condition   `xml:"UnlockConditions"`
+}
+
+type dungeonBoss struct {
+	ID     string `xml:"id,attr"`
+	Enemy  string `xml:"enemy,attr"`
+	Cyclic bool   `xml:"cyclic,attr"`
 }
 
 type tier struct {
@@ -92,6 +98,7 @@ type catalog struct {
 	enemyNames             map[string]enemyName
 	order                  []string
 	boss                   tier
+	bosses                 []dungeonBoss
 	heroes, enemies, items map[string]model
 	dungeons               map[string]dungeon
 	affinities             map[string]map[string]float64
@@ -224,9 +231,17 @@ func loadCatalog(root string) (*catalog, error) {
 				return nil, fmt.Errorf("unknown enemy %s", e.ID)
 			}
 		}
+		if d.Boss.ID == "" || d.Boss.Cyclic != (d.Count == 0) ||
+			(!d.Boss.Cyclic && c.enemies[d.Boss.Enemy].ID == "") ||
+			(d.Boss.Cyclic && d.Boss.Enemy != "") {
+			return nil, fmt.Errorf("invalid boss for dungeon %s", d.ID)
+		}
+		if !d.Boss.Cyclic {
+			c.bosses = append(c.bosses, d.Boss)
+		}
 		c.dungeons[d.Transport] = d
 	}
-	if !c.heroes["ADVENTURER"].Default || len(c.dungeons) == 0 {
+	if !c.heroes["ADVENTURER"].Default || len(c.dungeons) == 0 || len(c.bosses) == 0 {
 		return nil, fmt.Errorf("incomplete V3 catalog")
 	}
 	return c, nil
@@ -492,6 +507,15 @@ func setArtifact(gear map[string]string, limit int, id string, wear bool) bool {
 	return false
 }
 
+func purchaseQuantity(quantity int) int {
+	if quantity == 0 {
+		return 1
+	}
+	return quantity
+}
+
+const maxInventoryCount = 9007199254740991
+
 func (c *catalog) shop(a *account, m model, cmd command) bool {
 	id, k := m.ID, m.Kind
 	gear := k == "Weapon" || k == "Armor" || k == "Apparel" || k == "Artifact"
@@ -530,21 +554,27 @@ func (c *catalog) shop(a *account, m model, cmd command) bool {
 		return true
 	}
 	p := m.Price
-	if cmd.Type != "buy" || p == nil || m.vendor() == "" || cmd.Vendor != m.vendor() || p.Gold < 0 || p.Gold > a.Wallet || k != "Resource" && a.Inventory[id] > 0 {
+	qty := purchaseQuantity(cmd.Quantity)
+	if cmd.Type != "buy" || p == nil || m.vendor() == "" || cmd.Vendor != m.vendor() ||
+		(qty != 1 && qty != 5 && qty != 10) || k != "Resource" && qty != 1 ||
+		p.Gold < 0 || p.Gold > math.MaxInt64/int64(qty) || p.Gold*int64(qty) > a.Wallet ||
+		k != "Resource" && a.Inventory[id] > 0 ||
+		a.Inventory[id] < 0 || a.Inventory[id] > maxInventoryCount-qty ||
+		k == "Resource" && (a.Resources[id] < 0 || a.Resources[id] > maxInventoryCount-qty) {
 		return false
 	}
 	for _, r := range p.Materials {
-		if r.Qty <= 0 || a.Inventory[r.ID] < r.Qty {
+		if r.Qty <= 0 || r.Qty > math.MaxInt/qty || a.Inventory[r.ID] < r.Qty*qty {
 			return false
 		}
 	}
 	for _, r := range p.Materials {
-		a.Inventory[r.ID] -= r.Qty
+		a.Inventory[r.ID] -= r.Qty * qty
 	}
-	a.Wallet -= p.Gold
-	a.Inventory[id]++
+	a.Wallet -= p.Gold * int64(qty)
+	a.Inventory[id] += qty
 	if k == "Resource" {
-		a.Resources[id]++
+		a.Resources[id] += qty
 	}
 	if k == "Artifact" {
 		a.Artifacts++

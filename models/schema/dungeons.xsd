@@ -63,6 +63,8 @@
                                 <xs:complexType>
                                     <xs:attribute name="id" type="xs:NCName" use="required"/>
                                     <xs:attribute name="cyclic" type="xs:boolean" use="required"/>
+                                    <xs:attribute name="enemy" type="EnemyId"/>
+                                    <xs:assert test="if (string(@cyclic) = ('true', '1')) then empty(@enemy) else exists(@enemy)"/>
                                 </xs:complexType>
                             </xs:element>
                             <xs:element name="Mechanic">

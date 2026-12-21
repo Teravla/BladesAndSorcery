@@ -34,6 +34,7 @@ var unlocked_heroes: Array[String] = []
 var _run_id := ""
 var _lost := false
 var dynamic: Control
+var event_layer: Control
 var dungeon_choice: OptionButton
 var dungeon_help: Label
 var search_button: Button
@@ -72,6 +73,11 @@ func setup(root) -> void:
 	dynamic = Control.new()
 	dynamic.name = "AdventureContent"
 	add_child(dynamic)
+	event_layer = Control.new()
+	event_layer.name = "CombatEvents"
+	event_layer.mouse_filter = MOUSE_FILTER_IGNORE
+	event_layer.z_index = 30
+	add_child(event_layer)
 
 	client = preload("res://network/nakama_v3.gd").new()
 	add_child(client)
@@ -270,6 +276,7 @@ func _apply_state(next_state: Dictionary) -> void:
 	else:
 		_expedition(status)
 		_announce_phase(previous_state)
+		_show_combat_events(previous_state)
 		var should_refresh_after_animation := _animating
 		await _animate_state_change(previous_state)
 		_animating = false
@@ -304,6 +311,7 @@ func _expedition(status: Label) -> void:
 		var actor := _actor(player, HERO_ART[hero_id], name)
 		actor.active = state.currentTurn == "P:" + str(player.userId)
 		actor.leader = player.userId == state.leader
+		actor.stunned = player.get("pendingStun", false)
 		var fighter := _place_fighter(actor, -1, i, count, mini(2, count), 23.0, 568.0)
 		fighter.name = "Hero" + str(i)
 		if player.dead:
@@ -320,7 +328,13 @@ func _expedition(status: Label) -> void:
 		if not ENEMY_ART.has(enemy_id):
 			push_error("Portrait d'ennemi inconnu : " + enemy_id)
 			continue
-		var actor := _actor(enemy, ENEMY_ART[enemy_id], str(enemy.get("name", enemy_id.capitalize())))
+		var enemy_name := str(enemy.get("name", enemy_id.capitalize()))
+		if not str(enemy.get("boss", "")).is_empty():
+			for dungeon in dungeons.values():
+				if str(dungeon.boss.attributes.id) == str(enemy.boss):
+					enemy_name = str(dungeon.boss.attributes.name)
+					break
+		var actor := _actor(enemy, ENEMY_ART[enemy_id], enemy_name)
 		var columns := 3 if count in [5, 6] else mini(4, count)
 		var fighter := _place_fighter(actor, i, i, count, columns, 616.0, 802.0)
 		fighter.name = "Enemy" + str(i)
@@ -331,6 +345,9 @@ func _expedition(status: Label) -> void:
 			fighter.target.disabled = not _can_attack()
 
 	_hero_stats()
+	if int(state.get("bossWave", 0)) > 0 and state.phase == "combat":
+		u.label(dynamic, "Vague %d / 3" % int(state.bossWave), Rect2(1100, 76, 280, 36),
+			18, u.GOLD, u.RIGHT, true)
 	var bag: Button = u.button(dynamic, "Inventaire", Rect2(1110, 705, 270, 44), inventory, "primary")
 	bag.name = "Inventory"
 	bag.disabled = _animating
@@ -457,7 +474,7 @@ func _state_damage_sequence(previous: Dictionary, next_state: Dictionary) -> Arr
 	for i in mini(previous.get("enemies", []).size(), next_state.get("enemies", []).size()):
 		var before: Dictionary = previous.enemies[i]
 		var after: Dictionary = next_state.enemies[i]
-		if int(after.hp) < int(before.hp):
+		if before.get("id") == after.get("id") and int(after.hp) < int(before.hp):
 			hits.append({"enemy": true, "index": i, "before": before, "after": after})
 	for i in mini(previous.get("players", []).size(), next_state.get("players", []).size()):
 		var before: Dictionary = previous.players[i]
@@ -465,6 +482,56 @@ func _state_damage_sequence(previous: Dictionary, next_state: Dictionary) -> Arr
 		if int(after.hp) < int(before.hp):
 			hits.append({"enemy": false, "index": i, "before": before, "after": after})
 	return hits
+
+
+func _combat_events(previous: Dictionary, next_state: Dictionary) -> Dictionary:
+	var result := {"death": false, "stunned": []}
+	if previous.is_empty() or previous.get("runId") != next_state.get("runId"):
+		return result
+	for player in next_state.get("players", []):
+		for old in previous.get("players", []):
+			if old.get("userId") != player.get("userId"):
+				continue
+			if player.get("userId") == app.nakama.uid and not old.get("dead", false) and player.get("dead", false):
+				result.death = true
+			if int(player.get("stunEvents", 0)) > int(old.get("stunEvents", 0)):
+				result.stunned.append(str(player.userId))
+			break
+	return result
+
+
+func _show_combat_events(previous: Dictionary) -> void:
+	var events := _combat_events(previous, state)
+	for id in events.stunned:
+		for i in state.players.size():
+			if str(state.players[i].userId) != id:
+				continue
+			var fighter := dynamic.get_node_or_null("Hero%d" % i) as Fighter
+			if fighter != null:
+				var notice: Label = u.label(event_layer, "ÉTOURDI !",
+					Rect2(fighter.position + Vector2(0, 20), Vector2(fighter.size.x, 40)),
+					21, u.GOLD, u.CENTER, true)
+				notice.name = "StunNotice"
+				notice.add_theme_color_override("font_outline_color", Color("160d0a"))
+				notice.add_theme_constant_override("outline_size", 6)
+				var tween := create_tween()
+				tween.tween_interval(2.0)
+				tween.tween_property(notice, "modulate:a", 0.0, 0.4)
+				tween.tween_callback(notice.queue_free)
+			break
+	if events.death:
+		var banner := Control.new()
+		banner.name = "DeathBanner"
+		banner.mouse_filter = MOUSE_FILTER_IGNORE
+		u.place(event_layer, banner, Rect2(0, 0, 1440, 900))
+		u.color_rect(banner, Rect2(0, 0, 1440, 900), Color("14070ac7"))
+		var label: Label = u.label(banner, "YOU'RE DEAD", Rect2(120, 335, 1200, 180), 76, u.RED, u.CENTER, true)
+		label.add_theme_color_override("font_outline_color", Color("090609"))
+		label.add_theme_constant_override("outline_size", 8)
+		var tween := create_tween()
+		tween.tween_interval(2.0)
+		tween.tween_property(banner, "modulate:a", 0.0, 0.6)
+		tween.tween_callback(banner.queue_free)
 
 
 func _animate_state_change(previous: Dictionary) -> void:
@@ -581,12 +648,15 @@ func _selection(status: Label) -> void:
 		Rect2(820, 505, 260, 55), func(): client.ready(not is_ready), "primary")
 	ready_button.name = "Ready"
 	ready_button.disabled = own == null
+	if state.players.size() > 1:
+		u.label(dynamic, "Le départ est immédiat lorsque tout le groupe est prêt.",
+			Rect2(600, 570, 740, 48), 16, u.MUTED, u.CENTER)
 	if state.players.size() == 1 and own != null:
 		ready_button.position.x = 660
 		var solo: Button = u.button(dynamic, "Partir seul", Rect2(960, 505, 260, 55),
 			func(): client.start_solo(), "multiplayer")
 		solo.name = "StartSolo"
-		u.label(dynamic, "Partez immédiatement en tant que chef ou attendez d’autres joueurs.",
+		u.label(dynamic, "Ready ou Partir seul lancent immédiatement l’expédition.",
 			Rect2(600, 570, 740, 48), 16, u.MUTED, u.CENTER)
 
 
@@ -614,8 +684,18 @@ func _combat(status: Label) -> void:
 			u.button(dynamic, actions[i].label, Rect2(600 + (i % 2) * 245, 745 + int(i / 2) * 40, 235, 38),
 				actions[i].action, "ghost")
 	else:
-		u.label(dynamic, "En attente du tour d'un autre joueur", Rect2(600, 700, 490, 38), 18, u.MUTED, u.CENTER)
+		u.label(dynamic, _waiting_turn(), Rect2(600, 700, 490, 38), 18, u.MUTED, u.CENTER)
 	_escape_buttons()
+
+
+func _waiting_turn() -> String:
+	var turn := str(state.get("currentTurn", ""))
+	if turn.begins_with("P:"):
+		var id := turn.trim_prefix("P:")
+		for player in state.get("players", []):
+			if str(player.userId) == id:
+				return "En attente de " + str(player.get("username", id))
+	return "En attente du prochain tour"
 
 
 func _reward(status: Label) -> void:
@@ -750,28 +830,36 @@ func inventory() -> void:
 	var overlay = app.modal(app.close_modal)
 	_inventory_panel = u.panel(overlay, Rect2(350, 130, 740, 620))
 	_inventory_panel.name = "TreasureInventory"
-	u.label(_inventory_panel, "Inventaire · Trésors", Rect2(40, 25, 660, 50), 26, u.GOLD, u.CENTER, true)
-	u.label(_inventory_panel, "Trésors accumulés pendant cette expédition", Rect2(40, 85, 660, 35), 17, u.MUTED, u.CENTER)
-	var treasures: Array = state.get("runLoot", []).filter(
-		func(item): return item is Dictionary and item.get("type") == "Treasure")
+	u.label(_inventory_panel, "Inventaire commun", Rect2(40, 25, 660, 50), 26, u.GOLD, u.CENTER, true)
+	u.label(_inventory_panel, "Trésors et ressources de cette expédition", Rect2(40, 85, 660, 35), 17, u.MUTED, u.CENTER)
+	var loot: Array = state.get("runLoot", []).filter(
+		func(item): return item is Dictionary and item.get("type") in ["Treasure", "Resource"])
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	u.place(_inventory_panel, scroll, Rect2(45, 135, 650, 390))
 	var content := Control.new()
-	content.custom_minimum_size = Vector2(620, maxf(1, treasures.size() * 62))
+	content.custom_minimum_size = Vector2(620, maxf(1, loot.size() * 62))
 	scroll.add_child(content)
-	if treasures.is_empty():
-		u.label(content, "Aucun trésor pour le moment.", Rect2(0, 15, 620, 45), 18, u.MUTED, u.CENTER)
-	for i in treasures.size():
-		var item: Dictionary = treasures[i]
+	if loot.is_empty():
+		u.label(content, "Aucun butin pour le moment.", Rect2(0, 15, 620, 45), 18, u.MUTED, u.CENTER)
+	for i in loot.size():
+		var item: Dictionary = loot[i]
 		var row: Panel = u.panel(content, Rect2(0, i * 62, 610, 56), "inset")
-		var glyph := Inventory.GearGlyph.new()
-		glyph.kind = "Treasure"
-		glyph.modulate = Inventory.COLORS.Treasure
-		u.place(row, glyph, Rect2(15, 12, 30, 30))
-		u.label(row, "Trésor · salle %d" % int(item.room), Rect2(60, 5, 350, 46), 18, u.IVORY)
-		u.label(row, "%d or" % int(item.value), Rect2(430, 5, 155, 46), 18, u.GOLD, u.RIGHT)
-	var note := "Trésors en attente : partage à la fin de l'expédition."
+		if item.type == "Treasure":
+			var glyph := Inventory.GearGlyph.new()
+			glyph.kind = "Treasure"
+			glyph.modulate = Inventory.COLORS.Treasure
+			u.place(row, glyph, Rect2(15, 12, 30, 30))
+			u.label(row, "Trésor · salle %d" % int(item.room), Rect2(60, 5, 350, 46), 18, u.IVORY)
+			u.label(row, "%d or" % int(item.value), Rect2(430, 5, 155, 46), 18, u.GOLD, u.RIGHT)
+		else:
+			u.label(row, "◆", Rect2(15, 5, 30, 46), 22, u.SEA, u.CENTER)
+			u.label(row, "%s · salle %d" % [str(item.id).capitalize(), int(item.room)],
+				Rect2(60, 5, 400, 46), 18, u.IVORY)
+			u.label(row, "Ressource × 1", Rect2(440, 5, 145, 46), 16, u.SEA, u.RIGHT)
+	var note := "Butin en attente : partage à la fin de l'expédition."
+	if not state.get("sharedMaterials", false):
+		note = "Ancienne expédition : une ressource par joueur éligible."
 	if state.phase == "ended":
 		note = "Récompense enregistrée : %d or." % _reward_amount if not _run_id.is_empty() and _reward_run_id == _run_id \
 			else "Récompense en attente d'enregistrement."

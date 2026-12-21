@@ -38,6 +38,16 @@ func setup(kit: Kit, actor: Dictionary, index: int, options: Dictionary, count: 
 		shadow.draw_set_transform(Vector2(middle, baseline - 8), 0.0, Vector2(1, 0.18))
 		shadow.draw_circle(Vector2.ZERO, art_size * 0.37, Color("00000091"), true, -1.0, true)
 	)
+	if is_hero and actor.get("active", false):
+		var halo := Control.new()
+		halo.name = "TurnHalo"
+		halo.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(halo)
+		halo.draw.connect(func():
+			halo.draw_set_transform(Vector2(middle, baseline - art_size * 0.52), 0.0, Vector2(0.7, 1.0))
+			for i in range(18, 0, -1):
+				halo.draw_circle(Vector2.ZERO, art_size * (0.32 + i * 0.014), Color(u.GOLD, 0.012), true, -1.0, true)
+		)
 	sprite = u.picture(self, "res://assets/characters/%s.png" % actor.kind,
 		Rect2(middle - art_size * 0.5, baseline - art_size, art_size, art_size))
 	sprite.add_to_group("pixel_art")
@@ -77,6 +87,12 @@ func setup(kit: Kit, actor: Dictionary, index: int, options: Dictionary, count: 
 				pixels -= 1
 		name_label.add_theme_font_size_override("font_size", pixels)
 	name_label.tooltip_text = caption
+	if is_hero and actor.get("stunned", false):
+		var stunned: Label = u.label(self, "ÉTOURDI", Rect2(0, maxf(0, baseline - art_size), width, 34),
+			16, u.GOLD, u.CENTER, true)
+		stunned.name = "Stunned"
+		stunned.add_theme_color_override("font_outline_color", Color("160d0a"))
+		stunned.add_theme_constant_override("outline_size", 5)
 	var bar := Rect2(13, 27 + extra if compact else 39, span - 26, 6)
 	u.color_rect(panel, bar, Color("432b2e"))
 	hp_fill = u.color_rect(panel, bar, u.SEA if is_hero else u.RED)
@@ -139,6 +155,8 @@ func _describe(actor: Dictionary) -> String:
 	var info: String = actor.name + "\n"
 	if actor.get("leader", false):
 		info += "Chef du groupe\n"
+	if actor.get("stunned", false):
+		info += "Étourdi\n"
 	if actor.has("combat_stats"):
 		var stats: Dictionary = actor.combat_stats
 		info += "Dégâts : %d–%d · %s" % [int(stats.get("DamageMin", 0)),

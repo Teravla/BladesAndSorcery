@@ -21,6 +21,7 @@ var infinite := false:
 var _bounds := Rect2()
 var _floors: Array[Rect2] = []
 var _passages: Array[Dictionary] = []
+var _route_failure := false
 var current_room := -1
 var selected_room := -1
 var boss_room := -1
@@ -33,6 +34,7 @@ var _pan := Vector2.ZERO
 func _reset_plan() -> void:
 	_floors.clear()
 	_passages.clear()
+	_route_failure = false
 	queue_redraw()
 
 
@@ -88,6 +90,7 @@ func _room_rect(room: Dictionary, layout: Dictionary) -> Rect2:
 func _build_plan() -> void:
 	# Snap the server coordinates to bays separated by a free corridor on each side.
 	# Keep the plan in dungeon units so both views and all zoom levels agree.
+	_route_failure = false
 	var centers := PackedVector2Array()
 	var source := Rect2()
 	for room in rooms:
@@ -140,13 +143,21 @@ func _route_passages(grid: AStarGrid2D, centers: PackedVector2Array) -> void:
 		grid.set_point_solid(start, false)
 		grid.set_point_solid(end, false)
 		var path := grid.get_id_path(start, end)
+		if path.size() < 2:
+			path = _retry_passage(grid, start, end)
 		grid.set_point_solid(start)
 		grid.set_point_solid(end)
+		if path.size() < 2:
+			push_error("Impossible de tracer le passage %d–%d." % [passage.a, passage.b])
+			_route_failure = true
+			passage.bounds = Rect2()
+			passage.points = PackedVector2Array()
+			continue
 		# Discourage shared paths, which would suggest extra exits.
 		var turns := PackedVector2Array()
 		var bounds := Rect2(start, Vector2.ZERO)
 		for i in path.size():
-			if i > 0 and i < path.size() - 1:
+			if i > 0 and i < path.size() - 1 and grid.is_in_boundsv(path[i]):
 				grid.set_point_weight_scale(path[i], 6.0)
 			if i == 0 or i == path.size() - 1 or path[i] - path[i - 1] != path[i + 1] - path[i]:
 				turns.append(path[i])
@@ -154,6 +165,22 @@ func _route_passages(grid: AStarGrid2D, centers: PackedVector2Array) -> void:
 		_bounds = _bounds.merge(bounds)
 		passage.bounds = bounds.grow(0.25)
 		passage.points = turns
+
+
+func _retry_passage(grid: AStarGrid2D, start: Vector2i, end: Vector2i) -> Array[Vector2i]:
+	var expanded := AStarGrid2D.new()
+	expanded.region = grid.region.grow(2)
+	expanded.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	expanded.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	expanded.update()
+	for y in range(grid.region.position.y, grid.region.end.y):
+		for x in range(grid.region.position.x, grid.region.end.x):
+			var point := Vector2i(x, y)
+			if grid.is_point_solid(point):
+				expanded.set_point_solid(point)
+			else:
+				expanded.set_point_weight_scale(point, grid.get_point_weight_scale(point))
+	return expanded.get_id_path(start, end)
 
 
 func _draw() -> void:
@@ -174,6 +201,8 @@ func _draw() -> void:
 	var routes := []
 	var exits := []
 	for passage in _passages:
+		if passage.points.size() < 2:
+			continue
 		if not visible_area.intersects(transform * passage.bounds):
 			continue
 		if passage.a == current_room or passage.b == current_room:
@@ -199,6 +228,9 @@ func _draw() -> void:
 		_draw_door(door, width)
 	if compact:
 		_draw_summary()
+	if _route_failure:
+		draw_string(Kit.TEXT, Vector2(8, size.y - 10), "Carte incomplète : voir les journaux",
+			HORIZONTAL_ALIGNMENT_LEFT, size.x - 16, 12, RED)
 	_frame()
 
 

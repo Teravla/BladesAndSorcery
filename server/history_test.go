@@ -12,6 +12,7 @@ func TestHistoryPerPlayer(t *testing.T) {
 	r := newRun("run", "dungeon_01", 0)
 	r.Players = []*fighter{{User: "a", Dead: true, DeathRoom: 1}, {User: "b"}}
 	r.End = "extracted"
+	r.Room = 2
 	r.Rewards = map[string]int64{"a": 0, "b": 30}
 	r.RunLoot = []rewardLoot{
 		{Type: "Resource", ID: "ore", Room: 1},
@@ -35,7 +36,7 @@ func TestHistoryPerPlayer(t *testing.T) {
 		if err := json.Unmarshal([]byte(w.Value), &result); err != nil {
 			t.Fatal(err)
 		}
-		if result.Gold != r.Rewards[p.User] || len(result.Resources) != 1 || result.Resources["ore"] != i+1 || result.PartySize != 2 || result.EndedAt != "1970-01-01T00:00:42Z" {
+		if result.Gold != r.Rewards[p.User] || len(result.Resources) != 1 || result.Resources["ore"] != 1 || result.PartySize != 2 || result.EndedAt != "1970-01-01T00:00:42Z" {
 			t.Fatalf("unexpected history: %s", w.Value)
 		}
 	}
